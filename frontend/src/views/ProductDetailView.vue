@@ -1,0 +1,97 @@
+<script setup>
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { fetchProduct } from '@/api/prices'
+import DataSource from '@/components/DataSource.vue'
+import { won } from '@/utils/format'
+
+const route = useRoute()
+const data = ref(null)
+const notFound = ref(false)
+
+// 더 싼 상품을 누르면 같은 화면에서 주소만 바뀌므로 id 가 바뀔 때마다 다시 읽음
+watch(() => route.params.id, async (id) => {
+  if (!id) return
+  notFound.value = false
+  try {
+    data.value = (await fetchProduct(id)).data
+  } catch {
+    notFound.value = true
+  }
+}, { immediate: true })
+
+const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${product.unit}당`)
+const maxHistory = () => Math.max(...data.value.history.map((h) => h.price), 1)
+</script>
+
+<template>
+  <RouterLink to="/products" class="back-link"><i class="bi bi-arrow-left"></i>생필품 가격</RouterLink>
+  <p v-if="notFound" class="text-secondary">상품을 찾을 수 없어요.</p>
+  <div v-else-if="data">
+    <div class="card mb-4"><div class="card-body">
+      <div class="d-flex align-items-center gap-3">
+        <span class="stat-icon flex-shrink-0"><i class="bi bi-basket"></i></span>
+        <div>
+          <span class="badge text-bg-light">{{ data.product.kind_name }}</span>
+          <h4 class="page-title mt-1 mb-0">{{ data.product.name }}</h4>
+        </div>
+      </div>
+      <p class="small text-secondary mt-2 mb-0">
+        <template v-if="data.product.volume">용량 {{ data.product.volume }}{{ data.product.unit_display }}</template>
+        <template v-if="data.product.maker"> · {{ data.product.maker }}</template>
+      </p>
+    </div></div>
+
+    <div class="row g-4">
+      <div class="col-lg-7">
+        <div class="card mb-4"><div class="card-body">
+          <h6 class="fw-bold">매장 종류별 가격 <span class="small text-secondary fw-normal">{{ data.surveyed_on }} 조사</span></h6>
+          <table v-if="data.prices.length" class="table table-sm align-middle mb-0">
+            <thead><tr><th>매장</th><th class="text-end">최저</th><th class="text-end">중간</th><th class="text-end">최고</th><th class="text-end">할인 최저</th><th class="text-end">매장 수</th></tr></thead>
+            <tbody>
+              <tr v-for="row in data.prices" :key="row.store_type">
+                <td>{{ row.store_type_display }}</td>
+                <td class="text-end">{{ won(row.min_price) }}</td>
+                <td class="text-end fw-semibold">{{ won(row.median_price) }}</td>
+                <td class="text-end">{{ won(row.max_price) }}</td>
+                <td class="text-end">{{ row.sale_min_price ? won(row.sale_min_price) : '-' }}</td>
+                <td class="text-end">{{ row.store_count }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="small text-secondary mb-0">가격 기록이 없어요.</p>
+        </div></div>
+
+        <div class="card"><div class="card-body">
+          <h6 class="fw-bold">조사일별 가격 (매장 종류별 중간 가격 중 최저)</h6>
+          <div v-for="h in data.history" :key="h.surveyed_on" class="d-flex align-items-center gap-2 small mb-1">
+            <span style="width: 90px">{{ h.surveyed_on }}</span>
+            <div class="progress flex-grow-1" style="height: 8px">
+              <div class="progress-bar bg-success" :style="{ width: `${(h.price / maxHistory()) * 100}%` }"></div>
+            </div>
+            <span style="width: 80px" class="text-end">{{ won(h.price) }}</span>
+          </div>
+          <p v-if="!data.history.length" class="small text-secondary mb-0">기록이 없어요.</p>
+        </div></div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="card border-success"><div class="card-body">
+          <h6 class="fw-bold">더 싼 비슷한 상품</h6>
+          <p v-if="data.alternatives.base" class="small text-secondary">
+            이 상품: {{ won(data.alternatives.base.price) }} · {{ unitLabel(data.product) }} {{ won(data.alternatives.base.unit_price) }}
+          </p>
+          <RouterLink v-for="alt in data.alternatives.items" :key="alt.product.id"
+                      :to="{ name: 'product', params: { id: alt.product.id } }"
+                      class="d-block border rounded p-2 mb-2 text-decoration-none text-reset">
+            <div class="fw-semibold">{{ alt.product.name }}</div>
+            <div class="small">{{ won(alt.price) }} · {{ unitLabel(alt.product) }} <span class="text-moi fw-semibold">{{ won(alt.unit_price) }}</span></div>
+          </RouterLink>
+          <p v-if="!data.alternatives.items.length" class="small text-secondary mb-0">같은 조사일에 더 저렴한 비슷한 상품이 없어요.</p>
+          <p class="small text-secondary mt-2 mb-0">같은 품목·단위, 용량 0.5~2배인 상품을 같은 조사일 가격으로 비교해요.</p>
+        </div></div>
+      </div>
+    </div>
+    <DataSource :sources="['한국소비자원 참가격']" />
+  </div>
+</template>

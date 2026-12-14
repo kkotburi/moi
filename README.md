@@ -1,0 +1,233 @@
+# 모이(moi) — 소비 습관 챌린지
+
+가계부로 나의 **소비 MBTI**를 알고, **시뮬레이션**으로 아낄 금액을 계산한 뒤, **챌린지 모임**에서 함께 실천하는 서비스입니다.
+
+> **데이터는 설계 문서의 '추천 조합'을 전제로 만들었습니다.** 키를 `backend/.env`에 넣고 `collect_data`를 실행하면 DB가 채워집니다.
+> 참가격 생필품 가격 · 착한가격업소 · 한국은행 소비자물가지수 · KOSIS 가계동향조사 ([데이터 넣기](#데이터-넣기))
+
+## 구성
+
+```
+moi/
+├── backend/    Django 5.2 + DRF (API 서버, :8000)
+├── frontend/   Vue 3 + Vite + Pinia + Vue Router + Bootstrap (:5173)
+└── ai-proxy/   FastAPI (AI 호출 전용, :8001, 서버 안에서만 접근)
+```
+
+```
+[브라우저 Vue] ──/api/v1──▶ [Django] ──127.0.0.1──▶ [ai-proxy] ──▶ [생성형 AI]
+```
+
+- AI 키는 `ai-proxy/.env`에만 둡니다. Django와 브라우저에는 키가 없습니다.
+- AI 서버가 꺼져 있어도 서비스는 동작합니다. (모임 글은 막지 않고 '판단 보류'로 저장, MBTI AI 분석은 503 안내)
+
+## 실행
+
+**1. 백엔드**
+
+```powershell
+cd backend
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+python manage.py migrate
+python -X utf8 manage.py collect_data
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+`collect_data`는 기본 데이터(카테고리·소비 MBTI)를 넣고, 키가 있는 외부 데이터만 받습니다. 자세한 내용은 [데이터 넣기](#데이터-넣기)에 있습니다.
+
+**2. AI 프록시** (AI 기능을 쓸 때만, `.env`에 `AI_API_KEY` 입력)
+
+```powershell
+cd ai-proxy
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn main:app --host 127.0.0.1 --port 8001
+```
+
+**3. 프론트엔드**
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘깁니다.
+
+**테스트:** 백엔드 `cd backend` 후 `python manage.py test` (AI 호출은 mock 처리) · 화면 `cd frontend` 후 `npm test`
+
+## 기능과 앱
+
+| 번호 | 기능 | 백엔드 앱 | 화면 |
+|:---:|---|---|---|
+| 1 | 회원가입, 로그인, 로그아웃, 회원탈퇴, 프로필 수정, 비밀번호 변경 | `accounts` | `/signup` `/login` `/settings` |
+| 2 | 게시글 작성·상세·목록·수정·삭제 | `community` | `/community` |
+| 3 | 댓글, 좋아요, 팔로우 (팔로우한 사람 글만 보기) | `community`, `accounts` | `/community/:id` `/profiles/:username` |
+| 4 | 가계부 입력, **기간(시작일~종료일) 지정** 조회·요약 | `ledger` | `/ledger` |
+| 5 | 가계부 데이터 기반 **AI 소비 MBTI** 판단 | `surveys` | `/mbti` |
+| 6 | **간이 검사**로 MBTI 판단 | `surveys` | `/mbti/quiz` |
+| 7 | **시뮬레이션**: 지난 기간 데이터로, 금액 기준으로, 얼마를 아낄 수 있는지 | `simulations` | `/simulation` |
+| 8 | **챌린지**: 개인 생성(제목·카테고리·무엇을·얼마동안·얼마나·모임 설정), 모임 참여, 멤버만 글쓰기, 댓글은 누구나, **AI 관련성 판단**, 기본 추천 | `challenges` | `/challenges` |
+| 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 변화, 더 싼 비슷한 상품 | `prices` | `/products` |
+| 데이터 | **착한가격 식당 찾기**: 시도(여러 개)·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
+| 데이터 | **또래 소비 비교**(같은 가구원 수 평균), **나의 물가상승률** | `stats` | `/analysis` |
+
+### 기능별 메모
+
+- **소비 MBTI 간이 검사**: 축(`SurveyAxis`, 예: 계획 P ↔ 즉흥 I)마다 문항이 있고, 1~4로 답하면 축별로 점수가 높은 글자를 이어 붙여 유형 코드를 만듭니다. 축 개수·글자·문항 수는 데이터로 정하므로 코드를 고치지 않아도 됩니다. (`surveys/services.py`의 `score_answers`)
+- **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
+- **시뮬레이션**: 카테고리마다 '목표 금액'(또는 줄일 비율 %)을 정하면 `지난 금액 − 목표 금액`을 계산하고, 30일·1년으로 환산합니다. 저장할 때 지난 금액을 함께 남겨, 나중에 가계부를 고쳐도 결과가 바뀌지 않습니다.
+- **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단합니다. **관련 없는 글은 저장을 막고**(400) 이유를 보여 줍니다. AI 서버를 쓸 수 없을 때는 막지 않고 `판단 보류`로 올립니다. 막지 않고 표시만 하려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=False`.
+- **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
+
+## API (모두 `/api/v1/`로 시작, `Authorization: Token <키>`)
+
+| 기능 | 방식 | 주소 |
+|---|---|---|
+| 회원가입 / 로그인 / 로그아웃 | POST | `accounts/signup/` `accounts/login/` `accounts/logout/` |
+| 내 정보·프로필 수정 | GET, PATCH | `accounts/user/` |
+| 비밀번호 변경 | POST | `accounts/password/change/` |
+| 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
+
+- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`).
+- 메일 설정이 없어 비밀번호 찾기·이메일 인증 주소는 열지 않았습니다.
+- 방장이 탈퇴하면 챌린지는 남고 가장 먼저 들어온 멤버가 방장이 됩니다.
+| 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
+| 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
+| 게시글 좋아요 / 댓글 | POST, DELETE / GET, POST, DELETE | `posts/{id}/likes/` `posts/{id}/comments/` `…/comments/{cid}/` |
+| 카테고리 | GET | `categories/` |
+| 가계부 | GET, POST / GET, PATCH, DELETE | `expenses/?start=&end=&category=` `expenses/{id}/` |
+| 기간 요약 | GET | `analysis/summary/?start=&end=` |
+| MBTI 문항·축 / 유형 | GET | `surveys/questions/` `surveys/types/` `surveys/types/{code}/` |
+| 간이 검사 제출·내 기록 | POST, GET | `surveys/results/` |
+| 가계부 AI 분석 (본문 `start`, `end`) | POST | `surveys/ledger-analysis/` |
+| 시뮬레이션 미리 계산 / 저장·목록 / 상세·삭제 | POST / GET, POST / GET, DELETE | `simulations/preview/` `simulations/` `simulations/{id}/` |
+| 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&ordering=popular` `challenges/{id}/` |
+| 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
+| 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |
+| 모임 글 | GET, POST / GET, PATCH, DELETE | `challenges/{id}/posts/?relevance=` `challenges/{id}/posts/{pid}/` |
+| 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
+| 추천 챌린지 | GET | `recommendations/challenges/?limit=3` |
+| 품목 / 상품 목록 | GET | `kinds/` `products/?search=&kind=` |
+| 상품 상세 (매장 종류별 가격, 가격 변화, 더 싼 상품) | GET | `products/{id}/` |
+| 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |
+| 또래 소비 비교 / 나의 물가상승률 | GET | `analysis/benchmark/?start=&end=` `analysis/inflation/?start=&end=` |
+
+ai-proxy: `POST /mbti`, `POST /relevance`, `GET /health`
+
+## 샘플 데이터 (화면 확인용)
+
+API 키 없이도 모든 화면을 채워 볼 수 있습니다.
+
+```bash
+cd backend
+python manage.py load_sample          # 넣기 (다시 실행하면 지우고 새로 만듦)
+python manage.py load_sample --clear  # 샘플만 지우기 (직접 가입한 계정·실제 데이터는 그대로)
+```
+
+| 구분 | 내용 |
+|---|---|
+| 로그인 계정 | 아이디 `demo` / 비밀번호 `moi-sample-1234` (다른 샘플 사용자 `sample_*` 5명도 같은 비밀번호) |
+| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(진행 중·시작 전·종료), 모임 글·댓글, 커뮤니티 글 8개, 팔로우, 시뮬레이션 2개, 소비 MBTI 결과 |
+| 공공데이터 자리 | 생필품 18개 가격(6회 조사), 착한가격 가게 40곳, 가계동향(작년, 1~3인), 물가지수 25개월 |
+
+- 날짜는 실행한 날 기준으로 만들어서 언제 실행해도 '이번 달' 화면이 채워집니다.
+- 가격·통계 값은 **실제 값이 아닌 예시**입니다. 가게 이름에는 `(예시)`, 상품 제조사에는 `예시 상품`, 가계동향 출처에는 `샘플 데이터`가 붙습니다. 발표·배포 전에는 `--clear` 후 `collect_data`로 실제 데이터를 받으세요.
+
+## 데이터 넣기
+
+외부 API는 화면을 열 때 부르지 않습니다. **관리 명령어로 미리 받아 DB에 저장**하므로 빠르고, 발표 중 API가 멈춰도 괜찮습니다.
+
+### 1. 키 신청과 넣을 곳 (`backend/.env`)
+
+| 데이터 | 신청하는 곳 | `.env` 이름 | 없으면 |
+|---|---|---|---|
+| 참가격 생필품 가격 | [공공데이터포털 15158701](https://www.data.go.kr/data/15158701/openapi.do) 활용신청 (자동승인) | `DATA_GO_KR_KEY` (**일반 인증키 Decoding**) | 생필품 가격 화면이 비어 있음 |
+| 한국은행 소비자물가지수 | [ECOS](https://ecos.bok.or.kr/api/) 인증키 신청 | `ECOS_API_KEY` | 나의 물가상승률 카드에 "데이터 없음" |
+| 가계동향조사 | [KOSIS](https://kosis.kr/openapi/) 활용신청 | `KOSIS_API_KEY` | 또래 비교 카드에 "데이터 없음" |
+| 착한가격업소 | 키 없음. [공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)에서 CSV 내려받기 | `backend/data/raw/`에 CSV 넣기 | 식당 찾기 화면이 비어 있음 |
+| AI (MBTI 분석·글 관련성) | SSAFY GMS | `ai-proxy/.env`의 `AI_API_KEY` | AI 기능만 안내 문구 |
+
+### 2. 받기
+
+```powershell
+python -X utf8 manage.py collect_data
+```
+
+한 번에 실행하는 순서: 기본 데이터 → 착한가격업소 CSV → 참가격 → 물가지수 → 가계동향. 키가 없거나 실패한 단계는 건너뛰고 끝에 결과를 보여 줍니다. 하나씩 실행할 수도 있습니다.
+
+| 명령어 | 하는 일 | 저장 테이블 |
+|---|---|---|
+| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 4개·문항 12개(설계 부록 1)·유형 16개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
+| `import_shops [경로.csv] [--base-date 2026-09-30]` | 착한가격업소 CSV. 메뉴 가격이 범위면 낮은 값, '시가'면 제외. 다시 넣어도 중복 없음 | GoodPriceShop, ShopMenu |
+| `fetch_prices [--weeks 2] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
+| `fetch_price_index [--months 25]` | 소비자물가지수 901Y009 월별 | PriceIndex |
+| `fetch_household [--check]` | 가구원수별 월평균 지출 (1·2·3인, 묶음표에 있는 항목만) | HouseholdSpending |
+
+- 참가격은 하루 호출 한도가 2,000회입니다. 가격 조회는 **상품 수 × 조사일 수**만큼 부르므로 상품 557개면 조사일 2~3번이 적당합니다.
+- 받은 데이터를 fixture로 남기려면 `python -X utf8 manage.py dumpdata prices stats --indent 2 -o data_fixture.json` (PowerShell의 `>`는 글자가 깨질 수 있어 `-o`를 씁니다).
+
+### 3. 키를 받은 뒤 꼭 확인할 것
+
+공개 문서만으로는 다음 값을 확인하지 못해서 **설정으로 바꿀 수 있게** 두었습니다. 처음 받을 때 `--check`로 응답을 보고, 다르면 `.env`만 고치면 됩니다.
+
+| 확인할 것 | 지금 값 | 다르면 |
+|---|---|---|
+| 참가격 기능별 주소 | `getStoreInfoSvc`, `getProductInfoSvc`, `getProductPriceInfoSvc`, `getStandardInfoSvc` (없으면 `.do`를 붙여 다시 시도) | `PRICE_API_BASE`, 또는 `prices/client.py`의 `OPERATIONS` |
+| 참가격 응답 태그 | `goodId`, `goodName`, `goodSmlclsCode`, `goodTotalCnt`, `goodTotalDivCode`, `entpId`, `entpName`, `entpTypeCode`, `goodPrice`, `goodDcYn`, `plusoneYn` (태그 이름 후보를 여러 개 둠) | `prices/client.py`의 `pick(...)` 후보에 추가 |
+| 참가격 품목 이름 코드 | 기준정보 `classCode=AL` | `PRICE_KIND_CLASS_CODE` (못 찾으면 품목 이름이 '분류 코드'로 표시됨) |
+| 매장 종류 | 판매점 업태 코드 → 없으면 **매장 이름으로 추정** (편의점 → SSM → 대형마트 → 백화점 → 시장 순서) | `prices/services.py`의 `STORE_TYPE_CODES`, `STORE_NAME_RULES` |
+| KOSIS 가계동향 통계표 | `orgId=101`, `tblId=DT_1L9U028`, 분류·항목 `ALL`, 연간(`Y`) | `KOSIS_HOUSEHOLD_TBL_ID` 등 `KOSIS_HOUSEHOLD_*` |
+| 통계 항목 ↔ 카테고리 묶음 | 음식·숙박 ↔ 외식·배달·카페, 식료품·가정용품 ↔ 생필품, 교통, 통신, 오락·문화 (이름으로 찾음) | `stats/mapping.py` |
+| 식당으로 볼 업종 | 한식, 중식, 경양식·일식, 일식, 양식, 기타외식업, 분식 | `prices/services.py`의 `RESTAURANT_TYPES` |
+
+### 4. 출처 표시
+
+화면마다 아래에 출처를 적어 두었습니다.
+
+```
+데이터 출처: 한국소비자원 참가격, 행정안전부 착한가격업소 현황(공공데이터포털),
+한국은행 경제통계시스템(ECOS) 소비자물가지수, 국가데이터처 KOSIS 가계동향조사
+```
+
+> 소비 MBTI의 유형 16개 이름·설명은 축 글자를 조합해 만든 **초안**입니다. 팀에서 문구를 정하면 `surveys/fixtures/survey.json`이나 관리자 화면에서 고치면 됩니다.
+
+## 배포
+
+개발 서버(`runserver`, `npm run dev`)는 개발용입니다. 배포할 때는 아래만 바꾸면 됩니다.
+
+**1. 백엔드 `.env`**
+
+| 항목 | 값 |
+|---|---|
+| `DJANGO_DEBUG` | `False` (기본값도 False라 지우거나 False) |
+| `DJANGO_SECRET_KEY` | 새로 만든 긴 무작위 값. 비어 있으면 서버가 시작되지 않습니다. `python -c "import secrets;print(secrets.token_urlsafe(50))"` |
+| `DJANGO_ALLOWED_HOSTS` | API 도메인 (예: `api.moi.example.com`) |
+| `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
+| `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
+
+그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다.
+
+**2. 화면 빌드**
+
+- 화면과 API를 같은 주소에서 내보내면(Nginx가 `/api`를 Django로 넘김) `frontend/.env`를 그대로 두고 `npm run build`
+- 다른 주소면 `frontend/.env`의 `VITE_API_BASE=https://api.moi.example.com/api/v1`로 바꾼 뒤 `npm run build`
+
+`dist/` 폴더를 정적 호스팅에 올립니다. 화면 주소로 바로 들어와도 열리도록 모든 경로를 `index.html`로 돌려 주는 설정(history fallback)이 필요합니다.
+
+**3. 그 밖에**
+
+- SQLite는 사용자가 적을 때만 쓰세요. 사용자가 많아지면 PostgreSQL로 바꾸는 것을 권합니다(챌린지 정원 잠금도 그대로 동작).
+- AI 프록시는 외부에 열지 말고 백엔드 서버 안에서만(`127.0.0.1`) 접근하게 둡니다.
+- 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다.
+
+## 추후 (기능 목록의 [추후])
+
+- 챗봇으로 마음에 드는 챌린지가 나오도록 조율
+- AI가 추천하는 방향으로 챌린지 세부 추천 → `challenges/services.py`의 `recommend`에 더합니다.

@@ -1,0 +1,24 @@
+import client from './client'
+
+export const fetchChallenges = (params) => client.get('/challenges/', { params })
+export const fetchChallenge = (id) => client.get(`/challenges/${id}/`)
+export const createChallenge = (data) => client.post('/challenges/', data)
+export const updateChallenge = (id, data) => client.patch(`/challenges/${id}/`, data)
+export const deleteChallenge = (id) => client.delete(`/challenges/${id}/`)
+export const fetchMembers = (id) => client.get(`/challenges/${id}/members/`)
+export const joinChallenge = (id) => client.post(`/challenges/${id}/members/`)
+export const leaveChallenge = (id) => client.delete(`/challenges/${id}/members/`)
+export const likeChallenge = (id) => client.post(`/challenges/${id}/likes/`)
+export const unlikeChallenge = (id) => client.delete(`/challenges/${id}/likes/`)
+export const fetchRecommendations = (limit = 3) => client.get('/recommendations/challenges/', { params: { limit } })
+
+// 모임 게시글
+export const fetchChallengePosts = (id, params) => client.get(`/challenges/${id}/posts/`, { params })
+export const fetchChallengePost = (id, postId) => client.get(`/challenges/${id}/posts/${postId}/`)
+export const createChallengePost = (id, data) => client.post(`/challenges/${id}/posts/`, data)
+export const updateChallengePost = (id, postId, data) => client.patch(`/challenges/${id}/posts/${postId}/`, data)
+export const deleteChallengePost = (id, postId) => client.delete(`/challenges/${id}/posts/${postId}/`)
+export const createChallengeComment = (id, postId, content) =>
+  client.post(`/challenges/${id}/posts/${postId}/comments/`, { content })
+export const deleteChallengeComment = (id, postId, commentId) =>
+  client.delete(`/challenges/${id}/posts/${postId}/comments/${commentId}/`)

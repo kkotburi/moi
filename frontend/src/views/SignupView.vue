@@ -1,0 +1,56 @@
+<script setup>
+import { reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
+const form = reactive({ username: '', nickname: '', email: '', household_size: 1, password1: '', password2: '' })
+const errors = ref({})
+
+async function submit() {
+  errors.value = {}
+  try {
+    await auth.signup(form)
+    router.push('/mbti')
+  } catch (e) {
+    errors.value = e.response?.data || { non_field_errors: ['회원가입에 실패했어요.'] }
+  }
+}
+</script>
+
+<template>
+  <div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+      <div class="card mt-lg-4"><div class="card-body p-4 p-lg-5">
+                <div class="text-center mb-4">
+          <span class="auth-logo"><i class="bi bi-wallet2"></i></span>
+          <h4 class="fw-bold mt-3 mb-1">모이 시작하기</h4>
+          <p class="small text-secondary mb-0">1분이면 가입하고 바로 가계부를 쓸 수 있어요</p>
+        </div>
+        <form @submit.prevent="submit">
+          <div v-for="field in [
+            { key: 'username', label: '아이디', type: 'text' },
+            { key: 'nickname', label: '닉네임', type: 'text' },
+            { key: 'email', label: '이메일 (선택)', type: 'email' },
+            { key: 'password1', label: '비밀번호', type: 'password' },
+            { key: 'password2', label: '비밀번호 확인', type: 'password' },
+          ]" :key="field.key" class="mb-3">
+            <label class="form-label">{{ field.label }}</label>
+            <input v-model="form[field.key]" :type="field.type" class="form-control"
+                   :class="{ 'is-invalid': errors[field.key] }" :required="field.key !== 'email'" />
+            <div v-for="msg in errors[field.key]" :key="msg" class="invalid-feedback">{{ msg }}</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">가구원 수 (또래 소비 비교에 사용)</label>
+            <select v-model.number="form.household_size" class="form-select">
+              <option :value="1">1인</option><option :value="2">2인</option><option :value="3">3인 이상</option>
+            </select>
+          </div>
+          <p v-for="msg in errors.non_field_errors" :key="msg" class="text-danger small">{{ msg }}</p>
+          <button class="btn btn-moi w-100 py-2">가입하기</button>
+        </form>
+      </div></div>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,205 @@
+from django.db import IntegrityError, transaction
+from django.db.models import Count
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, status, viewsets
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.response import Response
+
+from common.permissions import IsAuthorOrReadOnly
+from common.throttles import AIWriteThrottle
+
+from .models import Challenge, ChallengeComment, ChallengePost, Membership
+from .serializers import (
+    ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
+    ChallengeSerializer, MembershipSerializer,
+)
+from .services import judge_relevance, only_joinable, recommend, search, should_block, with_counts
+
+ORDERINGS = {
+    'latest': ('-created_at',),
+    'popular': ('-like_count', '-created_at'),
+    'members': ('-member_count', '-created_at'),
+    'start': ('start_on', 'id'),
+}
+
+
+class ChallengeViewSet(viewsets.ModelViewSet):
+    """챌린지(모임) 목록·생성·상세·수정·삭제
+
+    목록 필터: ?category=1&q=커피&recruiting=true&joined=true&creator=아이디&ordering=popular
+    """
+    serializer_class = ChallengeSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
+
+    def get_queryset(self):
+        qs = with_counts(Challenge.objects.select_related('creator', 'category'), self.request.user)
+        if self.action != 'list':
+            return qs
+        params = self.request.query_params
+        if params.get('category'):
+            qs = qs.filter(category_id=params['category'])
+        if params.get('q'):
+            qs = search(qs, params['q'])
+        if params.get('recruiting') == 'true':  # 지금 참여할 수 있는 것만 (정원 찬 챌린지 제외)
+            qs = only_joinable(qs)
+        if params.get('joined') == 'true' and self.request.user.is_authenticated:
+            qs = qs.filter(memberships__user=self.request.user)
+        if params.get('creator'):
+            qs = qs.filter(creator__username=params['creator'])
+        return qs.order_by(*ORDERINGS.get(params.get('ordering'), ORDERINGS['latest']))
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            challenge = serializer.save(creator=self.request.user)
+            Membership.objects.create(challenge=challenge, user=self.request.user)
+
+    @action(detail=True, methods=['get', 'post', 'delete'], url_path='members',
+            permission_classes=[IsAuthenticatedOrReadOnly])
+    def members(self, request, pk=None):
+        """GET 멤버 목록 / POST 모임 참여 / DELETE 모임 나가기"""
+        challenge = self.get_object()
+        if request.method == 'GET':
+            memberships = challenge.memberships.select_related('user')
+            return Response(MembershipSerializer(memberships, many=True).data)
+
+        if request.method == 'POST':
+            return self._join(challenge, request.user)
+
+        if not challenge.memberships.filter(user=request.user).exists():
+            return Response({'detail': '참여하고 있지 않아요.'}, status=status.HTTP_404_NOT_FOUND)
+        if challenge.creator == request.user:
+            return Response({'detail': '만든 사람은 나갈 수 없어요. 챌린지를 삭제해 주세요.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        challenge.memberships.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @staticmethod
+    def _join(challenge, user):
+        """모임 참여. 마지막 자리에 여러 명이 동시에 참여해도 정원을 넘지 않게
+        챌린지 행을 잠근 뒤(SQLite 는 IMMEDIATE 트랜잭션으로 쓰기를 한 줄로 세움) 다시 세고 넣습니다."""
+        with transaction.atomic():
+            challenge = Challenge.objects.select_for_update().get(pk=challenge.pk)
+            if challenge.memberships.filter(user=user).exists():
+                return Response({'detail': '이미 참여하고 있어요.'}, status=status.HTTP_409_CONFLICT)
+            if not challenge.is_recruiting or challenge.status == 'ended':
+                return Response({'detail': '모집이 끝난 챌린지예요.'}, status=status.HTTP_400_BAD_REQUEST)
+            count = challenge.memberships.count()
+            if challenge.max_members and count >= challenge.max_members:
+                return Response({'detail': '정원이 다 찼어요.'}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                with transaction.atomic():
+                    Membership.objects.create(challenge=challenge, user=user)
+            except IntegrityError:  # 같은 사람이 버튼을 두 번 누른 경우
+                return Response({'detail': '이미 참여하고 있어요.'}, status=status.HTTP_409_CONFLICT)
+        return Response({'member_count': count + 1}, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post', 'delete'], url_path='likes', permission_classes=[IsAuthenticated])
+    def likes(self, request, pk=None):
+        challenge = self.get_object()
+        liked = challenge.like_users.filter(pk=request.user.pk).exists()
+        if request.method == 'POST':
+            if liked:
+                return Response({'detail': '이미 좋아요를 눌렀어요.'}, status=status.HTTP_409_CONFLICT)
+            challenge.like_users.add(request.user)
+            return Response({'like_count': challenge.like_users.count()}, status=status.HTTP_201_CREATED)
+        if not liked:
+            return Response({'detail': '좋아요를 누르지 않았어요.'}, status=status.HTTP_404_NOT_FOUND)
+        challenge.like_users.remove(request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ChallengePostListCreateView(generics.ListCreateAPIView):
+    """모임 게시글: 읽기는 누구나, 쓰기는 모임 멤버만. 쓸 때 AI가 챌린지 관련성을 판단합니다."""
+    serializer_class = ChallengePostSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    throttle_classes = [AIWriteThrottle]  # 글을 쓸 때마다 AI를 부르므로 하루 횟수 제한
+
+    def get_challenge(self):
+        return get_object_or_404(Challenge, pk=self.kwargs['challenge_pk'])
+
+    def get_queryset(self):
+        qs = ChallengePost.objects.filter(challenge_id=self.kwargs['challenge_pk'])
+        relevance = self.request.query_params.get('relevance')
+        if relevance:
+            qs = qs.filter(relevance=relevance)
+        return qs.select_related('author').annotate(comment_count=Count('comments')).order_by('-created_at')
+
+    def perform_create(self, serializer):
+        challenge = self.get_challenge()
+        if not challenge.memberships.filter(user=self.request.user).exists():
+            raise PermissionDenied('모임에 참여한 사람만 글을 쓸 수 있어요.')
+        data = serializer.validated_data
+        relevance, reason = judge_relevance(challenge, data['title'], data['content'])
+        if should_block(relevance):
+            raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
+        serializer.save(challenge=challenge, author=self.request.user,
+                        relevance=relevance, relevance_reason=reason)
+
+
+class ChallengePostDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ChallengePostDetailSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
+    throttle_classes = [AIWriteThrottle]
+    lookup_url_kwarg = 'post_pk'
+
+    def get_queryset(self):
+        return (ChallengePost.objects.filter(challenge_id=self.kwargs['challenge_pk'])
+                .select_related('author', 'challenge__category')
+                .prefetch_related('comments__author'))
+
+    def perform_update(self, serializer):
+        post = serializer.instance
+        title = serializer.validated_data.get('title', post.title)
+        content = serializer.validated_data.get('content', post.content)
+        if (title, content) == (post.title, post.content):
+            serializer.save()
+            return
+        relevance, reason = judge_relevance(post.challenge, title, content)
+        if should_block(relevance):
+            raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
+        serializer.save(relevance=relevance, relevance_reason=reason)
+
+
+class ChallengeCommentListCreateView(generics.ListCreateAPIView):
+    """모임 게시글 댓글: 로그인한 사람은 누구나 (모임 멤버가 아니어도) 쓸 수 있습니다."""
+    serializer_class = ChallengeCommentSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    pagination_class = None
+
+    def get_post(self):
+        return get_object_or_404(ChallengePost, pk=self.kwargs['post_pk'], challenge_id=self.kwargs['challenge_pk'])
+
+    def get_queryset(self):
+        return self.get_post().comments.select_related('author')
+
+    def perform_create(self, serializer):
+        serializer.save(post=self.get_post(), author=self.request.user)
+
+
+class ChallengeCommentDeleteView(generics.DestroyAPIView):
+    permission_classes = [IsAuthenticated, IsAuthorOrReadOnly]
+    lookup_url_kwarg = 'comment_pk'
+
+    def get_queryset(self):
+        return ChallengeComment.objects.filter(
+            post_id=self.kwargs['post_pk'], post__challenge_id=self.kwargs['challenge_pk'],
+        )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def recommendations(request):
+    """추천 챌린지 ?limit=3"""
+    try:
+        limit = max(1, min(int(request.query_params.get('limit', 3)), 10))
+    except ValueError:
+        limit = 3
+    picked = recommend(request.user, limit)
+    data = []
+    for challenge, reason in picked:
+        item = ChallengeSerializer(challenge, context={'request': request}).data
+        item['reason'] = reason
+        data.append(item)
+    return Response(data)

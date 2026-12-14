@@ -1,0 +1,95 @@
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+from .models import Category, Expense
+
+User = get_user_model()
+
+
+class LedgerTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('u', password='x', nickname='유')
+        self.other = User.objects.create_user('o', password='x', nickname='오')
+        self.food = Category.objects.create(code='food', name='식비')
+        self.cafe = Category.objects.create(code='cafe', name='카페')
+        self.client.force_authenticate(self.user)
+
+    def test_period_filter_and_summary(self):
+        for day, cat, amount in [('2026-11-01', self.food, 10000), ('2026-11-15', self.cafe, 5000),
+                                 ('2026-12-01', self.food, 7000)]:
+            res = self.client.post('/api/v1/expenses/', {
+                'category': cat.id, 'title': '기록', 'amount': amount, 'spent_on': day,
+            })
+            self.assertEqual(res.status_code, 201, res.data)
+        Expense.objects.create(user=self.other, category=self.food, title='남의 것', amount=1, spent_on='2026-11-02')
+
+        res = self.client.get('/api/v1/expenses/?start=2026-11-01&end=2026-11-30')
+        self.assertEqual(res.data['count'], 2)
+
+        res = self.client.get('/api/v1/analysis/summary/?start=2026-11-01&end=2026-11-30')
+        self.assertEqual(res.data['total'], 15000)
+        self.assertEqual(res.data['by_category'][0]['name'], '식비')
+
+    def test_bad_period(self):
+        res = self.client.get('/api/v1/expenses/?start=2026-12-01&end=2026-11-01')
+        self.assertEqual(res.status_code, 400)
+
+    def test_cannot_see_others_expense(self):
+        e = Expense.objects.create(user=self.other, category=self.food, title='x', amount=1, spent_on='2026-11-02')
+        self.assertEqual(self.client.get(f'/api/v1/expenses/{e.id}/').status_code, 404)
+
+
+class SampleDataTests(APITestCase):
+    """load_sample: 화면 확인용 샘플 데이터"""
+
+    def test_load_twice_and_clear(self):
+        from django.core.management import call_command
+        from io import StringIO
+        from community.models import Post
+        from prices.models import Product
+        from stats.models import HouseholdSpending
+
+        call_command('load_sample', stdout=StringIO())
+        call_command('load_sample', stdout=StringIO())  # 다시 실행해도 겹치지 않음
+        demo = get_user_model().objects.get(username='demo')
+        self.assertTrue(demo.expenses.exists())
+        self.assertEqual(Post.objects.count(), 8)
+
+        self.client.force_authenticate(demo)
+        benchmark = self.client.get('/api/v1/analysis/benchmark/').data
+        self.assertTrue(benchmark['available'])
+        self.assertTrue(benchmark['groups'])
+        inflation = self.client.get('/api/v1/analysis/inflation/').data
+        self.assertTrue(inflation['available'])
+        product = Product.objects.get(name='흰우유 1L')
+        self.assertTrue(self.client.get(f'/api/v1/products/{product.id}/').data['prices'])
+
+        real_user = get_user_model().objects.create_user(username='real', password='x-pass-1234')
+        call_command('load_sample', '--clear', stdout=StringIO())
+        self.assertFalse(get_user_model().objects.filter(username='demo').exists())
+        self.assertTrue(get_user_model().objects.filter(pk=real_user.pk).exists())
+        self.assertFalse(Product.objects.exists())
+        self.assertFalse(HouseholdSpending.objects.exists())
+
+
+class InputLimitTests(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('limit', password='x', nickname='한도')
+        self.cat = Category.objects.create(code='food', name='식비')
+        self.client.force_authenticate(self.user)
+
+    def test_expense_limits(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        base = {'category': self.cat.id, 'title': 'x', 'amount': 1000, 'spent_on': str(timezone.localdate())}
+        self.assertEqual(self.client.post('/api/v1/expenses/', base).status_code, 201)
+        self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'spent_on': str(tomorrow)}).status_code, 400)
+        self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'amount': 100_000_001}).status_code, 400)
+
+    def test_challenge_limits(self):
+        body = {'title': 'x', 'what': 'x', 'start_on': '2027-01-01', 'end_on': '2027-01-31'}
+        self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'max_members': 501}).status_code, 400)
+        self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 100_000_001}).status_code, 400)
+        self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'end_on': '2028-01-02'}).status_code, 400)  # 367일
+        self.assertEqual(self.client.post('/api/v1/challenges/', body).status_code, 201)

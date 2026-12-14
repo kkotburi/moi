@@ -1,0 +1,130 @@
+<script setup>
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+
+const MONEY = [
+  { to: '/ledger', icon: 'bi-journal-text', label: '가계부', desc: '기간별 지출 기록' },
+  { to: '/analysis', icon: 'bi-pie-chart', label: '소비 분석', desc: '또래 비교 · 나의 물가' },
+  { to: '/simulation', icon: 'bi-calculator', label: '절약 시뮬레이션', desc: '얼마나 아낄 수 있을까' },
+  { to: '/mbti', icon: 'bi-person-badge', label: '소비 MBTI', desc: '나의 소비 성향' },
+]
+const SAVING = [
+  { to: '/products', icon: 'bi-basket', label: '생필품 가격', desc: '매장별 가격 비교' },
+  { to: '/shops', icon: 'bi-shop', label: '착한가격 식당', desc: '저렴한 가게 찾기' },
+]
+
+const inGroup = (items) => items.some((item) => route.path.startsWith(item.to))
+const moneyActive = computed(() => inGroup(MONEY))
+const savingActive = computed(() => inGroup(SAVING))
+
+async function onLogout() {
+  await auth.logout()
+  router.push({ name: 'home' })
+}
+</script>
+
+<template>
+  <nav class="navbar navbar-expand-lg moi-nav sticky-top">
+    <div class="container">
+      <RouterLink class="navbar-brand d-flex align-items-center gap-2" to="/">
+        <span class="logo-mark"><i class="bi bi-wallet2"></i></span>
+        <span class="brand-text">모이</span>
+      </RouterLink>
+      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div id="nav" class="collapse navbar-collapse">
+        <ul class="navbar-nav me-auto gap-lg-1">
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" :class="{ active: moneyActive }" href="#" data-bs-toggle="dropdown">내 돈 관리</a>
+            <ul class="dropdown-menu moi-menu">
+              <li v-for="item in MONEY" :key="item.to">
+                <RouterLink class="dropdown-item" :to="item.to">
+                  <i class="bi" :class="item.icon"></i>
+                  <span><strong>{{ item.label }}</strong><small>{{ item.desc }}</small></span>
+                </RouterLink>
+              </li>
+            </ul>
+          </li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" :class="{ active: savingActive }" href="#" data-bs-toggle="dropdown">절약 정보</a>
+            <ul class="dropdown-menu moi-menu">
+              <li v-for="item in SAVING" :key="item.to">
+                <RouterLink class="dropdown-item" :to="item.to">
+                  <i class="bi" :class="item.icon"></i>
+                  <span><strong>{{ item.label }}</strong><small>{{ item.desc }}</small></span>
+                </RouterLink>
+              </li>
+            </ul>
+          </li>
+          <li class="nav-item"><RouterLink class="nav-link" to="/challenges">챌린지</RouterLink></li>
+          <li class="nav-item"><RouterLink class="nav-link" to="/community">커뮤니티</RouterLink></li>
+        </ul>
+        <div class="d-flex align-items-center gap-2">
+          <template v-if="auth.isLoggedIn">
+            <div class="dropdown">
+              <button class="btn btn-sm user-chip dropdown-toggle" data-bs-toggle="dropdown">
+                <span class="avatar">{{ (auth.user?.nickname || auth.user?.username || '?').slice(0, 1) }}</span>
+                {{ auth.user?.nickname || auth.user?.username }}
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <li v-if="auth.user">
+                  <RouterLink class="dropdown-item" :to="{ name: 'profile', params: { username: auth.user.username } }">
+                    <i class="bi bi-person me-2"></i>내 프로필
+                  </RouterLink>
+                </li>
+                <li><RouterLink class="dropdown-item" to="/settings"><i class="bi bi-gear me-2"></i>설정</RouterLink></li>
+                <li><hr class="dropdown-divider" /></li>
+                <li><a class="dropdown-item text-danger" href="#" @click.prevent="onLogout"><i class="bi bi-box-arrow-right me-2"></i>로그아웃</a></li>
+              </ul>
+            </div>
+          </template>
+          <template v-else>
+            <RouterLink class="btn btn-sm btn-outline-secondary" to="/login">로그인</RouterLink>
+            <RouterLink class="btn btn-sm btn-moi" to="/signup">시작하기</RouterLink>
+          </template>
+        </div>
+      </div>
+    </div>
+  </nav>
+</template>
+
+<style scoped>
+.moi-nav {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(180%) blur(10px);
+  border-bottom: 1px solid var(--moi-border);
+  padding: 0.65rem 0;
+}
+.logo-mark {
+  width: 34px; height: 34px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #1f5eff 0%, #0b1f3a 100%);
+  color: #fff; font-size: 1.05rem;
+}
+.brand-text { font-weight: 800; font-size: 1.25rem; color: var(--moi-navy); letter-spacing: -0.03em; }
+.nav-link { font-weight: 600; color: #4e5968; border-radius: 8px; padding: 0.45rem 0.8rem !important; }
+.nav-link:hover { color: var(--moi-navy); background: #f2f4f7; }
+.nav-link.active, .nav-link.router-link-active { color: var(--moi-primary) !important; background: var(--moi-primary-soft); }
+.moi-menu { border: 1px solid var(--moi-border); border-radius: 14px; padding: 0.4rem; min-width: 260px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
+.moi-menu .dropdown-item { display: flex; gap: 0.75rem; align-items: center; border-radius: 10px; padding: 0.55rem 0.7rem; }
+.moi-menu .dropdown-item i {
+  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--moi-primary-soft); color: var(--moi-primary);
+}
+.moi-menu .dropdown-item span { display: flex; flex-direction: column; line-height: 1.25; }
+.moi-menu .dropdown-item small { color: var(--moi-text-sub); font-size: 0.76rem; }
+.moi-menu .dropdown-item:active, .moi-menu .dropdown-item.router-link-active { background: var(--moi-primary-soft); color: var(--moi-navy); }
+.user-chip { display: inline-flex; align-items: center; gap: 0.45rem; background: #f2f4f7; border: 0; color: var(--moi-navy); }
+.avatar {
+  width: 24px; height: 24px; border-radius: 50%; background: var(--moi-navy); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem;
+}
+.dropdown-menu-end { border-radius: 12px; border-color: var(--moi-border); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
+</style>

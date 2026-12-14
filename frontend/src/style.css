@@ -1,0 +1,218 @@
+/* ==========================================================================
+   모이 디자인 시스템 — 금융 앱 톤 (신뢰감 있는 네이비·블루, 깔끔한 흰 카드, 또렷한 숫자)
+   Bootstrap 변수를 덮어써서 모든 화면에 한 번에 적용합니다.
+   ========================================================================== */
+:root {
+  --moi-navy: #0b1f3a;
+  --moi-primary: #1f5eff;
+  --moi-primary-dark: #1548cc;
+  --moi-primary-soft: #eaf0ff;
+  --moi-positive: #0a9b6c;      /* 절약·감소 */
+  --moi-positive-soft: #e6f6f0;
+  --moi-negative: #e5484d;      /* 초과·증가 */
+  --moi-negative-soft: #fdecec;
+  --moi-warning: #c27c0e;
+  --moi-warning-soft: #fdf3e1;
+  --moi-bg: #f3f5f9;
+  --moi-surface: #ffffff;
+  --moi-border: #e4e8ef;
+  --moi-text: #191f28;
+  --moi-text-sub: #6b7684;
+  --moi-radius: 16px;
+  --moi-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 2px 8px rgba(16, 24, 40, 0.04);
+
+  --bs-body-font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --bs-body-bg: var(--moi-bg);
+  --bs-body-color: var(--moi-text);
+  --bs-secondary-color: var(--moi-text-sub);
+  --bs-border-color: var(--moi-border);
+  --bs-border-radius: 10px;
+  --bs-border-radius-sm: 8px;
+  --bs-border-radius-lg: var(--moi-radius);
+  --bs-primary: var(--moi-primary);
+  --bs-primary-rgb: 31, 94, 255;
+  --bs-success: var(--moi-positive);
+  --bs-success-rgb: 10, 155, 108;
+  --bs-danger: var(--moi-negative);
+  --bs-danger-rgb: 229, 72, 77;
+  --bs-link-color: var(--moi-primary);
+  --bs-link-color-rgb: 31, 94, 255;
+  --bs-link-hover-color: var(--moi-primary-dark);
+  --bs-link-hover-color-rgb: 21, 72, 204;
+}
+
+body {
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: var(--moi-navy);
+  letter-spacing: -0.02em;
+}
+
+.text-secondary { color: var(--moi-text-sub) !important; }
+
+/* 숫자는 자릿수가 맞게 */
+.fs-3, .fs-4, .fw-bold, td, .stat-value, .money { font-variant-numeric: tabular-nums; }
+
+/* ---------- 페이지 제목 ---------- */
+main > h4.fw-bold,
+main > div > h4.fw-bold,
+.page-title {
+  font-size: 1.6rem;
+  font-weight: 800 !important;
+  margin-bottom: 0.4rem;
+}
+
+/* ---------- 카드 ---------- */
+.card {
+  --bs-card-border-color: var(--moi-border);
+  --bs-card-border-radius: var(--moi-radius);
+  --bs-card-inner-border-radius: calc(var(--moi-radius) - 1px);
+  --bs-card-cap-bg: transparent;
+  box-shadow: var(--moi-shadow);
+}
+.card-body { padding: 1.25rem 1.35rem; }
+.card h6.fw-bold { font-size: 0.98rem; margin-bottom: 0.75rem; }
+.card-footer { background: #fafbfc !important; border-top-color: var(--moi-border); }
+.card.border-success, .card-highlight {
+  border: 1px solid #c9d8ff !important;
+  background: linear-gradient(180deg, #f7f9ff 0%, #ffffff 60%);
+}
+.card.border-danger { border-color: #f6c9ca !important; }
+.card-link-hover { cursor: pointer; transition: transform 0.12s, box-shadow 0.12s; }
+.card-link-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16, 24, 40, 0.08); }
+
+/* ---------- 버튼 ---------- */
+.btn { font-weight: 600; border-radius: 10px; padding: 0.5rem 1rem; }
+.btn-sm { border-radius: 8px; padding: 0.3rem 0.7rem; font-size: 0.82rem; }
+.btn-moi, .btn-primary, .btn-success {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--moi-primary);
+  --bs-btn-border-color: var(--moi-primary);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--moi-primary-dark);
+  --bs-btn-hover-border-color: var(--moi-primary-dark);
+  --bs-btn-active-bg: var(--moi-primary-dark);
+  --bs-btn-active-border-color: var(--moi-primary-dark);
+  --bs-btn-active-color: #fff;
+  --bs-btn-disabled-bg: #a9bfff;
+  --bs-btn-disabled-border-color: #a9bfff;
+  --bs-btn-disabled-color: #fff;
+}
+.btn-outline-success, .btn-outline-primary {
+  --bs-btn-color: var(--moi-primary);
+  --bs-btn-border-color: #c9d8ff;
+  --bs-btn-bg: #fff;
+  --bs-btn-hover-color: var(--moi-primary);
+  --bs-btn-hover-bg: var(--moi-primary-soft);
+  --bs-btn-hover-border-color: #b3c8ff;
+  --bs-btn-active-bg: var(--moi-primary-soft);
+  --bs-btn-active-color: var(--moi-primary);
+  --bs-btn-active-border-color: var(--moi-primary);
+}
+.btn-check:checked + .btn-outline-success {
+  background: var(--moi-primary); border-color: var(--moi-primary); color: #fff;
+}
+.btn-outline-secondary {
+  --bs-btn-color: #4e5968;
+  --bs-btn-border-color: var(--moi-border);
+  --bs-btn-bg: #fff;
+  --bs-btn-hover-color: var(--moi-text);
+  --bs-btn-hover-bg: #f2f4f7;
+  --bs-btn-hover-border-color: #d5dae2;
+  --bs-btn-active-bg: #e9edf2;
+  --bs-btn-active-color: var(--moi-text);
+  --bs-btn-active-border-color: #d5dae2;
+}
+.btn-outline-danger { --bs-btn-border-color: #f3c4c6; --bs-btn-bg: #fff; }
+
+/* ---------- 입력 ---------- */
+.form-control, .form-select {
+  border-color: var(--moi-border);
+  background-color: #fbfcfd;
+}
+.form-control:focus, .form-select:focus {
+  border-color: var(--moi-primary);
+  background-color: #fff;
+  box-shadow: 0 0 0 0.2rem rgba(31, 94, 255, 0.12);
+}
+.form-check-input:checked { background-color: var(--moi-primary); border-color: var(--moi-primary); }
+.form-label { font-size: 0.86rem; font-weight: 600; color: #4e5968; }
+.input-group-text { background: #f2f4f7; border-color: var(--moi-border); color: var(--moi-text-sub); }
+
+/* ---------- 배지: 은은한 색 ---------- */
+.badge { font-weight: 600; padding: 0.38em 0.65em; border-radius: 6px; }
+.text-bg-light, .text-bg-secondary { background: #eef1f5 !important; color: #4e5968 !important; }
+.text-bg-success { background: var(--moi-positive-soft) !important; color: var(--moi-positive) !important; }
+.text-bg-danger { background: var(--moi-negative-soft) !important; color: var(--moi-negative) !important; }
+.text-bg-warning { background: var(--moi-warning-soft) !important; color: var(--moi-warning) !important; }
+.badge-primary-soft { background: var(--moi-primary-soft); color: var(--moi-primary); }
+
+/* ---------- 목록·표 ---------- */
+.list-group {
+  --bs-list-group-border-color: var(--moi-border);
+  --bs-list-group-border-radius: var(--moi-radius);
+  box-shadow: var(--moi-shadow);
+}
+.list-group-flush, .card .list-group { box-shadow: none; }
+.list-group-item { padding: 0.9rem 1.15rem; }
+.list-group-item-action:hover { background: #f8faff; }
+.table { --bs-table-bg: transparent; }
+.table thead th {
+  font-size: 0.78rem; font-weight: 600; color: var(--moi-text-sub);
+  border-bottom-color: var(--moi-border); text-transform: none;
+}
+
+/* ---------- 막대 ---------- */
+.progress { background: #edf0f4; border-radius: 99px; }
+.progress-bar { border-radius: 99px; background-color: var(--moi-primary); }
+.progress-bar.bg-success { background-color: var(--moi-primary) !important; }
+.progress-bar.bg-secondary { background-color: #b8c0cc !important; }
+
+/* ---------- 색 도우미 ---------- */
+.text-moi { color: var(--moi-primary) !important; }
+.text-positive { color: var(--moi-positive) !important; }
+.text-negative { color: var(--moi-negative) !important; }
+.bg-light { background: #f5f7fa !important; }
+.pre-wrap { white-space: pre-wrap; }
+.alert-warning { background: var(--moi-warning-soft); border-color: #f5ddb0; color: #7a4e07; border-radius: 12px; }
+
+/* ---------- 큰 숫자 (잔액·합계 느낌) ---------- */
+.stat-label { font-size: 0.82rem; color: var(--moi-text-sub); font-weight: 500; }
+.stat-value { font-size: 1.75rem; font-weight: 800; color: var(--moi-navy); letter-spacing: -0.03em; }
+.stat-icon {
+  width: 40px; height: 40px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--moi-primary-soft); color: var(--moi-primary); font-size: 1.15rem;
+}
+.stat-icon.positive { background: var(--moi-positive-soft); color: var(--moi-positive); }
+.stat-icon.warning { background: var(--moi-warning-soft); color: var(--moi-warning); }
+
+/* ---------- 로그인·회원가입 로고 ---------- */
+.auth-logo {
+  width: 52px; height: 52px; border-radius: 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #1f5eff 0%, #0b1f3a 100%); color: #fff; font-size: 1.5rem;
+}
+.empty { box-shadow: none; border-style: dashed; background: #fbfcfd; }
+
+/* ---------- 칩 필터·검색칸 (챌린지·커뮤니티 공통) ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip {
+  border: 1px solid var(--moi-border); background: #fff; color: #4e5968;
+  border-radius: 99px; padding: 0.35rem 0.85rem; font-size: 0.85rem; font-weight: 600;
+}
+.chip:hover { background: #f2f4f7; }
+.chip.active { background: var(--moi-navy); border-color: var(--moi-navy); color: #fff; }
+.search { position: relative; min-width: 220px; }
+.search i { position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: var(--moi-text-sub); }
+.search .form-control { padding-left: 2.2rem; }
+.back-link { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.88rem; font-weight: 600; color: var(--moi-text-sub); text-decoration: none; margin-bottom: 1rem; }
+.back-link:hover { color: var(--moi-navy); }
+.like-btn {
+  display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 99px; padding: 0.4rem 0.95rem;
+  border: 1px solid var(--moi-border); background: #fff; color: #4e5968; font-weight: 600;
+}
+.like-btn.on { background: var(--moi-negative-soft); border-color: #f6c9ca; color: var(--moi-negative); }

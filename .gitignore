@@ -1,0 +1,23 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+db.sqlite3
+db.sqlite3-journal
+staticfiles/
+
+# 비밀 값
+.env
+
+# Frontend
+node_modules/
+dist/
+
+# 내려받은 원본 데이터 (CSV 등)
+backend/data/raw/*
+!backend/data/raw/.gitkeep
+
+# 도구
+.vite/
+coverage/
+*.log

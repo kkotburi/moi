@@ -1,0 +1,49 @@
+from rest_framework import generics, viewsets
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+
+from common.period import parse_period
+
+from .models import Category, Expense
+from .serializers import CategorySerializer, ExpenseSerializer
+from .services import daily_totals, summarize
+
+
+class CategoryListView(generics.ListAPIView):
+    queryset = Category.objects.all()
+    serializer_class = CategorySerializer
+    permission_classes = [AllowAny]
+    pagination_class = None
+
+
+class ExpenseViewSet(viewsets.ModelViewSet):
+    """내 가계부 기록. ?start=2026-12-01&end=2026-12-31&category=3 으로 기간·카테고리 지정.
+
+    남의 기록은 queryset 에서 빠지므로 404 가 납니다.
+    """
+    serializer_class = ExpenseSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = Expense.objects.filter(user=self.request.user).select_related('category')
+        if self.action == 'list':
+            start, end = parse_period(self.request.query_params)
+            qs = qs.filter(spent_on__range=(start, end))
+            category = self.request.query_params.get('category')
+            if category:
+                qs = qs.filter(category_id=category)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def analysis_summary(request):
+    """기간 요약: 총지출, 카테고리별 금액·비율, 계획·충동 금액, 날짜별 합계"""
+    start, end = parse_period(request.query_params)
+    data = summarize(request.user, start, end)
+    data['daily'] = daily_totals(request.user, start, end)
+    return Response(data)

@@ -1,0 +1,104 @@
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+User = get_user_model()
+
+
+class AuthFlowTests(APITestCase):
+    def test_signup_login_profile_edit_withdraw(self):
+        res = self.client.post('/api/v1/accounts/signup/', {
+            'username': 'moi1', 'nickname': '모이', 'email': 'a@a.com',
+            'password1': 'test-pass-1234', 'password2': 'test-pass-1234',
+        })
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(User.objects.get(username='moi1').nickname, '모이')
+
+        res = self.client.post('/api/v1/accounts/login/', {'username': 'moi1', 'password': 'test-pass-1234'})
+        self.assertEqual(res.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {res.data['key']}")
+
+        res = self.client.patch('/api/v1/accounts/user/', {'nickname': '새닉네임', 'bio': '안녕'})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['nickname'], '새닉네임')
+
+        res = self.client.delete('/api/v1/accounts/withdraw/', {'password': 'wrong'})
+        self.assertEqual(res.status_code, 400)
+        res = self.client.delete('/api/v1/accounts/withdraw/', {'password': 'test-pass-1234'})
+        self.assertEqual(res.status_code, 204)
+        self.assertFalse(User.objects.filter(username='moi1').exists())
+
+    def test_duplicate_nickname(self):
+        User.objects.create_user('a', password='x', nickname='같은이름')
+        res = self.client.post('/api/v1/accounts/signup/', {
+            'username': 'b', 'nickname': '같은이름', 'email': '',
+            'password1': 'test-pass-1234', 'password2': 'test-pass-1234',
+        })
+        self.assertEqual(res.status_code, 400)
+
+
+class FollowTests(APITestCase):
+    def setUp(self):
+        self.me = User.objects.create_user('me', password='x', nickname='나')
+        self.you = User.objects.create_user('you', password='x', nickname='너')
+        self.client.force_authenticate(self.me)
+
+    def test_follow_unfollow(self):
+        self.assertEqual(self.client.post('/api/v1/profiles/you/follow/').status_code, 201)
+        self.assertEqual(self.client.post('/api/v1/profiles/you/follow/').status_code, 409)
+        self.assertEqual(self.client.post('/api/v1/profiles/me/follow/').status_code, 400)
+        self.assertTrue(self.client.get('/api/v1/profiles/you/').data['is_following'])
+        self.assertEqual(self.client.delete('/api/v1/profiles/you/follow/').status_code, 204)
+
+    def test_signup_without_email(self):
+        res = self.client.post('/api/v1/accounts/signup/', {
+            'username': 'noemail', 'nickname': '메일없음', 'email': '',
+            'password1': 'test-pass-1234', 'password2': 'test-pass-1234',
+        })
+        self.assertEqual(res.status_code, 201, res.data)
+
+
+class WithdrawHandOverTests(APITestCase):
+    """방장이 탈퇴하면 챌린지는 남고 가장 먼저 들어온 멤버가 방장이 됨"""
+
+    def test_hand_over_on_withdraw(self):
+        from challenges.models import Challenge, ChallengePost, Membership
+
+        owner = get_user_model().objects.create_user('owner2', password='owner-pass-123', nickname='방장2')
+        first = get_user_model().objects.create_user('first', password='x', nickname='첫멤버')
+        second = get_user_model().objects.create_user('second', password='x', nickname='둘째')
+        shared = Challenge.objects.create(creator=owner, title='함께', what='x', start_on='2026-12-01', end_on='2026-12-31')
+        alone = Challenge.objects.create(creator=owner, title='혼자', what='x', start_on='2026-12-01', end_on='2026-12-31')
+        for user in (owner, first, second):
+            Membership.objects.create(challenge=shared, user=user)
+        Membership.objects.create(challenge=alone, user=owner)
+        ChallengePost.objects.create(challenge=shared, author=second, title='인증', content='x')
+
+        self.client.force_authenticate(owner)
+        res = self.client.delete('/api/v1/accounts/withdraw/', {'password': 'owner-pass-123'}, format='json')
+        self.assertEqual(res.status_code, 204)
+        shared.refresh_from_db()
+        self.assertEqual(shared.creator, first)
+        self.assertEqual(shared.memberships.count(), 2)
+        self.assertEqual(shared.posts.count(), 1)
+        self.assertFalse(Challenge.objects.filter(pk=alone.pk).exists())
+
+
+class AuthHardeningTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        get_user_model().objects.create_user('locked', password='right-pass-123', nickname='잠금', email='l@example.com')
+
+    def test_login_attempts_limited(self):
+        url = '/api/v1/accounts/login/'
+        codes = [self.client.post(url, {'username': 'locked', 'password': 'wrong'}).status_code for _ in range(6)]
+        self.assertEqual(codes[:5], [400] * 5)
+        self.assertEqual(codes[5], 429)  # 같은 IP + 같은 아이디 6번째 시도
+        # 다른 아이디는 아직 시도 가능
+        self.assertEqual(self.client.post(url, {'username': 'other', 'password': 'x'}).status_code, 400)
+
+    def test_password_reset_and_email_routes_closed(self):
+        for path in ['accounts/password/reset/', 'accounts/password/reset/confirm/',
+                     'accounts/signup/resend-email/', 'accounts/signup/verify-email/']:
+            res = self.client.post(f'/api/v1/{path}', {'email': 'l@example.com'})
+            self.assertEqual(res.status_code, 404, path)

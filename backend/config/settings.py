@@ -1,0 +1,187 @@
+"""모이(moi) Django 설정.
+
+비밀 값은 backend/.env 에 두고 코드에는 넣지 않습니다. (.env.example 참고)
+"""
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env')
+
+def env_list(name, default=''):
+    return [v.strip() for v in os.getenv(name, default).split(',') if v.strip()]
+
+
+# 기본값은 '배포 모드'(DEBUG 꺼짐). 개발할 때는 .env 에 DJANGO_DEBUG=True (.env.example 그대로 복사하면 됨)
+DEBUG = os.getenv('DJANGO_DEBUG', 'False') == 'True'
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY or SECRET_KEY == 'change-me':
+    if not DEBUG:
+        raise ImproperlyConfigured('배포 모드에서는 .env 에 DJANGO_SECRET_KEY 를 꼭 넣어 주세요. (README 배포 절 참고)')
+    SECRET_KEY = 'django-insecure-dev-only'
+ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost')
+
+INSTALLED_APPS = [
+    # 우리 앱
+    'accounts',
+    'surveys',
+    'ledger',
+    'simulations',
+    'challenges',
+    'community',
+    'prices',
+    'stats',
+    # 외부 패키지
+    'corsheaders',
+    'rest_framework',
+    'rest_framework.authtoken',
+    'dj_rest_auth',
+    'django.contrib.sites',
+    'allauth',
+    'allauth.account',
+    'allauth.socialaccount',  # dj-rest-auth 회원가입 코드가 import 하므로 필요 (소셜 로그인은 쓰지 않음)
+    'dj_rest_auth.registration',
+    # Django 기본
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+]
+
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'allauth.account.middleware.AccountMiddleware',
+]
+
+ROOT_URLCONF = 'config.urls'
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = 'config.wsgi.application'
+
+# DB는 아직 정하지 않아 개발용 SQLite만 둡니다.
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
+        # 트랜잭션 시작 때 바로 쓰기 잠금을 잡아 동시 요청을 한 줄로 세움 (챌린지 정원 초과 방지)
+        'OPTIONS': {'transaction_mode': 'IMMEDIATE', 'timeout': 20},
+    }
+}
+
+AUTH_USER_MODEL = 'accounts.User'
+
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
+]
+
+LANGUAGE_CODE = 'ko-kr'
+TIME_ZONE = 'Asia/Seoul'
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# ---- 배포
+# 화면(Vue 빌드)을 API와 다른 주소에서 띄울 때 그 주소를 허용 (예: https://moi.example.com)
+CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS')
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')  # 관리자 화면을 https 주소로 쓸 때
+if not DEBUG:
+    SESSION_COOKIE_SECURE = os.getenv('DJANGO_SECURE_COOKIES', 'True') == 'True'
+    CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    SECURE_SSL_REDIRECT = os.getenv('DJANGO_SSL_REDIRECT', 'False') == 'True'  # https 를 앞단(Nginx 등)이 처리하면 False
+    SECURE_HSTS_SECONDS = int(os.getenv('DJANGO_HSTS_SECONDS', '0'))
+    if os.getenv('DJANGO_BEHIND_PROXY', 'False') == 'True':
+        SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# ---------------------------------------------------------------- DRF
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+    # AI를 부르는 API는 사용자당 호출 수를 제한합니다.
+    'DEFAULT_THROTTLE_RATES': {
+        'ai': os.getenv('AI_THROTTLE_RATE', '30/day'),
+        'ai_relevance': os.getenv('AI_RELEVANCE_THROTTLE_RATE', '50/day'),  # 모임 글 쓰기·수정
+        'login': os.getenv('LOGIN_THROTTLE_RATE', '5/min'),  # 같은 IP + 같은 아이디
+        'login_ip': os.getenv('LOGIN_IP_THROTTLE_RATE', '60/hour'),  # 같은 IP
+    },
+}
+
+# ---------------------------------------------------------------- 회원 (dj-rest-auth + allauth)
+SITE_ID = 1
+REST_AUTH = {
+    'REGISTER_SERIALIZER': 'accounts.serializers.CustomRegisterSerializer',
+    'USER_DETAILS_SERIALIZER': 'accounts.serializers.UserDetailsSerializer',
+    'SESSION_LOGIN': False,
+}
+ACCOUNT_LOGIN_METHODS = {'username'}
+ACCOUNT_SIGNUP_FIELDS = ['username*', 'email', 'password1*', 'password2*']
+ACCOUNT_EMAIL_VERIFICATION = 'none'
+
+# ---------------------------------------------------------------- AI 서버 (FastAPI)
+# AI 키는 ai-proxy 에만 있습니다. Django는 서버 안에서 ai-proxy 만 부릅니다.
+AI_PROXY_URL = os.getenv('AI_PROXY_URL', 'http://127.0.0.1:8001')
+AI_TIMEOUT = float(os.getenv('AI_TIMEOUT', '15'))
+
+# 챌린지 모임 글이 AI 판단으로 '관련 없음'이면 저장을 막습니다. (False로 바꾸면 막지 않고 표시만 함)
+# AI 서버를 쓸 수 없을 때('판단 보류')는 막지 않습니다.
+CHALLENGE_POST_BLOCK_UNRELATED = os.getenv('CHALLENGE_POST_BLOCK_UNRELATED', 'True') == 'True'
+
+# ---------------------------------------------------------------- 외부 데이터 (추천 조합)
+# 키만 넣고 `python manage.py collect_data` 를 실행하면 DB가 채워집니다. (README 참고)
+# 공공데이터포털(data.go.kr): 한국소비자원 참가격 생필품 가격. '일반 인증키(Decoding)'를 넣으세요.
+DATA_GO_KR_KEY = os.getenv('DATA_GO_KR_KEY', '')
+PRICE_API_BASE = os.getenv('PRICE_API_BASE', 'https://apis.data.go.kr/B551919/ProductPriceInfoService')
+PRICE_KIND_CLASS_CODE = os.getenv('PRICE_KIND_CLASS_CODE', 'AL')  # 기준정보 조회의 상품 소분류 코드 종류
+# 한국은행 ECOS: 소비자물가지수 (통계표 901Y009)
+ECOS_API_KEY = os.getenv('ECOS_API_KEY', '')
+ECOS_CPI_STAT_CODE = os.getenv('ECOS_CPI_STAT_CODE', '901Y009')
+# 국가통계포털 KOSIS: 가계동향조사 가구원수별 가구당 월평균 가계수지
+KOSIS_API_KEY = os.getenv('KOSIS_API_KEY', '')
+KOSIS_HOUSEHOLD = {
+    'orgId': os.getenv('KOSIS_HOUSEHOLD_ORG_ID', '101'),
+    'tblId': os.getenv('KOSIS_HOUSEHOLD_TBL_ID', 'DT_1L9U028'),  # 확인 필요: KOSIS에서 통계표 번호 확인 후 .env 로 바꿈
+    'objL1': os.getenv('KOSIS_HOUSEHOLD_OBJ_L1', 'ALL'),
+    'objL2': os.getenv('KOSIS_HOUSEHOLD_OBJ_L2', 'ALL'),
+    'itmId': os.getenv('KOSIS_HOUSEHOLD_ITM_ID', 'ALL'),
+    'prdSe': os.getenv('KOSIS_HOUSEHOLD_PRD_SE', 'Y'),
+}
+EXTERNAL_API_TIMEOUT = float(os.getenv('EXTERNAL_API_TIMEOUT', '20'))
+# 착한가격업소 CSV 를 찾을 폴더 (collect_data 가 자동으로 찾음)
+RAW_DATA_DIR = BASE_DIR / 'data' / 'raw'

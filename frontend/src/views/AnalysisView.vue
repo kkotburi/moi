@@ -1,0 +1,105 @@
+<script setup>
+import { reactive, ref, watch } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+import { fetchBenchmark, fetchInflation, fetchSummary } from '@/api/ledger'
+import PeriodPicker from '@/components/PeriodPicker.vue'
+import CategoryBars from '@/components/CategoryBars.vue'
+import DataSource from '@/components/DataSource.vue'
+import { addDays, percent, today, won } from '@/utils/format'
+import PageHeader from '@/components/PageHeader.vue'
+import LoadState from '@/components/LoadState.vue'
+import { useLoader } from '@/composables/useLoader'
+
+const auth = useAuthStore()
+const period = reactive({ start: addDays(today(), -29), end: today() })
+const summary = ref(null)
+const bench = ref(null)
+const infl = ref(null)
+const SIZE = { 1: '1인', 2: '2인', 3: '3인' }
+
+const { loading, error, run } = useLoader()
+
+async function load() {
+  const params = { start: period.start, end: period.end }
+  const res = await run(() => Promise.all([fetchSummary(params), fetchBenchmark(params), fetchInflation(params)]))
+  if (!res) return
+  const [s, b, i] = res
+  summary.value = s.data
+  bench.value = b.data
+  infl.value = i.data
+}
+
+const signedPercent = (rate) => `${rate > 0 ? '+' : ''}${percent(rate)}`
+const barWidth = (group) => `${(group.my_monthly / Math.max(group.my_monthly, group.average, 1)) * 100}%`
+const avgWidth = (group) => `${(group.average / Math.max(group.my_monthly, group.average, 1)) * 100}%`
+
+watch(() => [period.start, period.end], load, { immediate: true })
+</script>
+
+<template>
+  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
+  <div class="mb-3"><PeriodPicker v-model:start="period.start" v-model:end="period.end" /></div>
+
+  <LoadState :loading="loading" :error="error" @retry="load">
+    <div class="row g-4">
+      <div class="col-lg-4">
+        <div class="card h-100"><div class="card-body">
+          <h6 class="fw-bold">기간 요약</h6>
+          <template v-if="summary">
+            <div class="stat-value">{{ won(summary.total) }}</div>
+            <p class="small text-secondary">{{ summary.days }}일 · 기록 {{ summary.count }}건 · 충동 {{ won(summary.impulse_amount) }}</p>
+            <CategoryBars :rows="summary.by_category" />
+          </template>
+        </div></div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="card h-100"><div class="card-body">
+          <h6 class="fw-bold">또래 가구와 비교</h6>
+          <template v-if="bench?.available">
+            <p class="small text-secondary">
+              {{ SIZE[bench.household_size] }} 가구 월평균 ({{ bench.year }}년) vs 내 지출 (30일 환산)
+              <RouterLink v-if="auth.user" to="/settings" class="ms-1">가구원 수 바꾸기</RouterLink>
+            </p>
+            <div v-for="g in bench.groups" :key="g.key" class="mb-3">
+              <div class="d-flex justify-content-between small">
+                <span>{{ g.label }}</span>
+                <span :class="g.diff_rate > 0 ? 'text-negative' : 'text-positive'">{{ signedPercent(g.diff_rate) }}</span>
+              </div>
+              <div class="progress mb-1" style="height: 7px"><div class="progress-bar bg-success" :style="{ width: barWidth(g) }"></div></div>
+              <div class="progress" style="height: 7px"><div class="progress-bar bg-secondary" :style="{ width: avgWidth(g) }"></div></div>
+              <div class="d-flex justify-content-between small text-secondary"><span>나 {{ won(g.my_monthly) }}</span><span>평균 {{ won(g.average) }}</span></div>
+            </div>
+            <p v-if="bench.excluded_categories.length" class="small text-secondary mb-0">
+              통계 항목과 맞지 않아 뺀 카테고리: {{ bench.excluded_categories.join(', ') }}
+            </p>
+            <DataSource :sources="[`국가데이터처 KOSIS 가계동향조사 (${bench.source})`]" />
+          </template>
+          <p v-else class="small text-secondary">{{ bench?.message }}</p>
+        </div></div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="card h-100"><div class="card-body">
+          <h6 class="fw-bold">나의 물가상승률</h6>
+          <template v-if="infl?.available">
+            <p class="small text-secondary">{{ infl.base_month }} 기준, 1년 전 같은 달과 비교</p>
+            <div class="row text-center mb-3">
+              <div class="col"><div class="small text-secondary">전체 물가</div><div class="fs-4 fw-bold">{{ infl.overall_rate === null ? '-' : signedPercent(infl.overall_rate) }}</div></div>
+              <div class="col"><div class="small text-secondary">내 물가</div><div class="fs-4 fw-bold text-moi">{{ infl.my_rate === null ? '-' : signedPercent(infl.my_rate) }}</div></div>
+            </div>
+            <ul class="list-group list-group-flush small">
+              <li v-for="g in infl.groups" :key="g.key" class="list-group-item d-flex justify-content-between px-0">
+                <span>{{ g.label }} <span v-if="g.weight !== undefined" class="text-secondary">(내 지출 {{ percent(g.weight) }})</span></span>
+                <span>{{ signedPercent(g.rate) }}</span>
+              </li>
+            </ul>
+            <p v-if="infl.my_rate === null" class="small text-secondary mt-2 mb-0">기간에 기록이 없어 전체 물가만 보여 줘요.</p>
+            <DataSource :sources="['한국은행 경제통계시스템(ECOS) 소비자물가지수']" />
+          </template>
+          <p v-else class="small text-secondary">{{ infl?.message }}</p>
+        </div></div>
+      </div>
+    </div>
+  </LoadState>
+</template>

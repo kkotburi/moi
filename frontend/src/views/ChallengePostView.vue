@@ -1,0 +1,117 @@
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import {
+  createChallengeComment, deleteChallengeComment, deleteChallengePost, fetchChallengePost, updateChallengePost,
+} from '@/api/challenges'
+import UserLink from '@/components/UserLink.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
+import CommentSection from '@/components/CommentSection.vue'
+import RelevanceBadge from '@/components/RelevanceBadge.vue'
+import { dateTime, relativeTime } from '@/utils/format'
+import { errorMessage } from '@/utils/error'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const { id, postId } = route.params
+const post = ref(null)
+const editing = ref(false)
+const form = reactive({ title: '', content: '' })
+const notFound = ref(false)
+
+async function load() {
+  try {
+    post.value = (await fetchChallengePost(id, postId)).data
+  } catch {
+    notFound.value = true
+  }
+}
+
+function startEdit() {
+  Object.assign(form, { title: post.value.title, content: post.value.content })
+  editing.value = true
+}
+
+async function save() {
+  try {
+    await updateChallengePost(id, postId, form)
+    editing.value = false
+    await load()
+  } catch (e) {
+    alert(errorMessage(e))
+  }
+}
+
+async function remove() {
+  if (!confirm('글을 삭제할까요?')) return
+  await deleteChallengePost(id, postId)
+  router.push({ name: 'challenge', params: { id } })
+}
+
+async function addComment(content) {
+  try {
+    await createChallengeComment(id, postId, content)
+    await load()
+  } catch (e) {
+    alert(errorMessage(e))
+  }
+}
+
+async function removeComment(commentId) {
+  if (!confirm('댓글을 삭제할까요?')) return
+  await deleteChallengeComment(id, postId, commentId)
+  await load()
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <RouterLink :to="{ name: 'challenge', params: { id } }" class="back-link"><i class="bi bi-arrow-left"></i>챌린지로 돌아가기</RouterLink>
+  <p v-if="notFound" class="text-secondary">글을 찾을 수 없어요.</p>
+  <div v-else-if="post" class="row justify-content-center">
+    <div class="col-lg-9">
+      <article class="card"><div class="card-body p-4 p-lg-5">
+        <template v-if="!editing">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+            <h3 class="fw-bold mb-0">{{ post.title }}</h3>
+            <RelevanceBadge :relevance="post.relevance" :label="post.relevance_display" />
+          </div>
+          <div class="d-flex align-items-center gap-2 mb-4">
+            <UserAvatar :user="post.author" :size="36" />
+            <div class="lh-sm">
+              <UserLink :user="post.author" class="fw-semibold text-reset" />
+              <div class="small text-secondary">{{ dateTime(post.created_at) }}<template v-if="post.updated_at !== post.created_at"> · 수정됨</template></div>
+            </div>
+            <div v-if="auth.user?.id === post.author.id" class="ms-auto d-flex gap-1">
+              <button class="btn btn-sm btn-outline-secondary" @click="startEdit"><i class="bi bi-pencil"></i></button>
+              <button class="btn btn-sm btn-outline-danger" @click="remove"><i class="bi bi-trash3"></i></button>
+            </div>
+          </div>
+          <div v-if="post.relevance_reason" class="ai-note mb-4">
+            <i class="bi bi-robot"></i><span><strong>AI 판단</strong> · {{ post.relevance_reason }}</span>
+          </div>
+          <p class="pre-wrap content">{{ post.content }}</p>
+        </template>
+        <form v-else @submit.prevent="save">
+          <input v-model="form.title" class="form-control form-control-lg fw-bold mb-2" maxlength="100" required />
+          <textarea v-model="form.content" class="form-control mb-2" rows="8" required></textarea>
+          <p class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 다시 확인해요. 챌린지와 관련 없는 내용이면 저장되지 않아요.</p>
+          <div class="d-flex gap-2">
+            <button class="btn btn-moi">저장</button>
+            <button type="button" class="btn btn-outline-secondary" @click="editing = false">취소</button>
+          </div>
+        </form>
+        <CommentSection :comments="post.comments" @submit="addComment" @delete="removeComment" />
+      </div></article>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.content { font-size: 1.02rem; line-height: 1.75; }
+.ai-note { display: flex; gap: 0.6rem; background: #f5f7fb; border-radius: 12px; padding: 0.75rem 0.9rem; font-size: 0.88rem; color: #4e5968; }
+.ai-note i { color: var(--moi-primary); }
+</style>

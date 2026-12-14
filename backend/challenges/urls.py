@@ -1,0 +1,18 @@
+from django.urls import include, path
+from rest_framework.routers import SimpleRouter
+
+from . import views
+
+router = SimpleRouter()
+router.register('challenges', views.ChallengeViewSet, basename='challenge')
+
+urlpatterns = [
+    path('recommendations/challenges/', views.recommendations),
+    path('challenges/<int:challenge_pk>/posts/', views.ChallengePostListCreateView.as_view()),
+    path('challenges/<int:challenge_pk>/posts/<int:post_pk>/', views.ChallengePostDetailView.as_view()),
+    path('challenges/<int:challenge_pk>/posts/<int:post_pk>/comments/',
+         views.ChallengeCommentListCreateView.as_view()),
+    path('challenges/<int:challenge_pk>/posts/<int:post_pk>/comments/<int:comment_pk>/',
+         views.ChallengeCommentDeleteView.as_view()),
+    path('', include(router.urls)),
+]

@@ -1,0 +1,120 @@
+from rest_framework import serializers
+
+from common.limits import MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_MEMBERS
+
+from accounts.serializers import UserBriefSerializer
+
+from .models import Challenge, ChallengeComment, ChallengePost, Membership
+
+
+def _count(obj, annotated, related):
+    value = getattr(obj, annotated, None)
+    return value if value is not None else getattr(obj, related).count()
+
+
+class ChallengeSerializer(serializers.ModelSerializer):
+    creator = UserBriefSerializer(read_only=True)
+    category_name = serializers.SerializerMethodField()
+    duration_days = serializers.IntegerField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    member_count = serializers.SerializerMethodField()
+    like_count = serializers.SerializerMethodField()
+    post_count = serializers.SerializerMethodField()
+    is_member = serializers.SerializerMethodField()
+    is_liked = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Challenge
+        fields = (
+            'id', 'creator', 'title', 'category', 'category_name', 'what', 'description',
+            'start_on', 'end_on', 'duration_days', 'status', 'target_amount', 'target_text',
+            'max_members', 'is_recruiting', 'member_count', 'like_count', 'post_count',
+            'is_member', 'is_liked', 'created_at', 'updated_at',
+        )
+        extra_kwargs = {
+            'max_members': {'min_value': 1, 'max_value': MAX_MEMBERS},
+            'target_amount': {'max_value': MAX_AMOUNT},
+        }
+
+    def get_category_name(self, obj):
+        return obj.category.name if obj.category else '전체'
+
+    def get_member_count(self, obj):
+        return _count(obj, 'member_count', 'memberships')
+
+    def get_like_count(self, obj):
+        return _count(obj, 'like_count', 'like_users')
+
+    def get_post_count(self, obj):
+        return _count(obj, 'post_count', 'posts')
+
+    def _user(self):
+        request = self.context.get('request')
+        return request.user if request and request.user.is_authenticated else None
+
+    def get_is_member(self, obj):
+        flag = getattr(obj, 'is_member_flag', None)
+        if flag is not None:
+            return flag
+        user = self._user()
+        return bool(user) and obj.memberships.filter(user=user).exists()
+
+    def get_is_liked(self, obj):
+        flag = getattr(obj, 'is_liked_flag', None)
+        if flag is not None:
+            return flag
+        user = self._user()
+        return bool(user) and obj.like_users.filter(pk=user.pk).exists()
+
+    def validate(self, attrs):
+        start = attrs.get('start_on', getattr(self.instance, 'start_on', None))
+        end = attrs.get('end_on', getattr(self.instance, 'end_on', None))
+        if start and end and start > end:
+            raise serializers.ValidationError({'end_on': '종료일은 시작일보다 같거나 늦어야 해요.'})
+        if start and end and (end - start).days + 1 > MAX_CHALLENGE_DAYS:
+            raise serializers.ValidationError({'end_on': f'챌린지 기간은 최대 {MAX_CHALLENGE_DAYS}일이에요.'})
+        max_members = attrs.get('max_members')
+        if self.instance and max_members and max_members < self.instance.memberships.count():
+            raise serializers.ValidationError({'max_members': '현재 멤버 수보다 적게 정할 수 없어요.'})
+        return attrs
+
+
+class MembershipSerializer(serializers.ModelSerializer):
+    user = UserBriefSerializer(read_only=True)
+
+    class Meta:
+        model = Membership
+        fields = ('id', 'user', 'joined_at')
+
+
+class ChallengeCommentSerializer(serializers.ModelSerializer):
+    author = UserBriefSerializer(read_only=True)
+
+    class Meta:
+        model = ChallengeComment
+        fields = ('id', 'post', 'author', 'content', 'created_at')
+        read_only_fields = ('post',)
+
+
+class ChallengePostSerializer(serializers.ModelSerializer):
+    author = UserBriefSerializer(read_only=True)
+    relevance_display = serializers.CharField(source='get_relevance_display', read_only=True)
+    comment_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ChallengePost
+        fields = (
+            'id', 'challenge', 'author', 'title', 'content', 'relevance', 'relevance_display',
+            'relevance_reason', 'comment_count', 'created_at', 'updated_at',
+        )
+        read_only_fields = ('challenge', 'relevance', 'relevance_reason')
+
+    def get_comment_count(self, obj):
+        return _count(obj, 'comment_count', 'comments')
+
+
+class ChallengePostDetailSerializer(ChallengePostSerializer):
+    comments = ChallengeCommentSerializer(many=True, read_only=True)
+
+    class Meta(ChallengePostSerializer.Meta):
+        fields = ChallengePostSerializer.Meta.fields + ('comments',)

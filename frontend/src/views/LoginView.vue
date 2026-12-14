@@ -1,0 +1,49 @@
+<script setup>
+import { reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { errorMessage } from '@/utils/error'
+
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const form = reactive({ username: '', password: '' })
+const error = ref('')
+
+async function submit() {
+  error.value = ''
+  try {
+    await auth.login(form)
+    router.push(route.query.next || '/')
+  } catch (e) {
+    error.value = errorMessage(e, '아이디 또는 비밀번호를 확인해 주세요.')
+  }
+}
+</script>
+
+<template>
+  <div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+      <div class="card mt-lg-4"><div class="card-body p-4 p-lg-5">
+                <div class="text-center mb-4">
+          <span class="auth-logo"><i class="bi bi-wallet2"></i></span>
+          <h4 class="fw-bold mt-3 mb-1">다시 만나서 반가워요</h4>
+          <p class="small text-secondary mb-0">모이에 로그인하고 내 소비 리포트를 확인하세요</p>
+        </div>
+        <form @submit.prevent="submit">
+          <div class="mb-3">
+            <label class="form-label">아이디</label>
+            <input v-model="form.username" class="form-control" required autocomplete="username" />
+          </div>
+          <div class="mb-3">
+            <label class="form-label">비밀번호</label>
+            <input v-model="form.password" type="password" class="form-control" required autocomplete="current-password" />
+          </div>
+          <p v-if="error" class="text-danger small">{{ error }}</p>
+          <button class="btn btn-moi w-100 py-2">로그인</button>
+        </form>
+        <p class="small text-center mt-3 mb-0">처음이신가요? <RouterLink to="/signup">회원가입</RouterLink></p>
+      </div></div>
+    </div>
+  </div>
+</template>

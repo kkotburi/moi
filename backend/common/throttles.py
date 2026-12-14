@@ -1,0 +1,33 @@
+from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
+
+
+class AIThrottle(UserRateThrottle):
+    """가계부 MBTI 분석처럼 AI를 부르는 API의 사용자별 호출 제한 (DEFAULT_THROTTLE_RATES['ai'])"""
+    scope = 'ai'
+
+
+class AIWriteThrottle(UserRateThrottle):
+    """모임 글 쓰기·수정 (쓸 때마다 AI가 관련성을 판단) — 읽기는 제한하지 않음"""
+    scope = 'ai_relevance'
+
+    def allow_request(self, request, view):
+        if request.method not in ('POST', 'PUT', 'PATCH'):
+            return True
+        return super().allow_request(request, view)
+
+
+class LoginThrottle(SimpleRateThrottle):
+    """같은 IP에서 같은 아이디로 비밀번호를 계속 바꿔 넣는 시도를 막음"""
+    scope = 'login'
+
+    def get_cache_key(self, request, view):
+        username = str(request.data.get('username', '')).strip().lower()
+        return self.cache_format % {'scope': self.scope, 'ident': f'{self.get_ident(request)}:{username}'}
+
+
+class LoginIPThrottle(SimpleRateThrottle):
+    """같은 IP에서 여러 아이디를 돌려 가며 시도하는 것을 막음"""
+    scope = 'login_ip'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
