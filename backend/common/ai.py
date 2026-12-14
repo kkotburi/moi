@@ -12,10 +12,10 @@ class AIUnavailable(Exception):
     pass
 
 
-def call_ai(path, payload):
+def call_ai(path, payload, timeout=None):
     url = f"{settings.AI_PROXY_URL.rstrip('/')}{path}"
     try:
-        response = requests.post(url, json=payload, timeout=settings.AI_TIMEOUT)
+        response = requests.post(url, json=payload, timeout=timeout or settings.AI_TIMEOUT)
         response.raise_for_status()
         return response.json()
     except (requests.RequestException, ValueError) as exc:

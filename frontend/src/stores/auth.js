@@ -9,6 +9,8 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoggedIn = computed(() => !!token.value)
 
   function setToken(key) {
+    // 계정이 바뀌면 AI 코치 대화(가계부 내용이 들어 있음)를 남기지 않음
+    if (key !== token.value) sessionStorage.removeItem('moi-coach')
     token.value = key
     if (key) localStorage.setItem(TOKEN_KEY, key)
     else localStorage.removeItem(TOKEN_KEY)

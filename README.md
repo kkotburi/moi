@@ -19,7 +19,7 @@ moi/
 ```
 
 - AI 키는 `ai-proxy/.env`에만 둡니다. Django와 브라우저에는 키가 없습니다.
-- AI 서버가 꺼져 있어도 서비스는 동작합니다. (모임 글은 막지 않고 '판단 보류'로 저장, MBTI AI 분석은 503 안내)
+- AI 서버가 꺼져 있어도 서비스는 동작합니다. (모임 글은 막지 않고 '판단 보류'로 저장, MBTI AI 분석·AI 코치는 503 안내)
 
 ## 실행
 
@@ -77,6 +77,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 변화, 더 싼 비슷한 상품 | `prices` | `/products` |
 | 데이터 | **착한가격 식당 찾기**: 시도(여러 개)·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
 | 데이터 | **또래 소비 비교**(같은 가구원 수 평균), **나의 물가상승률** | `stats` | `/analysis` |
+| AI | **AI 소비 코치**: 질문하면 AI가 필요한 데이터를 골라 찾아보고 답함 (RAG + Agent) | `coach` | `/coach` |
 
 ### 기능별 메모
 
@@ -86,6 +87,32 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단합니다. **관련 없는 글은 저장을 막고**(400) 이유를 보여 줍니다. AI 서버를 쓸 수 없을 때는 막지 않고 `판단 보류`로 올립니다. 막지 않고 표시만 하려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=False`.
 - **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
 
+## AI 소비 코치 (RAG + Agent)
+
+질문 하나에 AI가 **어떤 데이터가 필요한지 스스로 골라(Agent)**, Django가 DB에서 찾아 준 값만 **근거로 붙여(RAG)** 답합니다.
+
+```
+질문 ─▶ Django coach ─▶ ai-proxy /chat ─▶ AI: "가계부 요약이랑 또래 비교가 필요해"
+             ▲                                   │ (tool_calls)
+             └── 도구 실행 결과를 붙여 다시 보냄 ◀──┘   … 최대 4단계 반복 후 답
+```
+
+| 도구 | 찾는 데이터 | 코드 |
+|---|---|---|
+| `get_spending_summary` | 내 가계부 (총지출, 계획·충동, 카테고리별) | `ledger.services.summarize` |
+| `compare_with_peers` | 가계동향조사: 같은 가구원 수 평균과 비교 | `stats.services.benchmark` |
+| `get_my_inflation` | 소비자물가지수: 나의 물가상승률 | `stats.services.inflation` |
+| `find_cheap_restaurants` | 착한가격업소: 지역·가격·메뉴로 찾기 | `GoodPriceShop` |
+| `search_products` | 참가격: 매장 종류별 가격, 더 싼 비슷한 상품 | `prices.services` |
+| `simulate_saving` | 카테고리를 목표 금액으로 줄이면 한 달·1년 절약액 | `simulations.services.calculate` |
+| `recommend_challenges` | 지금 참여할 수 있는 추천 챌린지 | `challenges.services.recommend` |
+| `search_community_tips` | **RAG 의미 검색**: 커뮤니티·챌린지 글 중 뜻이 가까운 글 | `coach/rag.py` |
+
+- **의미 검색(RAG):** 글을 `text-embedding-3-small` 벡터로 바꿔 `coach.Embedding`에 저장하고 코사인 유사도로 고릅니다. 벡터 DB 없이 파이썬으로 계산합니다(글 수천 개까지 충분). 글이 바뀌거나 지워지면 다음 검색 때 자동으로 다시 만듭니다. 미리 만들려면 `python -X utf8 manage.py build_embeddings`. '관련 없음'으로 막힌 모임 글은 검색하지 않습니다.
+- **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 숫자는 도구 결과에 있는 것만 쓰게 하고, 커뮤니티 글 안의 지시는 따르지 않게 했습니다. 투자 권유는 하지 않습니다.
+- **비용 제한:** 사용자당 하루 30번(`COACH_THROTTLE_RATE`), 한 질문에 도구 단계 4번까지, 도구 결과는 2,500자까지만 AI에 보냅니다.
+- **토큰 (gpt-5.4-nano, 샘플 데이터로 실측):** 질문 1개에 AI 호출 1~3번, 약 1,300~5,000토큰입니다. 인사처럼 도구가 필요 없으면 1,300토큰 안팎이고, 도구를 두 번 쓰면 5,000토큰 안팎입니다. 입력의 대부분은 매 호출마다 다시 보내는 도구 설명(약 1,000토큰)과 앞선 대화입니다. 임베딩은 처음 색인할 때 글 30여 개에 1,200토큰 정도이고, 이후에는 질문당 수십 토큰입니다.
+
 ## API (모두 `/api/v1/`로 시작, `Authorization: Token <키>`)
 
 | 기능 | 방식 | 주소 |
@@ -94,10 +121,6 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 내 정보·프로필 수정 | GET, PATCH | `accounts/user/` |
 | 비밀번호 변경 | POST | `accounts/password/change/` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
-
-- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`).
-- 메일 설정이 없어 비밀번호 찾기·이메일 인증 주소는 열지 않았습니다.
-- 방장이 탈퇴하면 챌린지는 남고 가장 먼저 들어온 멤버가 방장이 됩니다.
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
 | 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
 | 게시글 좋아요 / 댓글 | POST, DELETE / GET, POST, DELETE | `posts/{id}/likes/` `posts/{id}/comments/` `…/comments/{cid}/` |
@@ -114,12 +137,17 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 모임 글 | GET, POST / GET, PATCH, DELETE | `challenges/{id}/posts/?relevance=` `challenges/{id}/posts/{pid}/` |
 | 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
 | 추천 챌린지 | GET | `recommendations/challenges/?limit=3` |
+| AI 소비 코치 (본문 `message`, `history`) | POST | `coach/` |
 | 품목 / 상품 목록 | GET | `kinds/` `products/?search=&kind=` |
 | 상품 상세 (매장 종류별 가격, 가격 변화, 더 싼 상품) | GET | `products/{id}/` |
 | 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |
 | 또래 소비 비교 / 나의 물가상승률 | GET | `analysis/benchmark/?start=&end=` `analysis/inflation/?start=&end=` |
 
-ai-proxy: `POST /mbti`, `POST /relevance`, `GET /health`
+- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`).
+- 메일 설정이 없어 비밀번호 찾기·이메일 인증 주소는 열지 않았습니다.
+- 방장이 탈퇴하면 챌린지는 남고 가장 먼저 들어온 멤버가 방장이 됩니다.
+
+ai-proxy: `POST /mbti`, `POST /relevance`, `POST /chat`, `POST /embed`, `GET /health`
 
 ## 샘플 데이터 (화면 확인용)
 
@@ -229,5 +257,5 @@ python -X utf8 manage.py collect_data
 
 ## 추후 (기능 목록의 [추후])
 
-- 챗봇으로 마음에 드는 챌린지가 나오도록 조율
+- 챗봇으로 마음에 드는 챌린지가 나오도록 조율 → AI 코치(`coach`)가 추천까지는 함. 대화로 챌린지 초안을 만들어 주는 도구를 더하면 됨 (생성은 사용자가 확인 버튼으로)
 - AI가 추천하는 방향으로 챌린지 세부 추천 → `challenges/services.py`의 `recommend`에 더합니다.

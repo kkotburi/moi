@@ -24,6 +24,7 @@ const routes = [
   { path: '/mbti', name: 'mbti', component: () => import('@/views/MbtiView.vue'), meta: { requiresAuth: true } },
   { path: '/mbti/quiz', name: 'mbti-quiz', component: () => import('@/views/MbtiQuizView.vue'), meta: { requiresAuth: true } },
   // 시뮬레이션
+  { path: '/coach', name: 'coach', component: () => import('@/views/CoachView.vue'), meta: { requiresAuth: true } },
   { path: '/simulation', name: 'simulation', component: () => import('@/views/SimulationView.vue'), meta: { requiresAuth: true } },
   // 챌린지
   { path: '/challenges', name: 'challenges', component: () => import('@/views/ChallengeListView.vue') },

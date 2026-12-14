@@ -31,3 +31,8 @@ class LoginIPThrottle(SimpleRateThrottle):
 
     def get_cache_key(self, request, view):
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+class CoachThrottle(UserRateThrottle):
+    """AI 소비 코치: 질문 한 번에 AI 를 여러 번 부르므로 따로 제한"""
+    scope = 'coach'

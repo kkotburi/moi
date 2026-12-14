@@ -30,6 +30,7 @@ api_v1 = [
     path('', include('prices.urls')),
     # 통계 비교: analysis/benchmark/, analysis/inflation/ (가계동향·물가지수)
     path('', include('stats.urls')),
+    path('coach/', include('coach.urls')),
 ]
 
 urlpatterns = [

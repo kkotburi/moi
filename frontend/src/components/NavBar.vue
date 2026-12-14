@@ -64,6 +64,9 @@ async function onLogout() {
           </li>
           <li class="nav-item"><RouterLink class="nav-link" to="/challenges">챌린지</RouterLink></li>
           <li class="nav-item"><RouterLink class="nav-link" to="/community">커뮤니티</RouterLink></li>
+          <li class="nav-item">
+            <RouterLink class="nav-link" to="/coach"><i class="bi bi-stars me-1 text-moi"></i>AI 코치</RouterLink>
+          </li>
         </ul>
         <div class="d-flex align-items-center gap-2">
           <template v-if="auth.isLoggedIn">
