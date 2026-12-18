@@ -24,6 +24,13 @@ class Challenge(models.Model):
     # 모임 설정
     max_members = models.PositiveSmallIntegerField(null=True, blank=True, help_text='비우면 정원 없음')
     is_recruiting = models.BooleanField(default=True)
+    # 일일 기록 규칙 (비우면 규칙 없는 챌린지: 성공 캘린더 없음). 값 계산·검증은 challenges/rules.py
+    rule_type = models.CharField('기록 규칙', max_length=20, blank=True, choices=[
+        ('max_unit_price', '결제 1건 가격 상한'),
+        ('max_count', '하루 결제 횟수 상한'),
+        ('max_daily_amount', '하루 지출 상한'),
+    ])
+    rule_value = models.PositiveIntegerField('규칙 목표값', null=True, blank=True)
     members = models.ManyToManyField(
         settings.AUTH_USER_MODEL, through='Membership', related_name='joined_challenges',
     )
@@ -98,3 +105,25 @@ class ChallengeComment(models.Model):
 
     class Meta:
         ordering = ('created_at',)
+
+
+class ChallengeLog(models.Model):
+    """참여자의 하루 실천 기록 (챌린지·사용자·날짜당 한 건)
+
+    값의 뜻은 챌린지 규칙에 따라 다릅니다: 결제 1건 최고가(원) / 그날 결제 횟수 / 그날 지출 합계(원).
+    모임을 나가도 기록은 남도록 멤버십과 묶지 않습니다.
+    """
+    challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='logs')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='challenge_logs')
+    date = models.DateField()
+    value = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ('date',)
+        constraints = [models.UniqueConstraint(fields=['challenge', 'user', 'date'], name='unique_challenge_log')]
+
+    @property
+    def success(self):
+        return self.value <= self.challenge.rule_value

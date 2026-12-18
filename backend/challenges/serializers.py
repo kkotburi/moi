@@ -8,7 +8,7 @@ from accounts.serializers import UserBriefSerializer
 from ledger.models import Category
 
 from .models import Challenge, ChallengeComment, ChallengePost, Membership
-from .rules import RULE_TYPES
+from .rules import CHALLENGE_DAYS, RULE_TYPES, rule_text, rule_value_error
 
 
 def _count(obj, annotated, related):
@@ -26,6 +26,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
     post_count = serializers.SerializerMethodField()
     is_member = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
+    rule_text = serializers.SerializerMethodField()
 
     class Meta:
         model = Challenge
@@ -33,9 +34,10 @@ class ChallengeSerializer(serializers.ModelSerializer):
             'id', 'creator', 'title', 'category', 'category_name', 'what', 'description',
             'start_on', 'end_on', 'duration_days', 'status', 'target_amount', 'target_text',
             'max_members', 'is_recruiting', 'member_count', 'like_count', 'post_count',
-            'is_member', 'is_liked', 'created_at', 'updated_at',
+            'is_member', 'is_liked', 'rule_type', 'rule_value', 'rule_text', 'created_at', 'updated_at',
         )
         extra_kwargs = {
+            'what': {'required': False},  # 규칙이 있으면 규칙 문구로 채움
             'max_members': {'min_value': 1, 'max_value': MAX_MEMBERS},
             'target_amount': {'max_value': MAX_AMOUNT},
         }
@@ -70,7 +72,38 @@ class ChallengeSerializer(serializers.ModelSerializer):
         user = self._user()
         return bool(user) and obj.like_users.filter(pk=user.pk).exists()
 
+    def get_rule_text(self, obj):
+        if not obj.rule_type:
+            return ''
+        return rule_text(obj.category.name if obj.category else '전체', obj.rule_type, obj.rule_value)
+
+    def _validate_rule(self, attrs):
+        """규칙은 만들 때만 정합니다. (기록이 쌓인 뒤 바뀌면 성공·실패가 달라지므로)"""
+        rule_type, rule_value = attrs.get('rule_type', ''), attrs.get('rule_value')
+        if self.instance:
+            if ('rule_type' in attrs and rule_type != self.instance.rule_type) or (
+                    'rule_value' in attrs and rule_value != self.instance.rule_value):
+                raise serializers.ValidationError({'rule_type': '기록 규칙은 챌린지를 만든 뒤 바꿀 수 없어요.'})
+            return
+        if not rule_type and rule_value is None:
+            if not attrs.get('what', '').strip():
+                raise serializers.ValidationError({'what': '무엇을 할지 적어 주세요.'})
+            return
+        if not rule_type or rule_value is None:
+            raise serializers.ValidationError({'rule_value': '규칙 유형과 목표값을 함께 보내 주세요.'})
+        if not attrs.get('category'):
+            raise serializers.ValidationError({'category': '규칙이 있는 챌린지는 카테고리를 정해야 해요.'})
+        error = rule_value_error(rule_type, rule_value)
+        if error:
+            raise serializers.ValidationError({'rule_value': error})
+        text = rule_text(attrs['category'].name, rule_type, rule_value)
+        if not attrs.get('what', '').strip():
+            attrs['what'] = text[:100]
+        if not attrs.get('target_text', '').strip():
+            attrs['target_text'] = text[:100]
+
     def validate(self, attrs):
+        self._validate_rule(attrs)
         start = attrs.get('start_on', getattr(self.instance, 'start_on', None))
         end = attrs.get('end_on', getattr(self.instance, 'end_on', None))
         if start and end and start > end:
@@ -139,8 +172,14 @@ class RulePreviewSerializer(serializers.Serializer):
     rule_type = serializers.ChoiceField(choices=RULE_TYPES, required=False)
     rule_value = serializers.IntegerField(min_value=0, max_value=MAX_AMOUNT, required=False)
     quick = QuickInputSerializer(required=False)
+    challenge_days = serializers.ChoiceField(choices=CHALLENGE_DAYS, required=False)
 
     def validate(self, attrs):
         if ('rule_type' in attrs) != ('rule_value' in attrs):
             raise serializers.ValidationError({'rule_value': '규칙 유형과 목표값을 함께 보내 주세요.'})
         return attrs
+
+
+class ChallengeLogSerializer(serializers.Serializer):
+    """하루 기록 저장 (값의 범위는 챌린지 규칙에 따라 view 에서 다시 확인)"""
+    value = serializers.IntegerField(min_value=0)

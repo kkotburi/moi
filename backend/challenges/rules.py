@@ -17,6 +17,8 @@ from math import ceil, floor
 
 from rest_framework.exceptions import ValidationError
 
+from common.limits import MAX_AMOUNT
+
 from ledger.models import Expense
 from stats.mapping import GROUPS
 from stats.services import benchmark
@@ -39,6 +41,21 @@ ASSUMPTIONS = {
 }
 DAYS_PER_MONTH = 30
 DAYS_PER_YEAR = 365
+CHALLENGE_DAYS = (7, 14, 30)  # 챌린지 만들기에서 고르는 기간
+
+# 챌린지에 저장하는 규칙값 (최소, 최대, 단위)
+RULE_VALUE_LIMITS = {
+    MAX_UNIT_PRICE: (100, MAX_AMOUNT, 100),
+    MAX_COUNT: (0, 100, 1),
+    MAX_DAILY_AMOUNT: (0, MAX_AMOUNT, 1000),
+}
+# 하루 기록값의 최대 (원 또는 회)
+LOG_VALUE_MAX = {MAX_UNIT_PRICE: MAX_AMOUNT, MAX_COUNT: 100, MAX_DAILY_AMOUNT: MAX_AMOUNT}
+LOG_VALUE_LABELS = {
+    MAX_UNIT_PRICE: '그날 가장 비싼 결제 1건 (원)',
+    MAX_COUNT: '그날 결제 횟수 (회)',
+    MAX_DAILY_AMOUNT: '그날 지출 합계 (원)',
+}
 
 
 def won(value):
@@ -153,6 +170,19 @@ def expected_cost(baseline, rule_type, value):
     if rule_type == MAX_COUNT:
         return sum(min(d['count'], value) for d in daily) * unit_price(baseline)
     return Fraction(sum(min(d['amount'], value) for d in daily))
+
+
+def rule_value_error(rule_type, value):
+    """챌린지에 저장할 규칙값이 맞지 않으면 이유, 맞으면 None"""
+    low, high, step = RULE_VALUE_LIMITS[rule_type]
+    if not low <= value <= high or (value - low) % step:
+        return f'{low:,} ~ {high:,} 사이에서 {step:,} 단위로 정해 주세요.'
+    return None
+
+
+def challenge_saving(result, days, challenge_days):
+    """조회 기간의 하루 평균 예상 절약액을 챌린지 기간에 적용 (예상값)"""
+    return won(Fraction(result['saving'] * challenge_days, days))
 
 
 def rule_text(category_name, rule_type, value):

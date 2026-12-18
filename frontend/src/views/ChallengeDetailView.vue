@@ -10,6 +10,7 @@ import UserLink from '@/components/UserLink.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import Pagination from '@/components/Pagination.vue'
 import RelevanceBadge from '@/components/RelevanceBadge.vue'
+import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { MAX_MEMBERS } from '@/utils/limits'
@@ -105,6 +106,11 @@ async function submitPost() {
 
 const progress = computed(() => (challenge.value ? periodProgress(challenge.value.start_on, challenge.value.end_on) : 0))
 const isCreator = computed(() => auth.user?.id === challenge.value?.creator.id)
+// 규칙이 있는 챌린지만 '성공 캘린더' 탭이 있음 (?tab=feed | calendar)
+const tab = computed(() => (challenge.value?.rule_type && route.query.tab === 'calendar' ? 'calendar' : 'feed'))
+function setTab(name) {
+  router.replace({ query: { ...route.query, tab: name } })
+}
 const isFull = computed(() => challenge.value?.max_members && challenge.value.member_count >= challenge.value.max_members)
 
 // 정원 바로 수정 (방장만)
@@ -169,7 +175,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           </div></div>
           <div class="col-6 col-md-3"><div class="info">
             <i class="bi bi-cash-coin"></i><span class="label">얼마나</span>
-            <strong class="text-moi">{{ challenge.target_amount ? won(challenge.target_amount) : (challenge.target_text || '-') }}</strong>
+            <strong class="text-moi">{{ challenge.rule_text || (challenge.target_amount ? won(challenge.target_amount) : (challenge.target_text || '-')) }}</strong>
           </div></div>
           <div class="col-6 col-md-3"><div class="info">
             <i class="bi bi-calendar3"></i><span class="label">얼마동안</span><strong>{{ challenge.duration_days }}일</strong>
@@ -203,6 +209,19 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         </div>
       </div></div>
 
+      <ul v-if="challenge.rule_type" class="nav nav-pills mb-3">
+        <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">모임 게시판</button></li>
+        <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'calendar' }" data-test="tab-calendar" @click="setTab('calendar')">성공 캘린더</button></li>
+      </ul>
+
+      <template v-if="tab === 'calendar'">
+        <ChallengeCalendar v-if="challenge.is_member" :challenge-id="id" :start-on="challenge.start_on" :end-on="challenge.end_on" />
+        <div v-else class="card"><div class="card-body small text-secondary">
+          <i class="bi bi-lock me-1"></i>모임에 참여하면 매일 기록하고 성공 캘린더를 볼 수 있어요.
+        </div></div>
+      </template>
+
+      <template v-else>
       <!-- 모임 게시판 -->
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="fw-bold mb-0">모임 게시판 <span class="text-moi">{{ challenge.post_count }}</span></h5>
@@ -250,6 +269,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <div v-if="!posts.results.length && !postsError" class="list-group-item small text-secondary text-center py-4">아직 글이 없어요.</div>
       </div>
       <Pagination :page="postFilter.page" :has-next="!!posts.next" :has-prev="!!posts.previous" @change="(p) => (postFilter.page = p)" />
+      </template>
     </div>
 
     <div class="col-lg-4">

@@ -8,6 +8,7 @@ import PeriodPicker from '@/components/PeriodPicker.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DataSource from '@/components/DataSource.vue'
+import ChallengeCreatePanel from '@/components/ChallengeCreatePanel.vue'
 import { addDays, percent, today, won } from '@/utils/format'
 import { useLoader } from '@/composables/useLoader'
 
@@ -31,6 +32,7 @@ const ruleValue = ref(0)
 const base = ref(null) // 기준 데이터·선택 범위·비교 (규칙 없이 받은 응답)
 const result = ref(null)
 const joinable = ref([])
+const creating = ref(null) // 챌린지 만들기를 연 때의 요청 본문 (규칙이 바뀌면 닫음)
 
 const { error: categoryError, run: runCategories } = useLoader('카테고리를 불러오지 못했어요.')
 const { loading: baseLoading, error: baseError, run: runBase } = useLoader('기준 지출을 계산하지 못했어요.')
@@ -62,6 +64,7 @@ async function loadBase() {
   if (!categoryId.value) return
   clearTimeout(timer)
   result.value = null
+  creating.value = null
   const res = await runBase(() => previewRule(requestBody(false)))
   if (!res) {
     base.value = null
@@ -105,12 +108,18 @@ function chooseRule(type) {
   if (!ranges.value[type]?.available || ruleType.value === type) return
   ruleType.value = type
   result.value = null
+  creating.value = null
   ruleValue.value = middle(range.value)
   loadResult()
 }
 
+function openCreate() {
+  creating.value = requestBody(true)
+}
+
 function onSlide() {
   result.value = null // 지금 값과 맞지 않는 결과는 지움
+  creating.value = null
   schedule()
 }
 
@@ -256,6 +265,10 @@ loadCategories()
                 <p class="small text-secondary mb-0 mt-2"><i class="bi bi-info-circle me-1"></i>{{ result.rule_text }} · {{ result.assumption }} 환산 금액도 예상값이에요.</p>
               </template>
             </div>
+            <button v-if="result && !creating" type="button" class="btn btn-moi w-100 mt-3" data-test="open-create" @click="openCreate">
+              이 목표로 챌린지 만들기 <i class="bi bi-arrow-right"></i>
+            </button>
+            <ChallengeCreatePanel v-if="creating" :request="creating" :rule-text="result?.rule_text || ''" @close="creating = null" />
           </template>
         </div></div>
       </div>

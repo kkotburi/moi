@@ -3,19 +3,20 @@ from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
-from common.period import parse_period
+from common.period import parse_date, parse_period
 from common.permissions import IsAuthorOrReadOnly
 from common.throttles import AIWriteThrottle
 
+from . import logs as log_rules
 from . import rules
-from .models import Challenge, ChallengeComment, ChallengePost, Membership
+from .models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
 from .serializers import (
     ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
-    ChallengeSerializer, MembershipSerializer, RulePreviewSerializer,
+    ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer,
 )
 from .services import judge_relevance, only_joinable, recommend, search, should_block, with_counts
 
@@ -232,6 +233,9 @@ def rule_preview(request):
     if data.get('rule_type'):
         rules.check_value(ranges, data['rule_type'], data['rule_value'])
         result = rules.simulate(baseline, data['rule_type'], data['rule_value'])
+        if data.get('challenge_days'):
+            result['challenge_days'] = data['challenge_days']
+            result['challenge_saving'] = rules.challenge_saving(result, baseline['days'], data['challenge_days'])
     return Response({
         'category': {'id': category.id, 'code': category.code, 'name': category.name},
         'start': start.isoformat(), 'end': end.isoformat(), 'days': baseline['days'],
@@ -240,3 +244,82 @@ def rule_preview(request):
         'result': result,
         'comparison': rules.comparison(request.user, baseline),
     })
+
+
+# ------------------------------------------------------------------ 일일 기록 (성공 캘린더)
+def _logbook(request, challenge_pk):
+    """규칙이 있는 챌린지와 요청한 사람의 멤버십. 멤버가 아니면 403"""
+    challenge = get_object_or_404(Challenge.objects.select_related('category'), pk=challenge_pk)
+    if not challenge.rule_type:
+        raise NotFound('이 챌린지에는 일일 기록이 없어요.')
+    membership = challenge.memberships.filter(user=request.user).first()
+    if membership is None:
+        raise PermissionDenied('모임에 참여한 사람만 기록할 수 있어요.')
+    return challenge, membership
+
+
+def _record(log, challenge):
+    return {'date': log.date.isoformat(), 'value': log.value, 'success': log.value <= challenge.rule_value}
+
+
+def _rule(challenge):
+    return {
+        'type': challenge.rule_type, 'value': challenge.rule_value,
+        'text': rules.rule_text(challenge.category.name, challenge.rule_type, challenge.rule_value),
+        'value_label': rules.LOG_VALUE_LABELS[challenge.rule_type],
+        'value_max': rules.LOG_VALUE_MAX[challenge.rule_type],
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def challenge_logs(request, challenge_pk):
+    """내 일일 기록과 달성 현황. ?month=YYYY-MM 이면 그 달 기록만 (달성 현황은 항상 전체 기간)"""
+    challenge, membership = _logbook(request, challenge_pk)
+    records = log_rules.user_logs(challenge, request.user)
+    shown = records
+    month = request.query_params.get('month')
+    if month:
+        first = parse_date(f'{month}-01', 'month')
+        shown = [log for log in records if (log.date.year, log.date.month) == (first.year, first.month)]
+    return Response({
+        'rule': _rule(challenge),
+        'records': [_record(log, challenge) for log in shown],
+        'summary': log_rules.summary(challenge, membership, records),
+    })
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def challenge_log_detail(request, challenge_pk, day):
+    """PUT 하루 기록 추가·수정 {"value": 3000} / DELETE 기록 지우기 (미기록으로 돌아감)"""
+    challenge, membership = _logbook(request, challenge_pk)
+    date = parse_date(day, 'date')
+    log_rules.check_date(challenge, membership, date)
+    log = ChallengeLog.objects.filter(challenge=challenge, user=request.user, date=date).first()
+
+    if request.method == 'DELETE':
+        if log is None:
+            return Response({'detail': '이 날짜에는 기록이 없어요.'}, status=status.HTTP_404_NOT_FOUND)
+        log.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    form = ChallengeLogSerializer(data=request.data)
+    form.is_valid(raise_exception=True)
+    value = form.validated_data['value']
+    if value > rules.LOG_VALUE_MAX[challenge.rule_type]:
+        raise ValidationError({'value': f"{rules.LOG_VALUE_MAX[challenge.rule_type]:,} 이하로 입력해 주세요."})
+    created = log is None
+    if created:
+        try:
+            with transaction.atomic():
+                log = ChallengeLog.objects.create(challenge=challenge, user=request.user, date=date, value=value)
+        except IntegrityError:  # 같은 날을 동시에 두 번 저장한 경우
+            log = ChallengeLog.objects.get(challenge=challenge, user=request.user, date=date)
+            created = False
+    if not created:
+        log.value = value
+        log.save(update_fields=['value', 'updated_at'])
+    body = _record(log, challenge)
+    body['summary'] = log_rules.summary(challenge, membership, log_rules.user_logs(challenge, request.user))
+    return Response(body, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
