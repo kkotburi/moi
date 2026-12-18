@@ -13,6 +13,10 @@ const router = useRouter()
 const isEdit = !!route.params.id
 const categories = ref([])
 const error = ref('')
+const submitting = ref(false)
+// 수정할 챌린지를 다 불러오기 전에는 저장 버튼을 막음 (기본값으로 덮어쓰지 않게)
+const ready = ref(!isEdit)
+const loadError = ref('')
 
 // 양식: 제목, 카테고리, 무엇을, 얼마동안, 얼마나, 모임 설정
 const form = reactive({
@@ -23,19 +27,31 @@ const form = reactive({
 })
 const endOn = computed(() => addDays(form.start_on, Math.max(1, Number(form.days) || 1) - 1))
 
+async function loadChallenge() {
+  loadError.value = ''
+  try {
+    const { data } = await fetchChallenge(route.params.id)
+    Object.assign(form, {
+      title: data.title, category: data.category, what: data.what, description: data.description,
+      start_on: data.start_on, days: daysBetween(data.start_on, data.end_on),
+      target_amount: data.target_amount, target_text: data.target_text,
+      max_members: data.max_members, is_recruiting: data.is_recruiting,
+    })
+    ready.value = true
+  } catch (e) {
+    loadError.value = errorMessage(e, '수정할 챌린지를 불러오지 못했어요.')
+  }
+}
+
 onMounted(async () => {
-  categories.value = (await fetchCategories()).data
-  if (!isEdit) return
-  const { data } = await fetchChallenge(route.params.id)
-  Object.assign(form, {
-    title: data.title, category: data.category, what: data.what, description: data.description,
-    start_on: data.start_on, days: daysBetween(data.start_on, data.end_on),
-    target_amount: data.target_amount, target_text: data.target_text,
-    max_members: data.max_members, is_recruiting: data.is_recruiting,
-  })
+  if (isEdit) loadChallenge()
+  try {
+    categories.value = (await fetchCategories()).data
+  } catch { /* 카테고리 목록만 비워 둠 ('전체'로 만들 수 있음) */ }
 })
 
 async function submit() {
+  if (!ready.value || submitting.value) return
   const { days, ...rest } = form
   const body = {
     ...rest,
@@ -43,11 +59,15 @@ async function submit() {
     target_amount: rest.target_amount || null,
     max_members: rest.max_members || null,
   }
+  submitting.value = true
+  error.value = ''
   try {
     const { data } = isEdit ? await updateChallenge(route.params.id, body) : await createChallenge(body)
     router.push({ name: 'challenge', params: { id: data.id } })
   } catch (e) {
-    error.value = errorMessage(e)
+    error.value = errorMessage(e) // 입력한 내용은 그대로 둠
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -57,6 +77,10 @@ async function submit() {
     <div class="col-lg-9">
       <PageHeader :title="isEdit ? '챌린지 수정' : '챌린지 만들기'" icon="bi-flag"
                   subtitle="무엇을, 얼마동안, 얼마나 아낄지 정하고 함께할 사람을 모아요" />
+      <div v-if="loadError" class="alert alert-warning d-flex justify-content-between align-items-center gap-2">
+        <span>{{ loadError }}</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @click="loadChallenge">다시 시도</button>
+      </div>
       <div class="row g-4">
         <form class="col-md-8" @submit.prevent="submit">
           <div class="card mb-3"><div class="card-body">
@@ -134,7 +158,7 @@ async function submit() {
 
           <p v-if="error" class="text-danger small">{{ error }}</p>
           <div class="d-flex gap-2">
-            <button class="btn btn-moi px-4">{{ isEdit ? '수정하기' : '챌린지 만들기' }}</button>
+            <button type="submit" class="btn btn-moi px-4" :disabled="!ready || submitting">{{ isEdit ? '수정하기' : '챌린지 만들기' }}</button>
             <button type="button" class="btn btn-outline-secondary" @click="router.back()">취소</button>
           </div>
         </form>

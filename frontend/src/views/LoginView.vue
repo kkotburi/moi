@@ -9,14 +9,19 @@ const route = useRoute()
 const router = useRouter()
 const form = reactive({ username: '', password: '' })
 const error = ref('')
+const submitting = ref(false) // 로그인은 분당 횟수 제한이 있어 중복 제출을 막음
 
 async function submit() {
+  if (submitting.value) return
+  submitting.value = true
   error.value = ''
   try {
     await auth.login(form)
     router.push(route.query.next || '/')
   } catch (e) {
     error.value = errorMessage(e, '아이디 또는 비밀번호를 확인해 주세요.')
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -40,7 +45,7 @@ async function submit() {
             <input v-model="form.password" type="password" class="form-control" required autocomplete="current-password" />
           </div>
           <p v-if="error" class="text-danger small">{{ error }}</p>
-          <button class="btn btn-moi w-100 py-2">로그인</button>
+          <button type="submit" class="btn btn-moi w-100 py-2" :disabled="submitting">로그인</button>
         </form>
         <p class="small text-center mt-3 mb-0">처음이신가요? <RouterLink to="/signup">회원가입</RouterLink></p>
       </div></div>

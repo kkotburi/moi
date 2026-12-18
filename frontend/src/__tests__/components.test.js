@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import LoadState from '@/components/LoadState.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
+import CommentSection from '@/components/CommentSection.vue'
 
 const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 
@@ -44,5 +46,38 @@ describe('ChallengeCard', () => {
 
   it('정원이 차면 모집 마감', () => {
     expect(render({ ...base, member_count: 10 }).text()).toContain('모집 마감')
+  })
+})
+
+describe('CommentSection', () => {
+  const render = (onSubmit) => {
+    setActivePinia(createPinia())
+    localStorage.setItem('moi-token', 'abc') // 로그인한 상태로 입력칸 보이기
+    return mount(CommentSection, {
+      props: { comments: [], onSubmit },
+      global: { stubs: { RouterLink: RouterLinkStub, UserAvatar: true, UserLink: true } },
+    })
+  }
+
+  it('등록에 실패하면 쓴 내용을 남김', async () => {
+    const w = render(vi.fn().mockResolvedValue(false))
+    await w.find('input').setValue('응원해요')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('input').element.value).toBe('응원해요')
+  })
+
+  it('등록하면 비우고, 보내는 동안 다시 보내지 않음', async () => {
+    let finish
+    const onSubmit = vi.fn(() => new Promise((r) => { finish = r }))
+    const w = render(onSubmit)
+    await w.find('input').setValue('응원해요')
+    await w.find('form').trigger('submit')
+    await w.find('form').trigger('submit')
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit).toHaveBeenCalledWith('응원해요')
+    finish(true)
+    await flushPromises()
+    expect(w.find('input').element.value).toBe('')
   })
 })

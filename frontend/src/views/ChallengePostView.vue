@@ -20,6 +20,8 @@ const post = ref(null)
 const editing = ref(false)
 const form = reactive({ title: '', content: '' })
 const notFound = ref(false)
+const saving = ref(false) // 수정 저장은 AI 확인을 거쳐 오래 걸리므로 중복 제출을 막음
+const removing = ref(false)
 
 async function load() {
   try {
@@ -35,34 +37,51 @@ function startEdit() {
 }
 
 async function save() {
+  if (saving.value) return
+  saving.value = true
   try {
     await updateChallengePost(id, postId, form)
     editing.value = false
     await load()
   } catch (e) {
-    alert(errorMessage(e))
+    alert(errorMessage(e)) // 고친 내용은 그대로 둠
+  } finally {
+    saving.value = false
   }
 }
 
 async function remove() {
-  if (!confirm('글을 삭제할까요?')) return
-  await deleteChallengePost(id, postId)
-  router.push({ name: 'challenge', params: { id } })
+  if (removing.value || !confirm('글을 삭제할까요?')) return
+  removing.value = true
+  try {
+    await deleteChallengePost(id, postId)
+    router.push({ name: 'challenge', params: { id } })
+  } catch (e) {
+    alert(errorMessage(e, '삭제하지 못했어요.'))
+  } finally {
+    removing.value = false
+  }
 }
 
 async function addComment(content) {
   try {
     await createChallengeComment(id, postId, content)
-    await load()
   } catch (e) {
     alert(errorMessage(e))
+    return false
   }
+  await load()
+  return true
 }
 
 async function removeComment(commentId) {
   if (!confirm('댓글을 삭제할까요?')) return
-  await deleteChallengeComment(id, postId, commentId)
-  await load()
+  try {
+    await deleteChallengeComment(id, postId, commentId)
+    await load()
+  } catch (e) {
+    alert(errorMessage(e, '삭제하지 못했어요.'))
+  }
 }
 
 onMounted(load)
@@ -87,7 +106,7 @@ onMounted(load)
             </div>
             <div v-if="auth.user?.id === post.author.id" class="ms-auto d-flex gap-1">
               <button class="btn btn-sm btn-outline-secondary" @click="startEdit"><i class="bi bi-pencil"></i></button>
-              <button class="btn btn-sm btn-outline-danger" @click="remove"><i class="bi bi-trash3"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-danger" :disabled="removing" @click="remove"><i class="bi bi-trash3"></i></button>
             </div>
           </div>
           <div v-if="post.relevance_reason" class="ai-note mb-4">
@@ -100,8 +119,8 @@ onMounted(load)
           <textarea v-model="form.content" class="form-control mb-2" rows="8" required></textarea>
           <p class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 다시 확인해요. 챌린지와 관련 없는 내용이면 저장되지 않아요.</p>
           <div class="d-flex gap-2">
-            <button class="btn btn-moi">저장</button>
-            <button type="button" class="btn btn-outline-secondary" @click="editing = false">취소</button>
+            <button type="submit" class="btn btn-moi" :disabled="saving">{{ saving ? 'AI 확인 중' : '저장' }}</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="editing = false">취소</button>
           </div>
         </form>
         <CommentSection :comments="post.comments" @submit="addComment" @delete="removeComment" />

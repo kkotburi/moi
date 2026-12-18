@@ -9,38 +9,45 @@ import { firstDayOfMonth, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import PageHeader from '@/components/PageHeader.vue'
 import { MAX_AMOUNT } from '@/utils/limits'
+import { useLoader } from '@/composables/useLoader'
 
 const categories = ref([])
+const categoriesLoaded = ref(false)
+const categoriesError = ref('')
 const period = reactive({ start: firstDayOfMonth(), end: today(), category: '', page: 1 })
 const list = ref({ results: [], next: null, previous: null })
 const summary = ref(null)
-const error = ref('')
+const submitting = ref(false)
+const removingId = ref(null)
+// 기간·카테고리·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
+const { error, run } = useLoader('가계부를 불러오지 못했어요.')
 
 const emptyForm = () => ({ id: null, category: '', title: '', amount: '', spent_on: today(), is_planned: true, memo: '' })
 const form = reactive(emptyForm())
 
 async function load() {
-  error.value = ''
-  try {
-    const params = { start: period.start, end: period.end, page: period.page }
-    if (period.category) params.category = period.category
-    const [l, s] = await Promise.all([fetchExpenses(params), fetchSummary({ start: period.start, end: period.end })])
-    list.value = l.data
-    summary.value = s.data
-  } catch (e) {
-    error.value = errorMessage(e)
-  }
+  const params = { start: period.start, end: period.end, page: period.page }
+  if (period.category) params.category = period.category
+  const res = await run(() => Promise.all([fetchExpenses(params), fetchSummary({ start: period.start, end: period.end })]))
+  if (!res) return
+  const [l, s] = res
+  list.value = l.data
+  summary.value = s.data
 }
 
 async function submit() {
+  if (submitting.value) return
   const { id, ...body } = form
+  submitting.value = true
   try {
     if (id) await updateExpense(id, body)
     else await createExpense(body)
     Object.assign(form, emptyForm(), { category: body.category })
     await load()
   } catch (e) {
-    alert(errorMessage(e))
+    alert(errorMessage(e)) // 입력한 내용은 그대로 둠
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -53,14 +60,28 @@ function edit(expense) {
 }
 
 async function remove(expense) {
-  if (!confirm(`'${expense.title}' 기록을 삭제할까요?`)) return
-  await deleteExpense(expense.id)
-  await load()
+  if (removingId.value || !confirm(`'${expense.title}' 기록을 삭제할까요?`)) return
+  removingId.value = expense.id
+  try {
+    await deleteExpense(expense.id)
+    if (form.id === expense.id) Object.assign(form, emptyForm())
+    // 이 쪽의 마지막 기록을 지웠으면 앞 쪽으로 (watch 가 다시 불러옴)
+    if (list.value.results.length === 1 && period.page > 1) period.page -= 1
+    else await load()
+  } catch (e) {
+    alert(errorMessage(e, '삭제하지 못했어요.'))
+  } finally {
+    removingId.value = null
+  }
 }
 
 onMounted(async () => {
-  const { data } = await fetchCategories()
-  categories.value = data
+  try {
+    categories.value = (await fetchCategories()).data
+    categoriesLoaded.value = true
+  } catch (e) {
+    categoriesError.value = errorMessage(e, '카테고리를 불러오지 못했어요.')
+  }
 })
 watch(() => [period.start, period.end, period.category], () => { period.page = 1 })
 watch(() => ({ ...period }), load, { immediate: true, deep: true })
@@ -69,7 +90,8 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
 <template>
   <PageHeader title="가계부" icon="bi-journal-text" subtitle="기간을 정해 지출을 기록하고, 계획한 소비와 충동 소비를 나눠 봐요" />
 
-  <div v-if="!categories.length" class="alert alert-warning small">
+  <div v-if="categoriesError" class="alert alert-warning small">{{ categoriesError }}</div>
+  <div v-else-if="categoriesLoaded && !categories.length" class="alert alert-warning small">
     카테고리 데이터가 아직 없어요. 관리자 화면(/admin)에서 카테고리를 먼저 추가해 주세요.
   </div>
 
@@ -91,7 +113,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
           </div>
           <input v-model="form.memo" class="form-control mb-3" maxlength="200" placeholder="메모 (선택)" />
           <div class="d-flex gap-2">
-            <button class="btn btn-moi flex-grow-1">{{ form.id ? '수정' : '추가' }}</button>
+            <button type="submit" class="btn btn-moi flex-grow-1" :disabled="submitting">{{ form.id ? '수정' : '추가' }}</button>
             <button v-if="form.id" type="button" class="btn btn-outline-secondary" @click="Object.assign(form, emptyForm())">취소</button>
           </div>
         </form>
@@ -126,8 +148,8 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
             <div class="small text-secondary">{{ e.spent_on }}<template v-if="e.memo"> · {{ e.memo }}</template></div>
           </div>
           <span class="fw-semibold">{{ won(e.amount) }}</span>
-          <button class="btn btn-sm btn-link" @click="edit(e)">수정</button>
-          <button class="btn btn-sm btn-link text-danger" @click="remove(e)">삭제</button>
+          <button type="button" class="btn btn-sm btn-link" @click="edit(e)">수정</button>
+          <button type="button" class="btn btn-sm btn-link text-danger" :disabled="removingId === e.id" @click="remove(e)">삭제</button>
         </div>
       </div>
       <EmptyState v-else icon="bi-journal-text" message="이 기간에 기록이 없어요." />

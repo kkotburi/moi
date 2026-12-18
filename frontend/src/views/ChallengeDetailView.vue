@@ -13,6 +13,7 @@ import RelevanceBadge from '@/components/RelevanceBadge.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { MAX_MEMBERS } from '@/utils/limits'
+import { useLoader } from '@/composables/useLoader'
 
 const STATUS = {
   upcoming: { label: '시작 전', cls: 'text-bg-warning' },
@@ -32,6 +33,9 @@ const newPost = reactive({ title: '', content: '' })
 const posting = ref(false)
 const notice = ref('')
 const notFound = ref(false)
+const acting = ref(false) // 참여·나가기·좋아요·삭제 중복 클릭 방지
+// 글 필터·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
+const { error: postsError, run: runPosts } = useLoader('모임 글을 불러오지 못했어요.')
 
 async function loadChallenge() {
   try {
@@ -46,7 +50,8 @@ async function loadChallenge() {
 async function loadPosts() {
   const params = { page: postFilter.page }
   if (postFilter.relevance) params.relevance = postFilter.relevance
-  posts.value = (await fetchChallengePosts(id, params)).data
+  const res = await runPosts(() => fetchChallengePosts(id, params))
+  if (res) posts.value = res.data
 }
 
 function needLogin() {
@@ -56,22 +61,33 @@ function needLogin() {
 }
 
 async function act(fn) {
-  if (needLogin()) return
+  if (needLogin() || acting.value) return
+  acting.value = true
   try {
     await fn(id)
     await loadChallenge()
   } catch (e) {
     alert(errorMessage(e))
+  } finally {
+    acting.value = false
   }
 }
 
 async function remove() {
-  if (!confirm('챌린지를 삭제하면 모임 글과 댓글도 모두 지워져요. 삭제할까요?')) return
-  await deleteChallenge(id)
-  router.push({ name: 'challenges' })
+  if (acting.value || !confirm('챌린지를 삭제하면 모임 글과 댓글도 모두 지워져요. 삭제할까요?')) return
+  acting.value = true
+  try {
+    await deleteChallenge(id)
+    router.push({ name: 'challenges' })
+  } catch (e) {
+    alert(errorMessage(e, '삭제하지 못했어요.'))
+  } finally {
+    acting.value = false
+  }
 }
 
 async function submitPost() {
+  if (posting.value) return
   posting.value = true
   notice.value = ''
   try {
@@ -174,15 +190,15 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <p v-if="challenge.description" class="pre-wrap mb-4">{{ challenge.description }}</p>
 
         <div class="d-flex flex-wrap gap-2 align-items-center">
-          <button v-if="!challenge.is_member" class="btn btn-moi px-4" :disabled="!challenge.is_recruiting || isFull || challenge.status === 'ended'"
+          <button v-if="!challenge.is_member" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button v-else-if="!isCreator" class="btn btn-outline-secondary" @click="act(leaveChallenge)">모임 나가기</button>
-          <button class="like-btn" :class="{ on: challenge.is_liked }" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge)">
+          <button v-else-if="!isCreator" type="button" class="btn btn-outline-secondary" :disabled="acting" @click="act(leaveChallenge)">모임 나가기</button>
+          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="acting" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge)">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
           <template v-if="isCreator">
             <RouterLink :to="{ name: 'challenge-edit', params: { id } }" class="btn btn-sm btn-outline-secondary ms-auto"><i class="bi bi-pencil me-1"></i>수정</RouterLink>
-            <button class="btn btn-sm btn-outline-danger" @click="remove"><i class="bi bi-trash3 me-1"></i>삭제</button>
+            <button type="button" class="btn btn-sm btn-outline-danger" :disabled="acting" @click="remove"><i class="bi bi-trash3 me-1"></i>삭제</button>
           </template>
         </div>
       </div></div>
@@ -203,7 +219,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           <textarea v-model="newPost.content" class="form-control mb-3" rows="3" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required></textarea>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 관련 있는 글인지 확인해요. 관련 없는 글은 올라가지 않아요.</span>
-            <button class="btn btn-moi ms-auto" :disabled="posting">
+            <button type="submit" class="btn btn-moi ms-auto" :disabled="posting">
               <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? 'AI 확인 중' : '글 올리기' }}
             </button>
           </div>
@@ -214,6 +230,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <i class="bi bi-lock me-1"></i>모임에 참여하면 글을 쓸 수 있어요. 댓글은 누구나 쓸 수 있어요.
       </div></div>
 
+      <p v-if="postsError" class="text-danger small">{{ postsError }}</p>
       <div class="list-group">
         <RouterLink v-for="p in posts.results" :key="p.id" :to="{ name: 'challenge-post', params: { id, postId: p.id } }"
                     class="list-group-item list-group-item-action d-flex gap-3 align-items-start">
@@ -230,7 +247,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
             </div>
           </div>
         </RouterLink>
-        <div v-if="!posts.results.length" class="list-group-item small text-secondary text-center py-4">아직 글이 없어요.</div>
+        <div v-if="!posts.results.length && !postsError" class="list-group-item small text-secondary text-center py-4">아직 글이 없어요.</div>
       </div>
       <Pagination :page="postFilter.page" :has-next="!!posts.next" :has-prev="!!posts.previous" @change="(p) => (postFilter.page = p)" />
     </div>
