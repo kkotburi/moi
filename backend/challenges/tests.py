@@ -68,6 +68,15 @@ class ChallengeTests(APITestCase):
         self.assertEqual(res.status_code, 400)
         self.assertEqual(self.client.get(f'{url}{post_id}/').data['content'], '커피 참음')
 
+    def test_malformed_ai_response_is_held(self):
+        """AI 응답이 JSON 객체가 아니거나 related 가 참/거짓이 아니면 500 없이 판단 보류"""
+        url = f'/api/v1/challenges/{self.cid}/posts/'
+        for bad in (['related'], {'related': 'yes', 'reason': '애매'}):
+            with mock.patch('challenges.services.call_ai', return_value=bad):
+                res = self.client.post(url, {'title': '인증', 'content': '커피 참음'})
+            self.assertEqual(res.status_code, 201, res.data)
+            self.assertEqual(res.data['relevance'], 'unknown')
+
     @override_settings(CHALLENGE_POST_BLOCK_UNRELATED=False)
     def test_mark_only_when_block_off(self):
         with mock.patch('challenges.services.call_ai', return_value={'related': False, 'reason': '무관'}):

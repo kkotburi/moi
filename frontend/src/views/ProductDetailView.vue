@@ -4,20 +4,20 @@ import { useRoute } from 'vue-router'
 import { fetchProduct } from '@/api/prices'
 import DataSource from '@/components/DataSource.vue'
 import { won } from '@/utils/format'
+import { useLoader } from '@/composables/useLoader'
 
 const route = useRoute()
 const data = ref(null)
 const notFound = ref(false)
+const { error, run } = useLoader() // 상품을 빠르게 바꿔 눌러도 마지막 상품의 응답만 반영
 
 // 더 싼 상품을 누르면 같은 화면에서 주소만 바뀌므로 id 가 바뀔 때마다 다시 읽음
 watch(() => route.params.id, async (id) => {
   if (!id) return
   notFound.value = false
-  try {
-    data.value = (await fetchProduct(id)).data
-  } catch {
-    notFound.value = true
-  }
+  const res = await run(() => fetchProduct(id))
+  if (res) data.value = res.data
+  else if (error.value) notFound.value = true
 }, { immediate: true })
 
 const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${product.unit}당`)

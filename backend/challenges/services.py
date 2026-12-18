@@ -32,6 +32,8 @@ def judge_relevance(challenge, title, content):
         result = call_ai('/relevance', payload)
     except AIUnavailable:
         return ChallengePost.RELEVANCE_UNKNOWN, 'AI 서버에 연결하지 못해 판단을 보류했어요.'
+    if not isinstance(result, dict):  # 응답이 JSON 객체가 아니면 형식 오류로 보고 판단 보류
+        return ChallengePost.RELEVANCE_UNKNOWN, 'AI 응답 형식이 올바르지 않아 판단을 보류했어요.'
     related = result.get('related')
     reason = str(result.get('reason', ''))[:300]
     if related is True:

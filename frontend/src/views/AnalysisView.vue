@@ -30,6 +30,8 @@ async function load() {
 }
 
 const signedPercent = (rate) => `${rate > 0 ? '+' : ''}${percent(rate)}`
+// 평균보다 많이 쓰면 빨강, 적게 쓰면 초록, 같으면 회색
+const diffClass = (rate) => (rate > 0 ? 'text-negative' : rate < 0 ? 'text-positive' : 'text-secondary')
 const barWidth = (group) => `${(group.my_monthly / Math.max(group.my_monthly, group.average, 1)) * 100}%`
 const avgWidth = (group) => `${(group.average / Math.max(group.my_monthly, group.average, 1)) * 100}%`
 
@@ -64,7 +66,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
             <div v-for="g in bench.groups" :key="g.key" class="mb-3">
               <div class="d-flex justify-content-between small">
                 <span>{{ g.label }}</span>
-                <span :class="g.diff_rate > 0 ? 'text-negative' : 'text-positive'">{{ signedPercent(g.diff_rate) }}</span>
+                <span :class="diffClass(g.diff_rate)">{{ signedPercent(g.diff_rate) }}</span>
               </div>
               <div class="progress mb-1" style="height: 7px"><div class="progress-bar bg-success" :style="{ width: barWidth(g) }"></div></div>
               <div class="progress" style="height: 7px"><div class="progress-bar bg-secondary" :style="{ width: avgWidth(g) }"></div></div>

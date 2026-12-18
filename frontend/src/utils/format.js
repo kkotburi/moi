@@ -2,6 +2,22 @@ export const won = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`
 
 export const percent = (ratio) => `${Math.round((ratio || 0) * 1000) / 10}%`
 
+// 절약액 표시 (계산은 서버 값 그대로): 양수 '10,000원 절약', 음수 '10,000원 증가', 0 '지출 변화 없음'
+export const savingText = (amount) => {
+  const value = Number(amount) || 0
+  if (value > 0) return `${won(value)} 절약`
+  if (value < 0) return `${won(-value)} 증가`
+  return '지출 변화 없음'
+}
+
+// 절약은 초록, 증가는 빨강, 변화 없음은 회색
+export const savingClass = (amount) => {
+  const value = Number(amount) || 0
+  if (value > 0) return 'text-positive'
+  if (value < 0) return 'text-negative'
+  return 'text-secondary'
+}
+
 export const dateTime = (iso) =>
   iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : ''
 

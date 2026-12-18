@@ -7,14 +7,19 @@ const auth = useAuthStore()
 const router = useRouter()
 const form = reactive({ username: '', nickname: '', email: '', household_size: 1, password1: '', password2: '' })
 const errors = ref({})
+const submitting = ref(false)
 
 async function submit() {
+  if (submitting.value) return
+  submitting.value = true
   errors.value = {}
   try {
     await auth.signup(form)
     router.push('/mbti')
   } catch (e) {
     errors.value = e.response?.data || { non_field_errors: ['회원가입에 실패했어요.'] }
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -48,7 +53,7 @@ async function submit() {
             </select>
           </div>
           <p v-for="msg in errors.non_field_errors" :key="msg" class="text-danger small">{{ msg }}</p>
-          <button class="btn btn-moi w-100 py-2">가입하기</button>
+          <button type="submit" class="btn btn-moi w-100 py-2" :disabled="submitting">가입하기</button>
         </form>
       </div></div>
     </div>
