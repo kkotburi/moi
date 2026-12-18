@@ -12,9 +12,9 @@
 ### 브랜치 생성 원칙
 
 - **기준 브랜치**는 `develop`이다. 현재 저장소에 있는 `master`의 운영 용도는 미정이며, 작업 브랜치의 시작점과 일반 PR의 대상은 `develop`으로 둔다.
-- 작업을 시작하기 전에 담당자와 변경 범위를 공유하고, 겹치는 파일이나 API·스키마 변경이 있으면 먼저 조율한다. **작업 하나당 브랜치 하나**를 만들고, 같은 작업을 이어갈 때는 해당 브랜치를 사용한다.
-- 브랜치 이름은 `<type>/<scope>-<task>`로 정한다. 영문 소문자와 하이픈으로 기능과 작업을 드러낸다. 이슈가 있으면 PR에 연결한다.
-- 작업 트리가 깨끗한 상태에서 새 작업을 시작할 때 아래 순서로 브랜치를 만든다. 기존 변경이 있으면 먼저 소속 작업을 확인하고 보존한다.
+- 작업을 시작하기 전에 담당자와 변경 범위를 공유하고, 겹치는 파일이나 API·스키마 변경이 있으면 먼저 조율한다. 브랜치는 **기능·주제 단위**로 만들고, 같은 주제의 후속 작업은 병합된 뒤에도 그 브랜치에서 이어 한다. 이어 쓸 때는 먼저 `git merge origin/develop`으로 최신화하며, 주제가 끝나면 브랜치를 삭제한다.
+- 브랜치 이름은 `<type>/<scope>-<topic>`으로 정한다. 영문 소문자와 하이픈으로 주제를 드러내며, `update`처럼 막연한 단어는 피한다. 만들기 전에 [브랜치 표](#제출-증빙과-종료-점검)에서 같은 주제의 브랜치가 있는지 확인해 있으면 이어 쓰고, 삭제한 이름은 다른 주제에 다시 쓰지 않는다. 이슈가 있으면 PR에 연결한다.
+- 작업 트리가 깨끗한 상태에서 새 주제를 시작할 때 아래 순서로 브랜치를 만든다. 기존 변경이 있으면 먼저 소속 작업을 확인하고 보존한다.
 
 ```bash
 git status --short --branch
@@ -45,14 +45,15 @@ git switch -c feat/simulation-goal-preview origin/develop
 ### 제출 증빙과 종료 점검
 
 - [ ] 합의일과 확정한 원칙을 이 절에 기록한다. 합의 이후의 PR에서 브랜치 이름·기준·용도와 커밋 제목·단위를 점검하고, 예외와 원인을 기록한다.
-- [ ] 병합된 브랜치의 **이름·분기 기준·용도·PR 링크**를 아래 표에 추가한다. 표 갱신만을 위한 브랜치·PR은 만들지 않고 다음 작업 PR에 함께 넣으며, 남은 행은 제출 직전 한 커밋으로 채우되 이 커밋은 표에 넣지 않는다. 전체 기록은 [병합된 PR 목록](https://github.com/kkotburi/moi/pulls?q=is%3Apr+is%3Amerged)을 기준으로 한다.
+- [ ] 작업 브랜치는 첫 PR에 아래 표의 자기 행(**이름·분기 기준·용도·PR 링크**)을 함께 넣고, 이어 쓴 후속 PR은 같은 행의 PR 칸에 덧붙인다. PR 번호를 모르면 `https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3A<브랜치>`처럼 브랜치 기준 검색 링크를 쓴다. 전체 기록은 [병합된 PR 목록](https://github.com/kkotburi/moi/pulls?q=is%3Apr+is%3Amerged)을 기준으로 한다.
 - [ ] 제출 저장소의 커밋 목록에서 메시지와 해시가 보이는 화면을 캡처해 README에 이미지로 삽입한다. 현재 협업 저장소는 [GitHub](https://github.com/kkotburi/moi)이며, 명세에는 GitLab 화면이 명시돼 있다. GitHub 캡처의 인정 여부는 미정이다. GitLab 제출이 필요하면 제출용 GitLab의 커밋 목록을 캡처한다.
 
 | 브랜치 | 분기 기준 | 현재 확인된 용도 | PR |
 |---|---|---|---|
 | `develop` | 기존 브랜치 | GitHub 기본 브랜치. 합의안의 통합 대상 | — |
 | `master` | 미정 | 기존 원격 추적 브랜치에서 확인. 운영 용도 미정 | — |
-| `docs/git-workflow` | `origin/develop` | Git 협업 규칙과 AGENTS.md 작업 지침 문서화 | [#1](https://github.com/kkotburi/moi/pull/1) |
+| `docs/git-workflow` | `origin/develop` | Git 협업 규칙과 AGENTS.md 작업 지침 문서화, 주제 단위 브랜치 규칙 정리 | [#1](https://github.com/kkotburi/moi/pull/1), [후속 PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fgit-workflow) |
+| `docs/git-branch-log` | `origin/develop` | 브랜치 표 갱신 규칙 정리와 #1 기록 추가 | [#2](https://github.com/kkotburi/moi/pull/2) |
 
 ## 구성
 
