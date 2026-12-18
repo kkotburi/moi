@@ -195,3 +195,133 @@ class QueryCountTests(APITestCase):
         res = self.client.get('/api/v1/challenges/').data['results'][0]
         self.assertTrue(res['is_member'] and res['is_liked'])
         self.assertTrue(self.client.get('/api/v1/posts/').data['results'][0]['is_liked'])
+
+
+class RulePreviewTests(APITestCase):
+    """챌린지 규칙 시뮬레이션: 내역 기반·간편 입력이 같은 계산 함수를 쓰는지, 범위·예외 처리"""
+    URL = '/api/v1/challenges/rule-preview/'
+    START, END = '2026-12-01', '2026-12-17'  # 17일
+
+    def setUp(self):
+        from datetime import date, timedelta
+
+        from ledger.models import Category, Expense
+        self.date, self.timedelta, self.Expense = date, timedelta, Expense
+        self.user = User.objects.create_user('saver', password='x', nickname='절약')
+        self.cafe = Category.objects.create(code='cafe', name='카페·간식')
+        self.bus = Category.objects.create(code='transport', name='교통')
+        self.client.force_authenticate(self.user)
+
+    def spend(self, day, amount, category=None):
+        self.Expense.objects.create(user=self.user, category=category or self.cafe, title='x', amount=amount,
+                                    spent_on=self.date(2026, 12, day))
+
+    def every_day_two_coffees(self):
+        for day in range(1, 18):
+            self.spend(day, 5000)
+            self.spend(day, 5000)
+
+    def preview(self, **body):
+        body = {'category': self.cafe.id, 'start': self.START, 'end': self.END, **body}
+        return self.client.post(self.URL, body, format='json')
+
+    def saving(self, rule_type, value, **extra):
+        res = self.preview(rule_type=rule_type, rule_value=value, **extra)
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data['result']
+
+    def test_spec_example_numbers(self):
+        self.every_day_two_coffees()
+        res = self.preview()
+        self.assertEqual(res.data['baseline']['base_cost'], 170000)
+        self.assertEqual(res.data['baseline']['count'], 34)
+        self.assertEqual(res.data['baseline']['unit_price'], 5000)
+        self.assertIsNone(res.data['result'])
+        cases = {('max_unit_price', 3000): (102000, 68000), ('max_count', 1): (85000, 85000),
+                 ('max_daily_amount', 6000): (102000, 68000)}
+        for (rule_type, value), (expected, saving) in cases.items():
+            result = self.saving(rule_type, value)
+            self.assertEqual((result['base_cost'], result['expected_cost'], result['saving']), (170000, expected, saving))
+
+    def test_quick_input_matches_ledger_for_same_pattern(self):
+        quick = {'daily_count': '2.0', 'unit_price': 5000}
+        self.every_day_two_coffees()
+        for rule_type, value in (('max_unit_price', 3000), ('max_count', 1), ('max_count', 0),
+                                 ('max_daily_amount', 6000)):
+            ledger = self.saving(rule_type, value)
+            by_input = self.saving(rule_type, value, quick=quick)
+            for key in ('base_cost', 'expected_cost', 'saving', 'monthly_saving', 'yearly_saving'):
+                self.assertEqual(ledger[key], by_input[key], (rule_type, key))
+
+    def test_uneven_payments_are_counted_per_payment_and_per_day(self):
+        self.spend(1, 2000)
+        self.spend(1, 6000)
+        self.spend(2, 4000)
+        self.spend(2, 4000)
+        self.spend(2, 4000)
+        # 결제별 min(금액, 3000): 2000 + 3000 + 3000×3
+        self.assertEqual(self.saving('max_unit_price', 3000)['expected_cost'], 14000)
+        # 날짜별 min(건수, 1) × 평균 단가 4,000 → 2일 × 4,000
+        self.assertEqual(self.saving('max_count', 1)['expected_cost'], 8000)
+        # 날짜별 min(합계, 9000): 8000 + 9000
+        self.assertEqual(self.saving('max_daily_amount', 9000)['expected_cost'], 17000)
+
+    def test_ranges_only_allow_lower_targets(self):
+        self.spend(1, 5050)
+        self.spend(1, 1000)
+        ranges = self.preview().data['ranges']
+        self.assertEqual(ranges['max_unit_price'], {'available': True, 'min': 100, 'max': 5000, 'step': 100})
+        self.assertEqual(ranges['max_count'], {'available': True, 'min': 0, 'max': 1, 'step': 1})
+        self.assertEqual(ranges['max_daily_amount'], {'available': True, 'min': 0, 'max': 6000, 'step': 1000})
+        for rule_type, value in (('max_unit_price', 5100), ('max_unit_price', 3050), ('max_count', 2),
+                                 ('max_daily_amount', 6500), ('max_unit_price', 0)):
+            self.assertEqual(self.preview(rule_type=rule_type, rule_value=value).status_code, 400, (rule_type, value))
+
+    def test_cheap_payments_disable_price_rule(self):
+        self.spend(1, 100)  # 100원보다 낮은 상한은 고를 수 없음
+        ranges = self.preview().data['ranges']
+        self.assertFalse(ranges['max_unit_price']['available'])
+        self.assertEqual(self.preview(rule_type='max_unit_price', rule_value=100).status_code, 400)
+
+    def test_no_records_asks_for_quick_input(self):
+        res = self.preview()
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['baseline']['count'], 0)
+        self.assertIsNone(res.data['baseline']['unit_price'])
+        self.assertFalse(any(r['available'] for r in res.data['ranges'].values()))
+        self.assertEqual(self.preview(rule_type='max_count', rule_value=0).status_code, 400)
+
+    def test_quick_fractional_count_and_rounding(self):
+        quick = {'daily_count': '0.3', 'unit_price': 15000}  # 17일 × 0.3 = 5.1건
+        res = self.preview(quick=quick)
+        self.assertEqual(res.data['baseline']['base_cost'], 76500)
+        self.assertEqual(res.data['ranges']['max_count']['max'], 0)
+        result = self.saving('max_count', 0, quick=quick)
+        self.assertEqual((result['expected_cost'], result['saving']), (0, 76500))
+
+    def test_input_validation(self):
+        self.assertEqual(self.preview(rule_type='max_count').status_code, 400)
+        self.assertEqual(self.preview(rule_type='weekly', rule_value=1).status_code, 400)
+        self.assertEqual(self.preview(category=999).status_code, 400)
+        self.assertEqual(self.preview(start='2026-12-10', end='2026-12-01').status_code, 400)
+        self.assertEqual(self.preview(quick={'daily_count': '0', 'unit_price': 5000}).status_code, 400)
+        self.assertEqual(self.preview(quick={'daily_count': '1.0', 'unit_price': 50}).status_code, 400)
+
+    def test_only_own_ledger_and_login_required(self):
+        other = User.objects.create_user('other', password='x', nickname='남')
+        self.Expense.objects.create(user=other, category=self.cafe, title='x', amount=9000,
+                                    spent_on=self.date(2026, 12, 1))
+        self.assertEqual(self.preview().data['baseline']['count'], 0)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.preview().status_code, 401)
+
+    def test_comparison_only_for_single_category_group(self):
+        from stats.models import HouseholdSpending
+        HouseholdSpending.objects.create(year=2025, household_size=1, item_code='T', item_name='교통',
+                                         monthly_amount=300000, source='가계동향조사')
+        self.spend(1, 17000, self.bus)
+        cafe = self.preview().data['comparison']
+        self.assertFalse(cafe['available'])
+        bus = self.preview(category=self.bus.id).data['comparison']
+        self.assertTrue(bus['available'])
+        self.assertEqual((bus['my_monthly'], bus['average']), (30000, 300000))

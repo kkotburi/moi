@@ -7,13 +7,15 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
+from common.period import parse_period
 from common.permissions import IsAuthorOrReadOnly
 from common.throttles import AIWriteThrottle
 
+from . import rules
 from .models import Challenge, ChallengeComment, ChallengePost, Membership
 from .serializers import (
     ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
-    ChallengeSerializer, MembershipSerializer,
+    ChallengeSerializer, MembershipSerializer, RulePreviewSerializer,
 )
 from .services import judge_relevance, only_joinable, recommend, search, should_block, with_counts
 
@@ -203,3 +205,38 @@ def recommendations(request):
         item['reason'] = reason
         data.append(item)
     return Response(data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def rule_preview(request):
+    """챌린지 규칙 시뮬레이션 (저장하지 않음)
+
+    본문: {"category": 4, "start": "2026-11-20", "end": "2026-12-19",
+           "rule_type": "max_unit_price", "rule_value": 3000,
+           "quick": {"daily_count": "2.0", "unit_price": 5000}}   ← quick 은 간편 입력일 때만
+    rule_type·rule_value 를 빼면 기준 데이터와 규칙별 선택 범위만 돌려줍니다.
+    """
+    form = RulePreviewSerializer(data=request.data)
+    form.is_valid(raise_exception=True)
+    data = form.validated_data
+    start, end = parse_period({'start': data['start'].isoformat(), 'end': data['end'].isoformat()}, required=True)
+    category = data['category']
+    if data.get('quick'):
+        baseline = rules.quick_baseline(category, start, end, data['quick']['daily_count'],
+                                        data['quick']['unit_price'])
+    else:
+        baseline = rules.ledger_baseline(request.user, category, start, end)
+    ranges = rules.rule_ranges(baseline)
+    result = None
+    if data.get('rule_type'):
+        rules.check_value(ranges, data['rule_type'], data['rule_value'])
+        result = rules.simulate(baseline, data['rule_type'], data['rule_value'])
+    return Response({
+        'category': {'id': category.id, 'code': category.code, 'name': category.name},
+        'start': start.isoformat(), 'end': end.isoformat(), 'days': baseline['days'],
+        'baseline': rules.describe_baseline(baseline),
+        'ranges': ranges,
+        'result': result,
+        'comparison': rules.comparison(request.user, baseline),
+    })

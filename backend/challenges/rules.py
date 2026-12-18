@@ -1,0 +1,218 @@
+"""챌린지 규칙 시뮬레이션 (카테고리 하나 + 규칙 하나 → 예상 절약액)
+
+규칙 3종 (가계부에는 수량이 없어 '결제 건' 단위로 셉니다)
+- max_unit_price  : 결제 1건 최고가 ≤ X원
+- max_count       : 하루 결제 횟수 ≤ N회 (0 = 결제 없는 날)
+- max_daily_amount: 하루 지출 합계 ≤ X원
+
+기준 데이터(baseline)는 두 가지로 만듭니다. 계산 함수는 같은 것을 씁니다.
+- 내역 기반: 회원의 가계부에서 해당 카테고리 결제를 날짜별로 집계
+- 간편 입력: 하루 평균 결제 횟수 × 결제 1건 평균 금액 (매일 같은 패턴이라고 가정)
+
+금액은 중간에 반올림하지 않고(Fraction) 마지막에 원 단위로 반올림(0.5는 올림)합니다.
+"""
+from collections import defaultdict
+from fractions import Fraction
+from math import ceil, floor
+
+from rest_framework.exceptions import ValidationError
+
+from ledger.models import Expense
+from stats.mapping import GROUPS
+from stats.services import benchmark
+
+MAX_UNIT_PRICE = 'max_unit_price'
+MAX_COUNT = 'max_count'
+MAX_DAILY_AMOUNT = 'max_daily_amount'
+RULE_TYPES = (MAX_UNIT_PRICE, MAX_COUNT, MAX_DAILY_AMOUNT)
+RULE_LABELS = {
+    MAX_UNIT_PRICE: '결제 1건 가격 상한',
+    MAX_COUNT: '하루 결제 횟수 상한',
+    MAX_DAILY_AMOUNT: '하루 지출 상한',
+}
+STEPS = {MAX_UNIT_PRICE: 100, MAX_COUNT: 1, MAX_DAILY_AMOUNT: 1000}
+MIN_VALUES = {MAX_UNIT_PRICE: 100, MAX_COUNT: 0, MAX_DAILY_AMOUNT: 0}
+ASSUMPTIONS = {
+    MAX_UNIT_PRICE: '상한을 넘는 결제를 상한 가격의 대안으로 바꾼다고 가정해요.',
+    MAX_COUNT: '모든 날 목표를 지킨다고 가정하고, 결제 1건 평균 금액은 그대로예요.',
+    MAX_DAILY_AMOUNT: '모든 날 목표를 지킨다고 가정해요.',
+}
+DAYS_PER_MONTH = 30
+DAYS_PER_YEAR = 365
+
+
+def won(value):
+    """원 단위 반올림 (0 이상 값에서 0.5는 올림)"""
+    return floor(Fraction(value) + Fraction(1, 2))
+
+
+# ------------------------------------------------------------------ 기준 데이터
+def ledger_baseline(user, category, start, end):
+    rows = Expense.objects.filter(user=user, category=category, spent_on__range=(start, end)).values_list(
+        'spent_on', 'amount')
+    payments = [amount for _day, amount in rows]
+    daily = defaultdict(lambda: {'count': 0, 'amount': 0, 'max_amount': 0})
+    for day, amount in rows:
+        d = daily[day]
+        d['count'] += 1
+        d['amount'] += amount
+        d['max_amount'] = max(d['max_amount'], amount)
+    return {
+        'source': 'ledger', 'category': category, 'start': start, 'end': end,
+        'days': (end - start).days + 1,
+        'base_cost': Fraction(sum(payments)), 'count': Fraction(len(payments)),
+        'payments': payments, 'daily': dict(daily),
+        'basis_label': f'{category.name} 가계부 기준',
+    }
+
+
+def quick_baseline(category, start, end, daily_count, unit_price):
+    """daily_count: 하루 평균 결제 횟수(Decimal, 0.1 단위), unit_price: 결제 1건 평균 금액(원)"""
+    days = (end - start).days + 1
+    per_day = Fraction(daily_count)
+    count = per_day * days
+    return {
+        'source': 'quick', 'category': category, 'start': start, 'end': end, 'days': days,
+        'base_cost': count * unit_price, 'count': count,
+        'daily_count': per_day, 'unit_price': Fraction(unit_price),
+        'basis_label': '입력값 기준 · 매일 같은 패턴 가정',
+    }
+
+
+def unit_price(baseline):
+    if baseline['source'] == 'quick':
+        return baseline['unit_price']
+    return baseline['base_cost'] / baseline['count'] if baseline['count'] else None
+
+
+# ------------------------------------------------------------------ 목표 범위
+def _peaks(baseline):
+    """(결제 1건 최고가, 하루 최대 결제 횟수, 하루 최대 지출)"""
+    if baseline['source'] == 'quick':
+        per_day = baseline['daily_count']
+        return baseline['unit_price'], ceil(per_day), per_day * baseline['unit_price']
+    daily = baseline['daily'].values()
+    return (
+        Fraction(max(baseline['payments'], default=0)),
+        max((d['count'] for d in daily), default=0),
+        Fraction(max((d['amount'] for d in daily), default=0)),
+    )
+
+
+def _largest_step_below(limit, step):
+    """limit 보다 작은 가장 큰 step 의 배수 (limit 은 Fraction 가능)"""
+    return (ceil(limit) - 1) // step * step
+
+
+def rule_ranges(baseline):
+    """규칙별 선택 범위. 지금보다 줄어드는 값만 고를 수 있게 상한을 정합니다."""
+    if not baseline['count']:
+        reason = '이 기간에 이 카테고리 결제 기록이 없어요. 간편 입력으로 계산해 보세요.'
+        return {t: {'available': False, 'reason': reason} for t in RULE_TYPES}
+    top_price, top_count, top_daily = _peaks(baseline)
+    ranges = {}
+
+    high = _largest_step_below(top_price, STEPS[MAX_UNIT_PRICE])
+    ranges[MAX_UNIT_PRICE] = (
+        {'available': True, 'min': MIN_VALUES[MAX_UNIT_PRICE], 'max': high, 'step': STEPS[MAX_UNIT_PRICE]}
+        if high >= MIN_VALUES[MAX_UNIT_PRICE]
+        else {'available': False, 'reason': '결제 금액이 이미 낮아 이 규칙으로 줄일 여지가 없어요.'}
+    )
+    ranges[MAX_COUNT] = {'available': True, 'min': 0, 'max': top_count - 1, 'step': 1}
+    ranges[MAX_DAILY_AMOUNT] = {
+        'available': True, 'min': 0, 'max': _largest_step_below(top_daily, STEPS[MAX_DAILY_AMOUNT]),
+        'step': STEPS[MAX_DAILY_AMOUNT],
+    }
+    return ranges
+
+
+def check_value(ranges, rule_type, value):
+    r = ranges[rule_type]
+    if not r['available']:
+        raise ValidationError({'rule_value': r['reason']})
+    if not r['min'] <= value <= r['max'] or (value - r['min']) % r['step']:
+        raise ValidationError({'rule_value': (
+            f"{r['min']:,} ~ {r['max']:,} 사이에서 {r['step']:,} 단위로 정해 주세요.")})
+
+
+# ------------------------------------------------------------------ 계산
+def expected_cost(baseline, rule_type, value):
+    """규칙을 지켰을 때의 예상 지출 (반올림 전 Fraction)"""
+    days = baseline['days']
+    if baseline['source'] == 'quick':
+        per_day, price = baseline['daily_count'], baseline['unit_price']
+        if rule_type == MAX_UNIT_PRICE:
+            return baseline['count'] * min(price, value)
+        if rule_type == MAX_COUNT:
+            return days * min(per_day, value) * price
+        return days * min(per_day * price, value)
+
+    daily = baseline['daily'].values()
+    if rule_type == MAX_UNIT_PRICE:
+        return Fraction(sum(min(amount, value) for amount in baseline['payments']))
+    if rule_type == MAX_COUNT:
+        return sum(min(d['count'], value) for d in daily) * unit_price(baseline)
+    return Fraction(sum(min(d['amount'], value) for d in daily))
+
+
+def rule_text(category_name, rule_type, value):
+    if rule_type == MAX_UNIT_PRICE:
+        return f'{category_name} 결제 1건 {value:,}원 이하'
+    if rule_type == MAX_COUNT:
+        return f'{category_name} 결제 없는 날' if value == 0 else f'{category_name} 하루 {value}회 이하'
+    return f'{category_name} 하루 {value:,}원 이하'
+
+
+def simulate(baseline, rule_type, value):
+    """기준 지출·예상 지출·절약액 (원 단위). 절약액 = 반올림한 기준 지출 − 반올림한 예상 지출"""
+    base = won(baseline['base_cost'])
+    expected = won(expected_cost(baseline, rule_type, value))
+    saving = base - expected
+    days = baseline['days']
+    return {
+        'rule_type': rule_type,
+        'rule_value': value,
+        'rule_text': rule_text(baseline['category'].name, rule_type, value),
+        'base_cost': base,
+        'expected_cost': expected,
+        'saving': saving,
+        'saving_rate': round(saving / base, 4) if base else 0,
+        'daily_saving': round(saving / days, 2),
+        'monthly_saving': won(Fraction(saving * DAYS_PER_MONTH, days)),
+        'yearly_saving': won(Fraction(saving * DAYS_PER_YEAR, days)),
+        'assumption': ASSUMPTIONS[rule_type],
+    }
+
+
+# ------------------------------------------------------------------ 비교 통계
+def comparison(user, baseline):
+    """가계동향 묶음이 이 카테고리 하나만 담을 때만 비교합니다. (여러 카테고리 묶음은 조건이 달라 비교하지 않음)"""
+    code = baseline['category'].code
+    group = next((g for g in GROUPS if g['categories'] == [code]), None)
+    if group is None:
+        return {'available': False, 'message': '이 카테고리만 따로 비교할 통계가 없어요.'}
+    data = benchmark(user, baseline['start'], baseline['end'])
+    row = next((g for g in data.get('groups', []) if g['key'] == group['key']), None) if data['available'] else None
+    if row is None:
+        return {'available': False, 'message': data.get('message') or '비교할 통계가 아직 없어요.'}
+    my_monthly = won(baseline['base_cost'] * DAYS_PER_MONTH / baseline['days'])
+    return {
+        'available': True, 'label': group['label'], 'source': data['source'] or '가계동향조사',
+        'year': data['year'], 'household_size': data['household_size'],
+        'my_monthly': my_monthly, 'average': row['average'],
+        'diff': my_monthly - row['average'],
+    }
+
+
+def describe_baseline(baseline):
+    price = unit_price(baseline)
+    count = baseline['count']
+    return {
+        'source': baseline['source'],
+        'basis_label': baseline['basis_label'],
+        'base_cost': won(baseline['base_cost']),
+        'count': int(count) if count.denominator == 1 else round(float(count), 1),
+        'unit_price': None if price is None else won(price),
+        'daily_count': round(float(count / baseline['days']), 2),
+        'active_days': len(baseline['daily']) if baseline['source'] == 'ledger' else baseline['days'],
+    }

@@ -39,7 +39,9 @@ watch(() => [period.start, period.end], load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
+  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요">
+    <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>챌린지 시뮬레이션</RouterLink>
+  </PageHeader>
   <div class="mb-3"><PeriodPicker v-model:start="period.start" v-model:end="period.end" /></div>
 
   <LoadState :loading="loading" :error="error" @retry="load">

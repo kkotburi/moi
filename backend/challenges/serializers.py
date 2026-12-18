@@ -1,10 +1,14 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from common.limits import MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_MEMBERS
 
 from accounts.serializers import UserBriefSerializer
+from ledger.models import Category
 
 from .models import Challenge, ChallengeComment, ChallengePost, Membership
+from .rules import RULE_TYPES
 
 
 def _count(obj, annotated, related):
@@ -118,3 +122,25 @@ class ChallengePostDetailSerializer(ChallengePostSerializer):
 
     class Meta(ChallengePostSerializer.Meta):
         fields = ChallengePostSerializer.Meta.fields + ('comments',)
+
+
+class QuickInputSerializer(serializers.Serializer):
+    """가계부 기록이 없을 때 쓰는 간편 입력"""
+    daily_count = serializers.DecimalField(max_digits=3, decimal_places=1, min_value=Decimal('0.1'),
+                                           max_value=Decimal('20'))
+    unit_price = serializers.IntegerField(min_value=100, max_value=1_000_000)
+
+
+class RulePreviewSerializer(serializers.Serializer):
+    """챌린지 규칙 시뮬레이션 입력. rule_type·rule_value 를 비우면 기준 데이터와 선택 범위만 돌려줍니다."""
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
+    start = serializers.DateField()
+    end = serializers.DateField()
+    rule_type = serializers.ChoiceField(choices=RULE_TYPES, required=False)
+    rule_value = serializers.IntegerField(min_value=0, max_value=MAX_AMOUNT, required=False)
+    quick = QuickInputSerializer(required=False)
+
+    def validate(self, attrs):
+        if ('rule_type' in attrs) != ('rule_value' in attrs):
+            raise serializers.ValidationError({'rule_value': '규칙 유형과 목표값을 함께 보내 주세요.'})
+        return attrs
