@@ -45,13 +45,14 @@ git switch -c feat/simulation-goal-preview origin/develop
 ### 제출 증빙과 종료 점검
 
 - [ ] 합의일과 확정한 원칙을 이 절에 기록한다. 합의 이후의 PR에서 브랜치 이름·기준·용도와 커밋 제목·단위를 점검하고, 예외와 원인을 기록한다.
-- [ ] 실제 사용한 브랜치의 **이름·분기 기준·용도·PR 링크**를 아래 표에 추가한다. 병합 뒤 삭제한 브랜치도 PR에서 확인할 수 있게 남긴다.
+- [ ] 병합된 브랜치의 **이름·분기 기준·용도·PR 링크**를 아래 표에 추가한다. 표 갱신만을 위한 브랜치·PR은 만들지 않고 다음 작업 PR에 함께 넣으며, 남은 행은 제출 직전 한 커밋으로 채우되 이 커밋은 표에 넣지 않는다. 전체 기록은 [병합된 PR 목록](https://github.com/kkotburi/moi/pulls?q=is%3Apr+is%3Amerged)을 기준으로 한다.
 - [ ] 제출 저장소의 커밋 목록에서 메시지와 해시가 보이는 화면을 캡처해 README에 이미지로 삽입한다. 현재 협업 저장소는 [GitHub](https://github.com/kkotburi/moi)이며, 명세에는 GitLab 화면이 명시돼 있다. GitHub 캡처의 인정 여부는 미정이다. GitLab 제출이 필요하면 제출용 GitLab의 커밋 목록을 캡처한다.
 
 | 브랜치 | 분기 기준 | 현재 확인된 용도 | PR |
 |---|---|---|---|
 | `develop` | 기존 브랜치 | GitHub 기본 브랜치. 합의안의 통합 대상 | — |
 | `master` | 미정 | 기존 원격 추적 브랜치에서 확인. 운영 용도 미정 | — |
+| `docs/git-workflow` | `origin/develop` | Git 협업 규칙과 AGENTS.md 작업 지침 문서화 | [#1](https://github.com/kkotburi/moi/pull/1) |
 
 ## 구성
 
