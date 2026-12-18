@@ -3,6 +3,7 @@ from rest_framework import serializers
 from common.limits import MAX_AMOUNT
 
 from .models import Simulation, SimulationItem
+from .services import total_saving
 
 
 class ItemInputSerializer(serializers.Serializer):
@@ -31,7 +32,11 @@ class SimulationItemSerializer(serializers.ModelSerializer):
 
 class SimulationSerializer(serializers.ModelSerializer):
     items = SimulationItemSerializer(many=True, read_only=True)
+    period_saving = serializers.SerializerMethodField()  # 저장 당시 기간의 총 절약액 (음수면 지출 증가)
 
     class Meta:
         model = Simulation
-        fields = ('id', 'title', 'start_on', 'end_on', 'items', 'created_at')
+        fields = ('id', 'title', 'start_on', 'end_on', 'items', 'period_saving', 'created_at')
+
+    def get_period_saving(self, obj):
+        return total_saving([{'category': i.category_id, 'saving': i.saving} for i in obj.items.all()])

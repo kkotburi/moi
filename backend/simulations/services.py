@@ -13,6 +13,12 @@ DAYS_PER_MONTH = 30
 DAYS_PER_YEAR = 365
 
 
+def total_saving(items):
+    """'전체' 항목(category None)이 있으면 그 값이 총 절약액, 없으면 카테고리 항목의 합"""
+    overall = next((i for i in items if i['category'] is None), None)
+    return overall['saving'] if overall else sum(i['saving'] for i in items)
+
+
 def calculate(user, start, end, items):
     """items: [{"category": id 또는 None, "target_amount": 정수}, ...]"""
     if not items:
@@ -43,9 +49,7 @@ def calculate(user, start, end, items):
         })
 
     days = summary['days']
-    # '전체' 항목이 있으면 그 값이 총 절약액, 없으면 카테고리 항목의 합
-    overall = next((r for r in results if r['category'] is None), None)
-    period_saving = overall['saving'] if overall else sum(r['saving'] for r in results)
+    period_saving = total_saving(results)
     return {
         'start': summary['start'],
         'end': summary['end'],
