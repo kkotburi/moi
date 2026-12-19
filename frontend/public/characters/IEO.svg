@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="장바구니 든 토끼">
+  <circle cx="100" cy="100" r="96" fill="#FFE6EE"/>
+  <ellipse cx="100" cy="190" rx="52" ry="8" fill="#F7C9D6"/>
+  <g stroke="#F1C2CF" stroke-width="3">
+    <ellipse cx="80" cy="50" rx="14" ry="36" transform="rotate(-10 80 50)" fill="#fff"/>
+    <ellipse cx="122" cy="52" rx="14" ry="36" transform="rotate(14 122 52)" fill="#fff"/>
+    <ellipse cx="100" cy="156" rx="38" ry="32" fill="#fff"/>
+    <ellipse cx="100" cy="104" rx="45" ry="38" fill="#fff"/>
+  </g>
+  <ellipse cx="80" cy="52" rx="6.5" ry="25" transform="rotate(-10 80 52)" fill="#FFB3C4"/>
+  <ellipse cx="122" cy="54" rx="6.5" ry="25" transform="rotate(14 122 54)" fill="#FFB3C4"/>
+  <g transform="translate(83 102)"><circle cx="0" cy="0" r="7" fill="#2B2D33"/><circle cx="2.4" cy="-2.4" r="2.4" fill="#fff"/></g>
+  <g transform="translate(117 102)"><circle cx="0" cy="0" r="7" fill="#2B2D33"/><circle cx="2.4" cy="-2.4" r="2.4" fill="#fff"/></g>
+  <path d="M96 112 h8 l-4 4 z" fill="#FF7A98"/>
+  <path d="M92 119 q4 4 8 0 q4 4 8 0" stroke="#7A4A57" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+  <ellipse cx="72" cy="116" rx="8" ry="5" fill="#FF8FA0" opacity=".6"/>
+  <ellipse cx="128" cy="116" rx="8" ry="5" fill="#FF8FA0" opacity=".6"/>
+  <g transform="translate(138 160)">
+    <path d="M-9 -16 q9 -18 18 0" stroke="#E23E6B" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <rect x="-19" y="-16" width="38" height="34" rx="7" fill="#FF5C8A"/>
+    <path d="M0 10 c-9 -6 -10 -13 -5 -15 c3 -1 5 1 5 3 c0 -2 2 -4 5 -3 c5 2 4 9 -5 15 z" fill="#fff"/>
+  </g>
+  <ellipse cx="122" cy="152" rx="9" ry="7.5" fill="#fff" stroke="#F1C2CF" stroke-width="3"/>
+  <ellipse cx="80" cy="158" rx="9" ry="7.5" fill="#fff" stroke="#F1C2CF" stroke-width="3"/>
+  <path d="M50 66 l2.2 5 5 2.2 -5 2.2 -2.2 5 -2.2 -5 -5 -2.2 5 -2.2 z" fill="#FF5C8A"/>
+</svg>

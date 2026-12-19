@@ -135,6 +135,10 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 ### 기능별 메모
 
 - **소비 MBTI 간이 검사**: 축(`SurveyAxis`, 예: 계획 P ↔ 즉흥 I)마다 문항이 있고, 1~4로 답하면 축별로 점수가 높은 글자를 이어 붙여 유형 코드를 만듭니다. 축 개수·글자·문항 수는 데이터로 정하므로 코드를 고치지 않아도 됩니다. (`surveys/services.py`의 `score_answers`)
+  - 지금은 **3축(계획 P↔즉흥 I, 가성비 V↔가심비 E, 경험 X↔소유 O) × 6문항 = 18문항, 8유형**입니다. (12/18에 혼자↔함께 축을 빼서 16유형 → 8유형. 기존 DB는 `migrate`가 `surveys/0002`로 합쳐 줍니다.)
+  - 유형마다 캐릭터 그림이 `frontend/public/characters/코드.svg`에 있습니다. 유형 설명(`description`)은 `강점: … / …`, `주의할 점: …`, `추천 챌린지: …` 세 줄 형식이어야 결과 화면에 칸으로 나뉘어 보입니다.
+  - 지금 문항은 축마다 왼쪽·오른쪽 글자 문항을 3개씩 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다. 점수가 같으면 그 축의 첫 문항 답으로 정합니다.
+  - 문항을 고치면 `python manage.py test surveys`가 축마다 6문항·3:3 균형인지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
 - **시뮬레이션**: 카테고리마다 '목표 금액'(또는 줄일 비율 %)을 정하면 `지난 금액 − 목표 금액`을 계산하고, 30일·1년으로 환산합니다. 저장할 때 지난 금액을 함께 남겨, 나중에 가계부를 고쳐도 결과가 바뀌지 않습니다.
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단합니다. **관련 없는 글은 저장을 막고**(400) 이유를 보여 줍니다. AI 서버를 쓸 수 없을 때는 막지 않고 `판단 보류`로 올립니다. 막지 않고 표시만 하려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=False`.
@@ -245,7 +249,7 @@ python -X utf8 manage.py collect_data
 
 | 명령어 | 하는 일 | 저장 테이블 |
 |---|---|---|
-| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 4개·문항 12개(설계 부록 1)·유형 16개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
+| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 3개·문항 18개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
 | `import_shops [경로.csv] [--base-date 2026-09-30]` | 착한가격업소 CSV. 메뉴 가격이 범위면 낮은 값, '시가'면 제외. 다시 넣어도 중복 없음 | GoodPriceShop, ShopMenu |
 | `fetch_prices [--weeks 2] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
 | `fetch_price_index [--months 25]` | 소비자물가지수 901Y009 월별 | PriceIndex |
@@ -294,7 +298,7 @@ python -X utf8 manage.py loaddata good_price_shops
 한국은행 경제통계시스템(ECOS) 소비자물가지수, 국가데이터처 KOSIS 가계동향조사
 ```
 
-> 소비 MBTI의 유형 16개 이름·설명은 축 글자를 조합해 만든 **초안**입니다. 팀에서 문구를 정하면 `surveys/fixtures/survey.json`이나 관리자 화면에서 고치면 됩니다.
+> 소비 MBTI 8유형의 캐릭터 이름·설명은 `surveys/fixtures/survey.json`에 있습니다. 문구를 바꾸면 관리자 화면이나 fixture에서 고치고, 코드를 바꾸면 캐릭터 그림 파일 이름(`frontend/public/characters/`)과 `frontend/src/utils/mbti.js`의 목록도 함께 바꿔야 합니다.
 
 ## 배포
 
