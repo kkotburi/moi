@@ -1,9 +1,23 @@
 <script setup>
 // 기간(시작일~종료일) 선택. v-model:start, v-model:end
-import { addDays, firstDayOfMonth, today } from '@/utils/format'
+// 지금 보고 있는 기간을 '12월 1일 ~ 12월 20일 · 20일'처럼 크게 보여 줌 (12/19 회의 12번)
+import { computed } from 'vue'
+import { addDays, daysBetween, firstDayOfMonth, today } from '@/utils/format'
 
 const start = defineModel('start', { type: String, required: true })
 const end = defineModel('end', { type: String, required: true })
+
+function monthDay(iso, withYear) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${withYear ? `${y}년 ` : ''}${m}월 ${d}일`
+}
+const label = computed(() => {
+  if (!start.value || !end.value || start.value > end.value) return ''
+  const sameYear = start.value.slice(0, 4) === end.value.slice(0, 4)
+  const thisYear = start.value.slice(0, 4) === today().slice(0, 4)
+  const withYear = !sameYear || !thisYear
+  return `${monthDay(start.value, withYear)} ~ ${monthDay(end.value, withYear)} · ${daysBetween(start.value, end.value)}일`
+})
 
 function preset(kind) {
   const t = today()
@@ -34,5 +48,10 @@ function preset(kind) {
       <button type="button" class="btn btn-outline-secondary" @click="preset('lastMonth')">지난달</button>
       <button type="button" class="btn btn-outline-secondary" @click="preset('last30')">최근 30일</button>
     </div>
+    <strong v-if="label" class="period-label" data-test="period-label">{{ label }}</strong>
   </div>
 </template>
+
+<style scoped>
+.period-label { font-size: 1.05rem; margin-left: 0.25rem; }
+</style>
