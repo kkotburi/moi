@@ -29,12 +29,18 @@ const form = reactive({
   target_amount: null, target_text: '',
   max_members: null, is_recruiting: true, is_solo: false,
 })
+// 혼자 하던 챌린지를 함께하기로 바꾸면 그동안 쓴 게시판 글이 공개된다고 알림 (12/19 회의 만들기 13)
+const wasSolo = ref(false)
+const soloPostCount = ref(0)
+const goingPublic = computed(() => isEdit && wasSolo.value && !form.is_solo)
 const endOn = computed(() => addDays(form.start_on, Math.max(1, Number(form.days) || 1) - 1))
 
 async function loadChallenge() {
   loadError.value = ''
   try {
     const { data } = await fetchChallenge(route.params.id)
+    wasSolo.value = data.is_solo
+    soloPostCount.value = data.post_count || 0
     Object.assign(form, {
       title: data.title, category: data.category, what: data.what, description: data.description,
       start_on: data.start_on, days: daysBetween(data.start_on, data.end_on),
@@ -164,7 +170,11 @@ async function submit() {
             <div class="section-title"><span>3</span>모임 설정</div>
             <div class="form-check form-switch mb-3">
               <input id="solo" v-model="form.is_solo" type="checkbox" class="form-check-input" />
-              <label for="solo" class="form-check-label">혼자 하기 <small class="text-secondary">(모집하지 않고, 글은 나만 보는 메모로 저장)</small></label>
+              <label for="solo" class="form-check-label">혼자 하기 <small class="text-secondary">(모집하지 않고, 게시판 글은 혼자 하는 동안 나만 봐요)</small></label>
+            </div>
+            <div v-if="goingPublic" class="alert alert-warning small py-2" data-test="public-notice">
+              <i class="bi bi-exclamation-triangle me-1"></i>함께하기로 바꾸면 <strong>지금까지 쓴 게시판 글{{ soloPostCount ? ` ${soloPostCount}개가` : '이' }} 다른 사람에게 공개돼요.</strong>
+              공개하고 싶지 않은 글은 먼저 지우거나 고쳐 주세요.
             </div>
             <div v-if="!form.is_solo" class="row g-2 align-items-end">
               <div class="col-sm-6">
