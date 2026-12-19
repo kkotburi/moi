@@ -188,6 +188,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 비밀번호 변경 | POST | `accounts/password/change/` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
+| 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |
 | 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
 | 게시글 좋아요 / 댓글 | POST, DELETE / GET, POST, DELETE | `posts/{id}/likes/` `posts/{id}/comments/` `…/comments/{cid}/` |
 | 카테고리 | GET | `categories/` |
@@ -324,7 +325,7 @@ python -X utf8 manage.py loaddata good_price_shops
 | `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
 | `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
 
-그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다.
+그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
 
 **2. 화면 빌드**
 
