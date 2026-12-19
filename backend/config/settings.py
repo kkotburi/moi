@@ -151,6 +151,7 @@ REST_AUTH = {
     'REGISTER_SERIALIZER': 'accounts.serializers.CustomRegisterSerializer',
     'USER_DETAILS_SERIALIZER': 'accounts.serializers.UserDetailsSerializer',
     'PASSWORD_CHANGE_SERIALIZER': 'accounts.serializers.PasswordChangeSerializer',
+    'OLD_PASSWORD_FIELD_ENABLED': True,  # 비밀번호를 바꿀 때 현재 비밀번호를 서버에서도 확인 (기본값은 확인하지 않음)
     'SESSION_LOGIN': False,
 }
 ACCOUNT_LOGIN_METHODS = {'username'}

@@ -106,6 +106,12 @@ class AuthHardeningTests(APITestCase):
         self.assertEqual(res.status_code, 400)
         self.assertEqual(str(res.data['new_password1'][0]), '지금 비밀번호와 다른 비밀번호로 정해 주세요.')
         new = {'old_password': 'old-pass-1234', 'new_password1': 'new-pass-5678', 'new_password2': 'new-pass-5678'}
+        # 현재 비밀번호가 틀리거나 없으면 바꾸지 않음 (로그인 토큰만으로는 바꿀 수 없게)
+        res = self.client.post(url, {**new, 'old_password': 'wrong-pass'})
+        self.assertEqual((res.status_code, str(res.data['old_password'][0])), (400, '현재 비밀번호가 맞지 않아요.'))
+        self.assertEqual(self.client.post(url, {k: v for k, v in new.items() if k != 'old_password'}).status_code, 400)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('old-pass-1234'))
         self.assertEqual(self.client.post(url, new).status_code, 200)
         user.refresh_from_db()
         self.assertTrue(user.check_password('new-pass-5678'))

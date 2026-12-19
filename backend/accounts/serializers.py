@@ -32,7 +32,12 @@ class CustomRegisterSerializer(RegisterSerializer):
 
 
 class PasswordChangeSerializer(BasePasswordChangeSerializer):
-    """비밀번호 변경: 지금 비밀번호와 같은 새 비밀번호는 받지 않음 (12/19 유저테스트)"""
+    """비밀번호 변경: 현재 비밀번호를 확인하고(OLD_PASSWORD_FIELD_ENABLED), 같은 새 비밀번호는 받지 않음"""
+
+    def validate_old_password(self, value):
+        if self.user and not self.user.check_password(value):
+            raise serializers.ValidationError('현재 비밀번호가 맞지 않아요.')
+        return value
 
     def custom_validation(self, attrs):
         if self.user and self.user.check_password(attrs.get('new_password1', '')):
