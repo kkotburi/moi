@@ -19,7 +19,7 @@ from rest_framework.exceptions import ValidationError
 
 from common.limits import MAX_AMOUNT
 
-from ledger.models import Expense
+from ledger.models import Category, Expense
 from stats.mapping import GROUPS
 from stats.services import benchmark
 
@@ -246,3 +246,60 @@ def describe_baseline(baseline):
         'daily_count': round(float(count / baseline['days']), 2),
         'active_days': len(baseline['daily']) if baseline['source'] == 'ledger' else baseline['days'],
     }
+
+
+# ------------------------------------------------------------------ Agent 후보 (패턴 → 규칙 후보)
+CANDIDATE_RATIO = Fraction(7, 10)   # 지금보다 30% 낮춘 값을 목표로
+MIN_CANDIDATE_PRICE = 1000          # 결제 1건 상한 후보가 이보다 낮으면 버림
+MIN_CANDIDATE_DAILY = 1000
+MAX_CANDIDATE_CATEGORIES = 3
+
+
+def candidate_values(pattern):
+    """카테고리 패턴 하나 → [(rule_type, value)] (중복 없이, 결정적 규칙)"""
+    values = []
+    price = floor(pattern['median_unit'] * CANDIDATE_RATIO) // 100 * 100
+    if price >= MIN_CANDIDATE_PRICE:
+        values.append((MAX_UNIT_PRICE, price))
+    # 횟수 규칙은 하루 1회 이상 남김 (0회 = 기간 내내 끊기는 절약액이 100%라 추천 후보에서 뺌, 시뮬레이션에서는 고를 수 있음)
+    per_day = pattern['daily_count']
+    counts = [floor(per_day) - 1, 1] if per_day >= 1.5 else [1]
+    for count in dict.fromkeys(c for c in counts if c >= 1):
+        values.append((MAX_COUNT, count))
+    daily = floor(pattern['median_daily_amount'] * CANDIDATE_RATIO) // 1000 * 1000
+    if daily >= MIN_CANDIDATE_DAILY:
+        values.append((MAX_DAILY_AMOUNT, daily))
+    return values
+
+
+def _in_range(ranges, rule_type, value):
+    r = ranges[rule_type]
+    return r['available'] and r['min'] <= value <= r['max'] and not (value - r['min']) % r['step']
+
+
+def build_candidates(user, start, end, patterns):
+    """패턴의 개선 여지 카테고리마다 규칙 후보를 만들고 예상 절약액을 계산합니다.
+
+    범위를 벗어나거나 절약액이 0 이하인 후보는 버립니다. 절약액이 큰 순서로 돌려줍니다.
+    """
+    by_code = {c['code']: c for c in patterns['categories']}
+    categories = Category.objects.in_bulk([by_code[code]['category'] for code in patterns['focus']])
+    candidates = []
+    for code in patterns['focus']:
+        pattern = by_code[code]
+        category = categories[pattern['category']]
+        baseline = ledger_baseline(user, category, start, end)
+        ranges = rule_ranges(baseline)
+        for rule_type, value in candidate_values(pattern):
+            if not _in_range(ranges, rule_type, value) or rule_value_error(rule_type, value):
+                continue
+            result = simulate(baseline, rule_type, value)
+            if result['saving'] <= 0:
+                continue
+            candidates.append({
+                'id': f'{code}:{rule_type}:{value}',
+                'category': {'id': category.id, 'code': code, 'name': category.name},
+                **result,
+            })
+    candidates.sort(key=lambda c: (-c['saving'], c['id']))
+    return candidates

@@ -150,7 +150,9 @@ loadCategories()
 
 <template>
   <PageHeader title="챌린지 시뮬레이션" icon="bi-sliders"
-              subtitle="카테고리와 규칙을 정하면 지난 기간 지출을 기준으로 얼마를 아낄 수 있는지 계산해요" />
+              subtitle="카테고리와 규칙을 정하면 지난 기간 지출을 기준으로 얼마를 아낄 수 있는지 계산해요">
+    <RouterLink to="/challenges/recommend" class="btn btn-outline-secondary"><i class="bi bi-stars me-1"></i>AI 챌린지 추천</RouterLink>
+  </PageHeader>
 
   <p v-if="categoryError" class="text-danger small">{{ categoryError }}</p>
 

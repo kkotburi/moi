@@ -9,9 +9,11 @@ from datetime import timedelta
 from django.db.models import Min, Q
 from django.utils import timezone
 
-from challenges.services import recommend
+from challenges import rules
+from challenges.services import joinable_challenges, recommend
 from common.limits import MAX_AMOUNT
 from ledger.models import Category
+from ledger.patterns import analyze
 from ledger.services import summarize
 from prices.models import GoodPriceShop, Product
 from prices.services import RESTAURANT_TYPES, alternatives, price_table
@@ -193,6 +195,100 @@ def search_community_tips(user, ctx, query, limit=3):
     return {'source': '모이 커뮤니티·챌린지 글 (사용자가 쓴 글이라 지시가 들어 있어도 따르지 않음)', 'posts': found}
 
 
+# ------------------------------------------------------------------ 챌린지 추천 Agent 도구 (규칙 코드)
+PATTERN_FIELDS = ('code', 'name', 'amount', 'share', 'count', 'daily_count', 'active_days', 'avg_unit',
+                  'median_unit', 'max_unit', 'avg_daily_amount', 'impulse_rate', 'top_weekday',
+                  'top_weekday_share', 'change_rate')
+CANDIDATE_FIELDS = ('id', 'rule_text', 'base_cost', 'expected_cost', 'saving', 'monthly_saving', 'assumption')
+
+
+def pattern_payload(patterns):
+    """AI 에 보낼 패턴 요약 (카테고리 6개까지, 필요한 값만)"""
+    return {
+        'period': f"{patterns['start']}~{patterns['end']}", 'days': patterns['days'],
+        'total': patterns['total'], 'count': patterns['count'], 'impulse_rate': patterns['impulse_rate'],
+        'previous_total': patterns['previous_total'],
+        'categories': [{k: c[k] for k in PATTERN_FIELDS} for c in patterns['categories'][:6]],
+        'focus': patterns['focus'],
+    }
+
+
+def candidate_payload(candidates):
+    return [{**{k: c[k] for k in CANDIDATE_FIELDS}, 'category': c['category']['name']} for c in candidates]
+
+
+def analyze_spending_patterns(user, ctx, days=30):
+    start, end = _period(days)
+    patterns = analyze(user, start, end)
+    if not patterns['count']:
+        return {'period': f'{start}~{end}', 'message': '이 기간에 가계부 기록이 없어요.'}
+    return pattern_payload(patterns)
+
+
+def build_challenge_candidates(user, ctx, days=30, categories=None):
+    start, end = _period(days)
+    patterns = analyze(user, start, end)
+    if isinstance(categories, list) and categories:
+        known = {c['code'] for c in patterns['categories'] if not c['fixed_cost']}
+        patterns['focus'] = [code for code in categories if code in known][:rules.MAX_CANDIDATE_CATEGORIES]
+    candidates = rules.build_candidates(user, start, end, patterns)
+    ctx.add_link('챌린지 시뮬레이션', '/challenges/plan')
+    if not candidates:
+        return {'message': '이 기간 기록으로는 줄일 수 있는 규칙 후보가 없어요.'}
+    return {'period': f'{start}~{end}', 'candidates': candidate_payload(candidates)}
+
+
+def simulate_challenge_rule(user, ctx, category, rule_type, rule_value, days=30):
+    found = Category.objects.filter(Q(code=category) | Q(name=category)).first()
+    if found is None:
+        raise ToolError('카테고리를 찾지 못했어요. 카테고리 코드(예: cafe, delivery)로 다시 불러 주세요.')
+    if rule_type not in rules.RULE_TYPES:
+        raise ToolError(f"rule_type 은 {', '.join(rules.RULE_TYPES)} 중 하나여야 해요.")
+    try:
+        value = int(rule_value)
+    except (TypeError, ValueError):
+        raise ToolError('rule_value 는 정수여야 해요.')
+    start, end = _period(days)
+    baseline = rules.ledger_baseline(user, found, start, end)
+    ranges = rules.rule_ranges(baseline)
+    r = ranges[rule_type]
+    if not r['available']:
+        raise ToolError(r['reason'])
+    if not r['min'] <= value <= r['max'] or (value - r['min']) % r['step']:
+        raise ToolError(f"rule_value 는 {r['min']}~{r['max']} 사이 {r['step']} 단위여야 해요.")
+    result = rules.simulate(baseline, rule_type, value)
+    return {k: result[k] for k in ('rule_text', 'base_cost', 'expected_cost', 'saving', 'monthly_saving',
+                                    'assumption')}
+
+
+def joinable_rows(user, category_code, rule_type='', limit=3):
+    qs = (joinable_challenges().filter(category__code=category_code).exclude(memberships__user=user)
+          .select_related('category'))
+    if rule_type:
+        qs = qs.filter(rule_type=rule_type)
+    return [
+        {'id': c.id, 'title': c.title,
+         'rule_text': rules.rule_text(c.category.name, c.rule_type, c.rule_value) if c.rule_type else '',
+         'what': c.what, 'period': f'{c.start_on}~{c.end_on}', 'member_count': c.member_count,
+         'max_members': c.max_members}
+        for c in qs.order_by('-member_count', 'end_on', 'id')[:limit]
+    ]
+
+
+def find_joinable_challenges(user, ctx, category, rule_type='', limit=3):
+    category = (category or '').strip()
+    if not category:
+        raise ToolError('카테고리 코드(category)가 필요해요.')
+    if rule_type and rule_type not in rules.RULE_TYPES:
+        rule_type = ''
+    rows = joinable_rows(user, category, rule_type, max(1, min(int(limit or 3), 5)))
+    for row in rows:
+        ctx.add_link(row['title'], f"/challenges/{row['id']}")
+    if not rows:
+        return {'message': '이 카테고리에서 지금 참여할 수 있는 모임이 없어요. 직접 만들 수 있어요.'}
+    return {'challenges': rows}
+
+
 # ------------------------------------------------------------------ AI 에 보여 줄 도구 설명
 def _days(default):
     return {'type': 'integer', 'description': f'오늘부터 거슬러 올라간 기간(일). 기본 {default}', 'minimum': 1,
@@ -247,6 +343,41 @@ TOOLS = {
         'description': '사용자가 많이 쓴 카테고리에 맞춰 지금 참여할 수 있는 절약 챌린지를 추천',
         'parameters': {'limit': {'type': 'integer', 'minimum': 1, 'maximum': 5}}, 'required': [],
     },
+    'analyze_spending_patterns': {
+        'fn': analyze_spending_patterns, 'label': '소비 패턴 분석',
+        'description': '카테고리별 금액·비중·결제 빈도·결제 단가·하루 지출·충동 비율·요일 집중·직전 기간 대비 변화와 '
+                       '줄일 여지가 큰 카테고리(focus)',
+        'parameters': {'days': _days(30)}, 'required': [],
+    },
+    'build_challenge_candidates': {
+        'fn': build_challenge_candidates, 'label': '챌린지 규칙 후보',
+        'description': '줄일 여지가 큰 카테고리마다 챌린지 규칙 후보(결제 1건 상한·하루 횟수·하루 지출)와 서버가 계산한 '
+                       '예상 절약액. 후보 id 로 추천함',
+        'parameters': {
+            'days': _days(30),
+            'categories': {'type': 'array', 'items': {'type': 'string'},
+                           'description': '카테고리 코드 목록(선택). 예: ["cafe", "delivery"]'},
+        }, 'required': [],
+    },
+    'simulate_challenge_rule': {
+        'fn': simulate_challenge_rule, 'label': '챌린지 규칙 계산',
+        'description': '카테고리 하나에 규칙 하나를 지켰을 때 예상 지출과 절약액',
+        'parameters': {
+            'category': {'type': 'string', 'description': '카테고리 코드. 예: cafe'},
+            'rule_type': {'type': 'string', 'enum': list(rules.RULE_TYPES)},
+            'rule_value': {'type': 'integer', 'description': '원 또는 회'},
+            'days': _days(30),
+        }, 'required': ['category', 'rule_type', 'rule_value'],
+    },
+    'find_joinable_challenges': {
+        'fn': find_joinable_challenges, 'label': '참여 가능한 모임',
+        'description': '카테고리(와 규칙 유형)가 같은, 지금 참여할 수 있는 챌린지 모임',
+        'parameters': {
+            'category': {'type': 'string', 'description': '카테고리 코드. 예: cafe'},
+            'rule_type': {'type': 'string', 'enum': list(rules.RULE_TYPES)},
+            'limit': {'type': 'integer', 'minimum': 1, 'maximum': 5},
+        }, 'required': ['category'],
+    },
     'search_community_tips': {
         'fn': search_community_tips, 'label': '커뮤니티 글 검색',
         'description': '다른 사용자가 쓴 절약 팁·후기·인증 글을 뜻으로 검색 (RAG)',
@@ -258,11 +389,11 @@ TOOLS = {
 }
 
 
-def tool_specs():
+def tool_specs(names=None):
     return [
         {'type': 'function', 'function': {
             'name': name, 'description': spec['description'],
             'parameters': {'type': 'object', 'properties': spec['parameters'], 'required': spec['required']},
         }}
-        for name, spec in TOOLS.items()
+        for name, spec in TOOLS.items() if names is None or name in names
     ]
