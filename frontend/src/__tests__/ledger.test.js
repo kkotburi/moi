@@ -80,4 +80,27 @@ describe('가계부', () => {
     expect(window.alert).toHaveBeenCalledWith('금액을 확인해 주세요.')
     expect(form.find('input[maxlength="50"]').element.value).toBe('점심')
   })
+
+  it('같은 날짜끼리 묶어 날짜마다 합계를 보여 줌', async () => {
+    const a = expense(1), b = { ...expense(2), amount: 2500 }, c = { ...expense(3), spent_on: '2026-11-30' }
+    api.fetchExpenses.mockResolvedValue(page([a, b, c]))
+    const w = await render()
+    const heads = w.findAll('[data-test=day-head]').map((h) => h.findAll('span').map((x) => x.text()).join(' '))
+    expect(heads).toEqual(['2026-12-01 3,500원', '2026-11-30 1,000원'])
+  })
+
+  it('충동 소비 버튼으로 고르고, 새 기록을 추가하면 분석 보기 안내가 나옴', async () => {
+    api.fetchExpenses.mockResolvedValue(page([]))
+    api.createExpense.mockResolvedValueOnce({ data: {} })
+    const w = await render()
+    const form = w.find('form')
+    await form.find('select').setValue(1)
+    await form.find('input[maxlength="50"]').setValue('야식')
+    await form.find('input[type="number"]').setValue(12000)
+    await w.get('[data-test=impulse]').trigger('click')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(api.createExpense.mock.calls[0][0].is_planned).toBe(false)
+    expect(w.find('[data-test=added]').exists()).toBe(true)
+  })
 })

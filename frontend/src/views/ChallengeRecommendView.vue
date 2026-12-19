@@ -58,7 +58,7 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
 
   <p v-if="error" class="text-danger small">{{ error }}</p>
   <p v-if="!data && !loading" class="small text-secondary">
-    기간을 고르고 '추천 받기'를 누르세요. 금액은 모두 서버가 가계부로 계산하고, AI 는 계산된 후보 중에서 고르기만 해요.
+    '추천 받기'를 누르면 내 가계부에서 줄이기 쉬운 곳을 찾아, 지킬 만한 챌린지 규칙을 골라 드려요.
   </p>
 
   <template v-if="data">

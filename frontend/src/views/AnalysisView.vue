@@ -1,11 +1,12 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { fetchBenchmark, fetchInflation, fetchSummary } from '@/api/ledger'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
 import DataSource from '@/components/DataSource.vue'
 import { addDays, percent, today, won } from '@/utils/format'
+import { isFixedCost } from '@/utils/categories'
 import PageHeader from '@/components/PageHeader.vue'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
@@ -29,7 +30,10 @@ async function load() {
   infl.value = i.data
 }
 
-const signedPercent = (rate) => `${rate > 0 ? '+' : ''}${percent(rate)}`
+// 소수 첫째 자리까지 항상 표시 (+2.1% 와 +2% 가 섞이지 않게)
+const signedPercent = (rate) => `${rate > 0 ? '+' : ''}${(Math.round(rate * 1000) / 10).toFixed(1)}%`
+// 줄여 볼 만한 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 많이 쓴 순서로 3개 (홈 리포트와 같은 기준)
+const reducible = computed(() => (summary.value?.by_category || []).filter((c) => !isFixedCost(c.code) && c.code !== 'groceries').slice(0, 3))
 // 평균보다 많이 쓰면 빨강, 적게 쓰면 초록, 같으면 회색
 const diffClass = (rate) => (rate > 0 ? 'text-negative' : rate < 0 ? 'text-positive' : 'text-secondary')
 const barWidth = (group) => `${(group.my_monthly / Math.max(group.my_monthly, group.average, 1)) * 100}%`
@@ -53,6 +57,13 @@ watch(() => [period.start, period.end], load, { immediate: true })
             <div class="stat-value">{{ won(summary.total) }}</div>
             <p class="small text-secondary">{{ summary.days }}일 · 기록 {{ summary.count }}건 · 충동 {{ won(summary.impulse_amount) }}</p>
             <CategoryBars :rows="summary.by_category" />
+            <div v-if="reducible.length" class="reduce mt-3" data-test="reduce">
+              <div class="small fw-semibold mb-2">어디를 줄여 볼까요?</div>
+              <div class="d-flex flex-wrap gap-2">
+                <RouterLink v-for="c in reducible" :key="c.category" :to="{ name: 'challenge-plan', query: { category: c.category } }"
+                            class="btn btn-sm btn-outline-success">{{ c.name }} 줄여보기 <i class="bi bi-arrow-right"></i></RouterLink>
+              </div>
+            </div>
           </template>
         </div></div>
       </div>

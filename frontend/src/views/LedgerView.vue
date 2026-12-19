@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { createExpense, deleteExpense, fetchCategories, fetchExpenses, fetchSummary, updateExpense } from '@/api/ledger'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
@@ -19,6 +19,7 @@ const list = ref({ results: [], next: null, previous: null })
 const summary = ref(null)
 const submitting = ref(false)
 const removingId = ref(null)
+const justAdded = ref(false) // 새 기록을 추가한 직후 '분석 보기' 안내
 // 기간·카테고리·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
 const { error, run } = useLoader('가계부를 불러오지 못했어요.')
 
@@ -42,6 +43,7 @@ async function submit() {
   try {
     if (id) await updateExpense(id, body)
     else await createExpense(body)
+    justAdded.value = !id
     Object.assign(form, emptyForm(), { category: body.category })
     await load()
   } catch (e) {
@@ -83,6 +85,18 @@ onMounted(async () => {
     categoriesError.value = errorMessage(e, '카테고리를 불러오지 못했어요.')
   }
 })
+// 같은 날짜의 기록을 묶고 날짜마다 (이 쪽에 보이는) 합계
+const days = computed(() => {
+  const groups = []
+  for (const e of list.value.results) {
+    let g = groups[groups.length - 1]
+    if (!g || g.date !== e.spent_on) groups.push((g = { date: e.spent_on, total: 0, items: [] }))
+    g.items.push(e)
+    g.total += Number(e.amount) || 0
+  }
+  return groups
+})
+
 watch(() => [period.start, period.end, period.category], () => { period.page = 1 })
 watch(() => ({ ...period }), load, { immediate: true, deep: true })
 </script>
@@ -97,7 +111,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
 
   <div class="row g-4">
     <div class="col-lg-4">
-      <div class="card mb-4"><div class="card-body">
+      <div class="card mb-4 form-card"><div class="card-body">
         <h6 class="fw-bold mb-3">{{ form.id ? '기록 수정' : '기록 추가' }}</h6>
         <form @submit.prevent="submit">
           <select v-model="form.category" class="form-select mb-2" required>
@@ -107,9 +121,11 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
           <input v-model="form.title" class="form-control mb-2" maxlength="50" placeholder="내용 (예: 점심)" required />
           <input v-model.number="form.amount" type="number" min="1" :max="MAX_AMOUNT" class="form-control mb-2" placeholder="금액 (원)" required />
           <input v-model="form.spent_on" type="date" :max="today()" class="form-control mb-2" required />
-          <div class="form-check mb-2">
-            <input id="planned" v-model="form.is_planned" type="checkbox" class="form-check-input" />
-            <label for="planned" class="form-check-label small">계획한 소비 (체크 해제 = 충동 소비)</label>
+          <div class="btn-group w-100 mb-2" role="group" aria-label="소비 종류">
+            <button type="button" class="btn btn-sm" :class="form.is_planned ? 'btn-moi' : 'btn-outline-secondary'"
+                    :aria-pressed="form.is_planned" data-test="planned" @click="form.is_planned = true">계획한 소비</button>
+            <button type="button" class="btn btn-sm" :class="!form.is_planned ? 'btn-warning' : 'btn-outline-secondary'"
+                    :aria-pressed="!form.is_planned" data-test="impulse" @click="form.is_planned = false">충동 소비</button>
           </div>
           <input v-model="form.memo" class="form-control mb-3" maxlength="200" placeholder="메모 (선택)" />
           <div class="d-flex gap-2">
@@ -117,6 +133,9 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
             <button v-if="form.id" type="button" class="btn btn-outline-secondary" @click="Object.assign(form, emptyForm())">취소</button>
           </div>
         </form>
+        <p v-if="justAdded && !form.id" class="small mb-0 mt-3 text-success" data-test="added">
+          <i class="bi bi-check-circle me-1"></i>기록했어요. <RouterLink to="/analysis" class="fw-semibold">이번 달 분석 보기 →</RouterLink>
+        </p>
       </div></div>
     </div>
 
@@ -141,19 +160,32 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
       </div></div>
 
       <div v-if="list.results.length" class="list-group">
-        <div v-for="e in list.results" :key="e.id" class="list-group-item d-flex align-items-center gap-3">
+        <template v-for="d in days" :key="d.date">
+          <div class="list-group-item day-head d-flex justify-content-between small" data-test="day-head">
+            <span class="fw-semibold">{{ d.date }}</span><span class="text-secondary">{{ won(d.total) }}</span>
+          </div>
+        <div v-for="e in d.items" :key="e.id" class="list-group-item d-flex align-items-center gap-3">
           <span class="badge" :style="{ background: e.category_color }">{{ e.category_name }}</span>
           <div class="flex-grow-1">
             <div>{{ e.title }} <span v-if="!e.is_planned" class="badge text-bg-warning">충동</span></div>
-            <div class="small text-secondary">{{ e.spent_on }}<template v-if="e.memo"> · {{ e.memo }}</template></div>
+            <div v-if="e.memo" class="small text-secondary">{{ e.memo }}</div>
           </div>
           <span class="fw-semibold">{{ won(e.amount) }}</span>
           <button type="button" class="btn btn-sm btn-link" @click="edit(e)">수정</button>
           <button type="button" class="btn btn-sm btn-link text-danger" :disabled="removingId === e.id" @click="remove(e)">삭제</button>
         </div>
+        </template>
       </div>
       <EmptyState v-else icon="bi-journal-text" message="이 기간에 기록이 없어요." />
       <Pagination :page="period.page" :has-next="!!list.next" :has-prev="!!list.previous" @change="(p) => (period.page = p)" />
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 넓은 화면에서는 목록을 내려도 기록 칸이 보이게 */
+@media (min-width: 992px) {
+  .form-card { position: sticky; top: 84px; }
+}
+.day-head { background: #f5f7fb; padding-top: .4rem; padding-bottom: .4rem; }
+</style>

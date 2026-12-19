@@ -5,6 +5,7 @@ import { fetchChallenges, fetchRecommendations } from '@/api/challenges'
 import { fetchSummary } from '@/api/ledger'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import { percent, withObject, won } from '@/utils/format'
+import { isFixedCost } from '@/utils/categories'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
 
@@ -23,7 +24,8 @@ const FEATURES = [
   { to: '/shops', icon: 'bi-shop', title: '착한가격 식당', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
 ]
 
-const topCategory = computed(() => summary.value?.by_category?.[0])
+// 줄여 보자고 할 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
+const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code) && c.code !== 'groceries'))
 const impulseRate = computed(() => (summary.value?.total ? summary.value.impulse_amount / summary.value.total : 0))
 
 const { loading, error, run } = useLoader()
@@ -89,7 +91,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           <div class="saving-tip mt-3">
             <i class="bi bi-graph-down-arrow"></i>
             <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(Math.round(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
-            <span v-else>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
+            <span v-else><span class="badge text-bg-light me-1">예시</span>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
           </div>
         </div>
       </div>
@@ -158,7 +160,6 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h5 class="fw-bold mb-0">지금 인기 있는 챌린지</h5>
       <span class="d-flex gap-3">
-        <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="small fw-semibold"><i class="bi bi-sliders me-1"></i>규칙으로 절약액 계산</RouterLink>
         <RouterLink to="/challenges" class="small fw-semibold">전체 보기 <i class="bi bi-chevron-right"></i></RouterLink>
       </span>
     </div>

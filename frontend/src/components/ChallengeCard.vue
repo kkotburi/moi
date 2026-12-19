@@ -40,7 +40,9 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
         <span><i class="bi bi-people me-1"></i>{{ challenge.member_count }}<template v-if="challenge.max_members">/{{ challenge.max_members }}</template></span>
         <span><i class="bi bi-heart me-1"></i>{{ challenge.like_count }}</span>
         <span><i class="bi bi-chat me-1"></i>{{ challenge.post_count }}</span>
-        <span v-if="!challenge.is_recruiting || full" class="ms-auto text-negative fw-semibold">모집 마감</span>
+        <!-- 끝난 챌린지는 '모집 마감'·'참여 중' 대신 참여했는지만 -->
+        <span v-if="challenge.status === 'ended'" class="ms-auto">{{ challenge.is_member ? '참여했어요' : '' }}</span>
+        <span v-else-if="!challenge.is_recruiting || full" class="ms-auto text-negative fw-semibold">모집 마감</span>
         <span v-else-if="challenge.is_member" class="ms-auto text-moi fw-semibold">참여 중</span>
       </div>
     </div>
