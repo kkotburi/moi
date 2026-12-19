@@ -9,6 +9,7 @@ import { fetchChallenges } from '@/api/challenges'
 import UserLink from '@/components/UserLink.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import Pagination from '@/components/Pagination.vue'
+import TypeCharacter from '@/components/TypeCharacter.vue'
 import { dateTime } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { useLoader } from '@/composables/useLoader'
@@ -101,8 +102,9 @@ watch(challengePage, loadChallenges)
         <h4 class="page-title mb-1">{{ profile.nickname || profile.username }}</h4>
         <p class="text-secondary small mb-2">@{{ profile.username }}</p>
         <p class="mb-2">{{ profile.bio }}</p>
-        <span v-if="profile.spending_type" class="badge badge-primary-soft"><i class="bi bi-person-badge me-1"></i>
-          {{ profile.spending_type.code }} · {{ profile.spending_type.name }}
+        <span v-if="profile.spending_type" class="badge badge-primary-soft d-inline-flex align-items-center gap-1">
+          <TypeCharacter :code="profile.spending_type.code" :name="profile.spending_type.name" :size="22" />
+          {{ profile.spending_type.name }} · {{ profile.spending_type.code }}
         </span>
       </div>
       <div class="d-flex gap-2 text-center">

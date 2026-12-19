@@ -60,7 +60,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
         </div>
         <div v-if="p.latest" class="text-end">
           <div class="fw-bold">{{ won(p.latest.price) }}</div>
-          <div class="small text-secondary">{{ p.latest.surveyed_on }} 조사</div>
+          <div class="small text-secondary" title="그날 조사한 매장 종류별 중간 가격 중 가장 낮은 값">가장 싼 매장 기준 · {{ p.latest.surveyed_on }} 조사</div>
         </div>
       </RouterLink>
     </div>

@@ -4,7 +4,9 @@ import { useAuthStore } from '@/stores/auth'
 import { fetchChallenges, fetchRecommendations } from '@/api/challenges'
 import { fetchSummary } from '@/api/ledger'
 import ChallengeCard from '@/components/ChallengeCard.vue'
+import TypeCharacter from '@/components/TypeCharacter.vue'
 import { percent, withObject, won } from '@/utils/format'
+import { isFixedCost } from '@/utils/categories'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
 
@@ -18,12 +20,13 @@ const FEATURES = [
   { to: '/ledger', icon: 'bi-journal-text', title: '가계부', desc: '기간을 정해 지출을 기록하고 계획·충동 소비를 나눠 봐요.' },
   { to: '/analysis', icon: 'bi-pie-chart', title: '소비 분석', desc: '같은 가구원 수 평균과 비교하고 나만의 물가상승률을 확인해요.' },
   { to: '/challenges/plan', icon: 'bi-calculator', title: '절약 시뮬레이션', desc: '카테고리와 규칙을 정하면 1년 절약액을 계산하고 바로 챌린지로 만들어요.' },
-  { to: '/mbti', icon: 'bi-person-badge', title: '소비 MBTI', desc: '가계부를 AI가 분석하거나 12문항 간이 검사로 성향을 알아봐요.' },
+  { to: '/mbti', icon: 'bi-person-badge', title: '소비 MBTI', desc: '가계부를 AI가 분석하거나 간이 검사로 성향을 알아봐요.' },
   { to: '/products', icon: 'bi-basket', title: '생필품 가격', desc: '마트·편의점·시장 가격을 비교하고 더 싼 상품을 찾아요.' },
   { to: '/shops', icon: 'bi-shop', title: '착한가격 식당', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
 ]
 
-const topCategory = computed(() => summary.value?.by_category?.[0])
+// 줄여 보자고 할 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
+const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code) && c.code !== 'groceries'))
 const impulseRate = computed(() => (summary.value?.total ? summary.value.impulse_amount / summary.value.total : 0))
 
 const { loading, error, run } = useLoader()
@@ -89,7 +92,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           <div class="saving-tip mt-3">
             <i class="bi bi-graph-down-arrow"></i>
             <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(Math.round(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
-            <span v-else>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
+            <span v-else><span class="badge text-bg-light me-1">예시</span>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
           </div>
         </div>
       </div>
@@ -116,7 +119,10 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
       <div class="card h-100"><div class="card-body">
         <span class="stat-icon mb-2"><i class="bi bi-person-badge"></i></span>
         <div class="stat-label">나의 소비 MBTI</div>
-        <div v-if="auth.user?.spending_type" class="fs-5 fw-bold">{{ auth.user.spending_type.code }}</div>
+        <RouterLink v-if="auth.user?.spending_type" to="/mbti" class="d-flex align-items-center gap-2 text-reset text-decoration-none">
+          <TypeCharacter :code="auth.user.spending_type.code" :name="auth.user.spending_type.name" :size="40" />
+          <span><span class="d-block fw-bold lh-sm">{{ auth.user.spending_type.name }}</span><span class="small text-secondary">{{ auth.user.spending_type.code }}</span></span>
+        </RouterLink>
         <RouterLink v-else to="/mbti" class="fw-bold">확인하기 →</RouterLink>
       </div></div>
     </div>
@@ -158,7 +164,6 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h5 class="fw-bold mb-0">지금 인기 있는 챌린지</h5>
       <span class="d-flex gap-3">
-        <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="small fw-semibold"><i class="bi bi-sliders me-1"></i>규칙으로 절약액 계산</RouterLink>
         <RouterLink to="/challenges" class="small fw-semibold">전체 보기 <i class="bi bi-chevron-right"></i></RouterLink>
       </span>
     </div>

@@ -92,7 +92,7 @@ scrollDown()
           <div class="stat-icon mx-auto mb-3"><i class="bi bi-stars"></i></div>
           <h6 class="fw-bold mb-1">무엇이든 물어보세요</h6>
           <p class="small text-secondary mb-3">
-            가계부 · 가계동향조사 · 물가지수 · 착한가격업소 · 참가격 · 커뮤니티 글에서<br />필요한 것을 골라 찾아본 뒤 답해요.
+            내 가계부와 물가·가격 공공데이터를 찾아본 뒤 답해요.
           </p>
           <div class="chips justify-content-center">
             <button v-for="q in SUGGESTIONS" :key="q" class="chip" @click="send(q)">{{ q }}</button>

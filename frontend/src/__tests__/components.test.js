@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import LoadState from '@/components/LoadState.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import CommentSection from '@/components/CommentSection.vue'
+import AxisBars from '@/components/AxisBars.vue'
 
 const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 
@@ -47,6 +48,13 @@ describe('ChallengeCard', () => {
   it('정원이 차면 모집 마감', () => {
     expect(render({ ...base, member_count: 10 }).text()).toContain('모집 마감')
   })
+
+  it('끝난 챌린지는 참여 중·모집 마감 대신 참여했는지만', () => {
+    const text = render({ ...base, status: 'ended', is_member: true, member_count: 10 }).text()
+    expect(text).toContain('참여했어요')
+    expect(text).not.toContain('참여 중')
+    expect(text).not.toContain('모집 마감')
+  })
 })
 
 describe('CommentSection', () => {
@@ -79,5 +87,33 @@ describe('CommentSection', () => {
     finish(true)
     await flushPromises()
     expect(w.find('input').element.value).toBe('')
+  })
+})
+
+describe('AxisBars', () => {
+  const axes = [
+    { id: 1, left_letter: 'P', right_letter: 'I', left_label: '계획형', right_label: '즉흥형' },
+    { id: 2, left_letter: 'V', right_letter: 'E', left_label: '가성비', right_label: '가심비' },
+  ]
+
+  it('축마다 비율과 결과 쪽을 보여준다', () => {
+    const w = mount(AxisBars, { props: { axes, scores: { P: 12, I: 6, V: 3, E: 15 }, code: 'PE' } })
+    expect(w.text()).toContain('67%')
+    expect(w.text()).toContain('83%')
+    const on = w.findAll('.side.on').map((s) => s.text())
+    expect(on[0]).toContain('계획형')
+    expect(on[1]).toContain('가심비')
+  })
+
+  it('점수가 같으면 결과 코드의 글자를 따른다', () => {
+    const w = mount(AxisBars, { props: { axes: [axes[0]], scores: { P: 9, I: 9 }, code: 'I' } })
+    expect(w.find('.side.on').text()).toContain('즉흥형')
+  })
+
+  it('반반인 축이 있을 때만 정한 방법을 알려 준다', () => {
+    const tie = mount(AxisBars, { props: { axes: [axes[0]], scores: { P: 9, I: 9 }, code: 'I' } })
+    expect(tie.find('[data-test=tie-note]').exists()).toBe(true)
+    const noTie = mount(AxisBars, { props: { axes, scores: { P: 12, I: 6, V: 3, E: 15 }, code: 'PE' } })
+    expect(noTie.find('[data-test=tie-note]').exists()).toBe(false)
   })
 })

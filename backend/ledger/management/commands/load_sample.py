@@ -36,12 +36,12 @@ SAMPLE_PASSWORD = 'moi-sample-1234'
 MAIN_USER = 'demo'
 # (아이디, 닉네임, 소개, 가구원 수, 소비 MBTI)
 USERS = [
-    (MAIN_USER, '모이데모', '사회초년생, 한 달 30만 원 모으기 도전 중', 1, 'PVXS'),
-    ('sample_jiwon', '알뜰지원', '장보기 전에 냉장고 사진부터 찍어요', 2, 'PVOS'),
-    ('sample_minho', '커피끊는민호', '카페값만 줄여도 적금 하나', 1, 'IEXT'),
-    ('sample_seoyeon', '도시락서연', '점심 도시락 1년째', 1, 'PVXT'),
-    ('sample_junho', '배달졸업준호', '배달앱 지운 지 50일', 3, 'IEOS'),
-    ('sample_hana', '가계부요정', '매일 밤 10분 가계부', 2, 'PEXS'),
+    (MAIN_USER, '모이데모', '사회초년생, 한 달 30만 원 모으기 도전 중', 1, 'PVX'),
+    ('sample_jiwon', '알뜰지원', '장보기 전에 냉장고 사진부터 찍어요', 2, 'PVO'),
+    ('sample_minho', '커피끊는민호', '카페값만 줄여도 적금 하나', 1, 'IEX'),
+    ('sample_seoyeon', '도시락서연', '점심 도시락 1년째', 1, 'PVX'),
+    ('sample_junho', '배달졸업준호', '배달앱 지운 지 50일', 3, 'IEO'),
+    ('sample_hana', '가계부요정', '매일 밤 10분 가계부', 2, 'PEX'),
 ]
 SAMPLE_SOURCE = '샘플 데이터(예시 값, 실제 통계 아님)'
 SAMPLE_SHOP_SUFFIX = ' (예시)'
