@@ -24,6 +24,8 @@ export const fetchChallengePost = (id, postId) => client.get(`/challenges/${id}/
 export const createChallengePost = (id, data) => client.post(`/challenges/${id}/posts/`, data)
 export const updateChallengePost = (id, postId, data) => client.patch(`/challenges/${id}/posts/${postId}/`, data)
 export const deleteChallengePost = (id, postId) => client.delete(`/challenges/${id}/posts/${postId}/`)
+export const likeChallengePost = (id, postId) => client.post(`/challenges/${id}/posts/${postId}/likes/`)
+export const unlikeChallengePost = (id, postId) => client.delete(`/challenges/${id}/posts/${postId}/likes/`)
 export const createChallengeComment = (id, postId, content) =>
   client.post(`/challenges/${id}/posts/${postId}/comments/`, { content })
 export const deleteChallengeComment = (id, postId, commentId) =>

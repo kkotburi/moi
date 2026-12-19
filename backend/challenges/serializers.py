@@ -2,13 +2,14 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from common.limits import MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_MEMBERS
+from common.limits import MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_MEMBERS, MAX_POST_LENGTH
 
 from accounts.serializers import UserBriefSerializer
 from ledger.models import Category
 
 from .models import Challenge, ChallengeComment, ChallengePost, Membership
 from .rules import CHALLENGE_DAYS, RULE_TYPES, rule_text, rule_value_error
+from .services import active_memberships, is_active_member
 
 
 def _count(obj, annotated, related):
@@ -33,7 +34,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'creator', 'title', 'category', 'category_name', 'what', 'description',
             'start_on', 'end_on', 'duration_days', 'status', 'target_amount', 'target_text',
-            'max_members', 'is_recruiting', 'member_count', 'like_count', 'post_count',
+            'max_members', 'is_recruiting', 'is_solo', 'member_count', 'like_count', 'post_count',
             'is_member', 'is_liked', 'rule_type', 'rule_value', 'rule_text', 'created_at', 'updated_at',
         )
         extra_kwargs = {
@@ -46,13 +47,15 @@ class ChallengeSerializer(serializers.ModelSerializer):
         return obj.category.name if obj.category else '전체'
 
     def get_member_count(self, obj):
-        return _count(obj, 'member_count', 'memberships')
+        value = getattr(obj, 'member_count', None)
+        return value if value is not None else active_memberships(obj).count()
 
     def get_like_count(self, obj):
         return _count(obj, 'like_count', 'like_users')
 
     def get_post_count(self, obj):
-        return _count(obj, 'post_count', 'posts')
+        value = getattr(obj, 'post_count', None)
+        return value if value is not None else obj.posts.filter(is_private=False).count()
 
     def _user(self):
         request = self.context.get('request')
@@ -62,8 +65,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         flag = getattr(obj, 'is_member_flag', None)
         if flag is not None:
             return flag
-        user = self._user()
-        return bool(user) and obj.memberships.filter(user=user).exists()
+        return is_active_member(obj, self._user())
 
     def get_is_liked(self, obj):
         flag = getattr(obj, 'is_liked_flag', None)
@@ -102,8 +104,23 @@ class ChallengeSerializer(serializers.ModelSerializer):
         if not attrs.get('target_text', '').strip():
             attrs['target_text'] = text[:100]
 
+    def _validate_solo(self, attrs):
+        """혼자 하기: 모집하지 않고 정원 1명. 함께 → 혼자는 다른 활동 멤버가 없을 때만"""
+        was_solo = bool(self.instance and self.instance.is_solo)
+        is_solo = attrs.get('is_solo', was_solo)
+        if is_solo:
+            if self.instance and not was_solo and active_memberships(self.instance).exclude(
+                    user=self.instance.creator).exists():
+                raise serializers.ValidationError({'is_solo': '다른 멤버가 있어서 혼자 하기로 바꿀 수 없어요.'})
+            attrs['is_recruiting'] = False
+            attrs['max_members'] = 1
+        elif was_solo:  # 혼자 → 함께: 따로 정하지 않으면 모집 시작·정원 없음
+            attrs.setdefault('is_recruiting', True)
+            attrs.setdefault('max_members', None)
+
     def validate(self, attrs):
         self._validate_rule(attrs)
+        self._validate_solo(attrs)
         start = attrs.get('start_on', getattr(self.instance, 'start_on', None))
         end = attrs.get('end_on', getattr(self.instance, 'end_on', None))
         if start and end and start > end:
@@ -111,7 +128,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         if start and end and (end - start).days + 1 > MAX_CHALLENGE_DAYS:
             raise serializers.ValidationError({'end_on': f'챌린지 기간은 최대 {MAX_CHALLENGE_DAYS}일이에요.'})
         max_members = attrs.get('max_members')
-        if self.instance and max_members and max_members < self.instance.memberships.count():
+        if self.instance and max_members and max_members < active_memberships(self.instance).count():
             raise serializers.ValidationError({'max_members': '현재 멤버 수보다 적게 정할 수 없어요.'})
         return attrs
 
@@ -121,7 +138,7 @@ class MembershipSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Membership
-        fields = ('id', 'user', 'joined_at')
+        fields = ('id', 'user', 'joined_at')  # 활동 중인 멤버만 보냄
 
 
 class ChallengeCommentSerializer(serializers.ModelSerializer):
@@ -137,17 +154,48 @@ class ChallengePostSerializer(serializers.ModelSerializer):
     author = UserBriefSerializer(read_only=True)
     relevance_display = serializers.CharField(source='get_relevance_display', read_only=True)
     comment_count = serializers.SerializerMethodField()
+    like_count = serializers.SerializerMethodField()
+    is_liked = serializers.SerializerMethodField()
 
     class Meta:
         model = ChallengePost
         fields = (
-            'id', 'challenge', 'author', 'title', 'content', 'relevance', 'relevance_display',
-            'relevance_reason', 'comment_count', 'created_at', 'updated_at',
+            'id', 'challenge', 'author', 'title', 'content', 'is_private', 'relevance', 'relevance_display',
+            'relevance_reason', 'comment_count', 'like_count', 'is_liked', 'created_at', 'updated_at',
         )
         read_only_fields = ('challenge', 'relevance', 'relevance_reason')
+        extra_kwargs = {'is_private': {'required': False}}
+
+    def validate_title(self, value):
+        if not value.strip():
+            raise serializers.ValidationError('제목을 입력해 주세요.')
+        return value.strip()
+
+    def validate_content(self, value):
+        if not value.strip():
+            raise serializers.ValidationError('내용을 입력해 주세요.')
+        if len(value) > MAX_POST_LENGTH:
+            raise serializers.ValidationError(f'본문은 {MAX_POST_LENGTH:,}자까지 쓸 수 있어요.')
+        return value
+
+    def validate_is_private(self, value):
+        if self.instance and value != self.instance.is_private:
+            raise serializers.ValidationError('공개 여부는 글을 쓴 뒤 바꿀 수 없어요.')
+        return value
 
     def get_comment_count(self, obj):
         return _count(obj, 'comment_count', 'comments')
+
+    def get_like_count(self, obj):
+        return _count(obj, 'like_count', 'like_users')
+
+    def get_is_liked(self, obj):
+        flag = getattr(obj, 'is_liked_flag', None)
+        if flag is not None:
+            return flag
+        request = self.context.get('request')
+        return bool(request and request.user.is_authenticated
+                    and obj.like_users.filter(pk=request.user.pk).exists())
 
 
 class ChallengePostDetailSerializer(ChallengePostSerializer):

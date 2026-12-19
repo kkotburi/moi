@@ -479,3 +479,146 @@ class RuleChallengeTests(APITestCase):
         self.assertEqual(res.data['rule']['value_label'], '그날 결제 횟수 (회)')
         self.assertIn(self.day(0), [r['date'] for r in res.data['records']])
         self.assertEqual(self.client.get(f'/api/v1/challenges/{cid}/logs/', {'month': '2026-13'}).status_code, 400)
+
+
+class SoloLeavePrivateTests(APITestCase):
+    """혼자 하기, 모임 나가기(left_at), 비공개 메모, 모임 글 좋아요, 글 본문 공통 상한"""
+
+    def setUp(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+        today = timezone.localdate()
+        self.dates = {'start_on': str(today - timedelta(days=2)), 'end_on': str(today + timedelta(days=11))}
+        self.owner = User.objects.create_user('s-owner', password='x', nickname='방장')
+        self.friend = User.objects.create_user('s-friend', password='x', nickname='친구')
+        self.stranger = User.objects.create_user('s-stranger', password='x', nickname='남')
+        self.client.force_authenticate(self.owner)
+        self.team = self.client.post('/api/v1/challenges/', {**CHALLENGE, **self.dates, 'max_members': 3},
+                                     format='json').data['id']
+
+    def as_user(self, user):
+        self.client.force_authenticate(user)
+        return self.client
+
+    def members_url(self, cid=None):
+        return f'/api/v1/challenges/{cid or self.team}/members/'
+
+    def test_solo_challenge(self):
+        res = self.client.post('/api/v1/challenges/', {**CHALLENGE, **self.dates, 'title': '혼자 커피',
+                                                       'is_solo': True, 'is_recruiting': True, 'max_members': 5},
+                               format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        solo = res.data
+        self.assertEqual((solo['is_solo'], solo['is_recruiting'], solo['max_members']), (True, False, 1))
+        # 목록: 만든 사람에게만, 다른 사람은 참여 불가
+        titles = lambda user: [c['title'] for c in self.as_user(user).get('/api/v1/challenges/').data['results']]
+        self.assertIn('혼자 커피', titles(self.owner))
+        self.assertNotIn('혼자 커피', titles(self.friend))
+        self.assertEqual(self.as_user(self.friend).post(self.members_url(solo['id'])).status_code, 400)
+        # 혼자 하기 방의 글은 항상 비공개, AI 판단 없음
+        with mock.patch('challenges.services.call_ai') as ai:
+            post = self.as_user(self.owner).post(f"/api/v1/challenges/{solo['id']}/posts/",
+                                                 {'title': '메모', 'content': '오늘은 참음'}, format='json').data
+        ai.assert_not_called()
+        self.assertTrue(post['is_private'])
+
+    def test_switch_to_solo_only_without_other_members(self):
+        url = f'/api/v1/challenges/{self.team}/'
+        self.as_user(self.friend).post(self.members_url())
+        self.assertEqual(self.as_user(self.owner).patch(url, {'is_solo': True}, format='json').status_code, 400)
+        self.as_user(self.friend).delete(self.members_url())
+        res = self.as_user(self.owner).patch(url, {'is_solo': True}, format='json')
+        self.assertEqual((res.status_code, res.data['max_members'], res.data['is_recruiting']), (200, 1, False))
+        res = self.client.patch(url, {'is_solo': False}, format='json')
+        self.assertEqual((res.data['max_members'], res.data['is_recruiting']), (None, True))
+
+    def test_leave_keeps_history_and_rejoin_reactivates(self):
+        from .models import ChallengePost, Membership
+        self.as_user(self.friend).post(self.members_url())
+        with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': ''}):
+            self.client.post(f'/api/v1/challenges/{self.team}/posts/', {'title': '인증', 'content': '1일차'},
+                             format='json')
+        self.assertEqual(self.client.delete(self.members_url()).status_code, 204)
+        self.assertEqual(self.client.delete(self.members_url()).status_code, 404)
+        membership = Membership.objects.get(challenge_id=self.team, user=self.friend)
+        self.assertIsNotNone(membership.left_at)
+        self.assertEqual(ChallengePost.objects.filter(author=self.friend).count(), 1)  # 글은 남음
+        detail = self.client.get(f'/api/v1/challenges/{self.team}/').data
+        self.assertEqual((detail['member_count'], detail['is_member']), (1, False))
+        self.assertEqual(len(self.client.get(self.members_url()).data), 1)
+        self.assertEqual(self.client.post(f'/api/v1/challenges/{self.team}/posts/',
+                                          {'title': 't', 'content': 'c'}, format='json').status_code, 403)
+        joined = [c['id'] for c in self.client.get('/api/v1/challenges/?joined=true').data['results']]
+        self.assertNotIn(self.team, joined)
+        # 다시 참여하면 같은 행을 되살림
+        old_joined = membership.joined_at
+        self.assertEqual(self.client.post(self.members_url()).status_code, 201)
+        membership.refresh_from_db()
+        self.assertIsNone(membership.left_at)
+        self.assertGreater(membership.joined_at, old_joined)
+        self.assertEqual(Membership.objects.filter(challenge_id=self.team, user=self.friend).count(), 1)
+        self.assertEqual(self.as_user(self.owner).delete(self.members_url()).status_code, 400)  # 방장은 못 나감
+
+    def test_left_member_frees_seat(self):
+        self.as_user(self.owner).patch(f'/api/v1/challenges/{self.team}/', {'max_members': 2}, format='json')
+        self.as_user(self.friend).post(self.members_url())
+        self.assertEqual(self.as_user(self.stranger).post(self.members_url()).status_code, 400)  # 정원 참
+        self.as_user(self.friend).delete(self.members_url())
+        self.assertEqual(self.as_user(self.stranger).post(self.members_url()).status_code, 201)
+
+    def test_private_memo_is_only_for_author(self):
+        self.as_user(self.friend).post(self.members_url())
+        posts = f'/api/v1/challenges/{self.team}/posts/'
+        with mock.patch('challenges.services.call_ai') as ai:
+            memo = self.client.post(posts, {'title': '내 메모', 'content': '비밀', 'is_private': True},
+                                    format='json').data
+        ai.assert_not_called()
+        mid = memo['id']
+        self.assertEqual(memo['relevance'], 'unknown')
+        self.assertEqual([p['id'] for p in self.client.get(posts).data['results']], [mid])
+        for user in (self.owner, self.stranger):
+            self.as_user(user)
+            self.assertEqual(self.client.get(posts).data['results'], [])
+            self.assertEqual(self.client.get(f'{posts}{mid}/').status_code, 404)
+            self.assertEqual(self.client.get(f'{posts}{mid}/comments/').status_code, 404)
+            self.assertEqual(self.client.post(f'{posts}{mid}/likes/').status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(f'{posts}{mid}/').status_code, 404)
+        self.as_user(self.friend)
+        self.assertEqual(self.client.post(f'{posts}{mid}/comments/', {'content': 'x'}).status_code, 400)
+        self.assertEqual(self.client.post(f'{posts}{mid}/likes/').status_code, 400)
+        self.assertEqual(self.client.patch(f'{posts}{mid}/', {'is_private': False}, format='json').status_code, 400)
+        # RAG 색인에서 제외
+        from coach.rag import _documents
+        self.assertNotIn(('challenge_post', mid), _documents())
+
+    def test_post_likes(self):
+        posts = f'/api/v1/challenges/{self.team}/posts/'
+        with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': ''}):
+            pid = self.client.post(posts, {'title': '팁', 'content': '텀블러'}, format='json').data['id']
+        url = f'{posts}{pid}/likes/'
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post(url).status_code, 401)
+        self.as_user(self.stranger)  # 비참여자도 공개 글에 좋아요 가능
+        self.assertEqual(self.client.post(url).data['like_count'], 1)
+        self.assertEqual(self.client.post(url).status_code, 409)
+        row = self.client.get(posts).data['results'][0]
+        self.assertEqual((row['like_count'], row['is_liked']), (1, True))
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.assertEqual(self.client.post(f'{posts}999/likes/').status_code, 404)
+
+    def test_post_length_limit_is_shared(self):
+        from common.limits import MAX_POST_LENGTH
+        posts = f'/api/v1/challenges/{self.team}/posts/'
+        with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': ''}):
+            ok = self.client.post(posts, {'title': 't', 'content': 'a' * MAX_POST_LENGTH}, format='json')
+            too_long = self.client.post(posts, {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)}, format='json')
+            blank = self.client.post(posts, {'title': 't', 'content': '   '}, format='json')
+        self.assertEqual((ok.status_code, too_long.status_code, blank.status_code), (201, 400, 400))
+        self.assertEqual(self.client.post('/api/v1/posts/', {'title': 't', 'content': 'a' * MAX_POST_LENGTH},
+                                          format='json').status_code, 201)
+        self.assertEqual(self.client.post('/api/v1/posts/',
+                                          {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)},
+                                          format='json').status_code, 400)

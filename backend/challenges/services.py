@@ -7,9 +7,32 @@ from django.utils import timezone
 from common.ai import AIUnavailable, call_ai
 from ledger.services import summarize
 
-from .models import Challenge, ChallengePost
+from .models import Challenge, ChallengePost, Membership
 
 RECENT_DAYS = 30
+ACTIVE = Q(memberships__left_at__isnull=True)  # 모임을 나가지 않은 멤버만
+
+
+def active_memberships(challenge):
+    return challenge.memberships.filter(left_at__isnull=True)
+
+
+def is_active_member(challenge, user):
+    return bool(user and user.is_authenticated) and active_memberships(challenge).filter(user=user).exists()
+
+
+def active_member_exists(user):
+    """queryset 에서 쓰는 '이 사용자가 활동 중인 멤버인가' 조건"""
+    return Exists(Membership.objects.filter(challenge=OuterRef('pk'), user=user, left_at__isnull=True))
+
+
+def active_member_count():
+    return Count('memberships', filter=ACTIVE, distinct=True)
+
+
+def public_post_count():
+    """비공개 메모는 글 수에 넣지 않음"""
+    return Count('posts', filter=Q(posts__is_private=False), distinct=True)
 
 
 def judge_relevance(challenge, title, content):
@@ -48,11 +71,9 @@ def hand_over_challenges(user):
 
     다른 멤버가 없는 챌린지만 사용자와 함께 지워집니다. → 넘긴 챌린지 수
     """
-    from .models import Membership
-
     handed = 0
     for challenge in Challenge.objects.filter(creator=user):
-        heir = (Membership.objects.filter(challenge=challenge).exclude(user=user)
+        heir = (Membership.objects.filter(challenge=challenge, left_at__isnull=True).exclude(user=user)
                 .order_by('joined_at', 'id').select_related('user').first())
         if heir:
             challenge.creator = heir.user
@@ -66,17 +87,17 @@ def should_block(relevance):
 
 
 def only_joinable(qs):
-    """지금 참여할 수 있는 챌린지만: 모집 중 + 끝나지 않음 + 정원이 남음
+    """지금 참여할 수 있는 챌린지만: 함께하기 + 모집 중 + 끝나지 않음 + 정원이 남음
 
-    qs 에 member_count 주석(with_counts 등)이 있어야 합니다.
+    qs 에 member_count 주석(with_counts 등, 활동 중인 멤버 수)이 있어야 합니다.
     """
-    return qs.filter(is_recruiting=True, end_on__gte=timezone.localdate()).filter(
+    return qs.filter(is_solo=False, is_recruiting=True, end_on__gte=timezone.localdate()).filter(
         Q(max_members__isnull=True) | Q(max_members__gt=F('member_count'))
     )
 
 
 def joinable_challenges():
-    return only_joinable(Challenge.objects.annotate(member_count=Count('memberships', distinct=True)))
+    return only_joinable(Challenge.objects.annotate(member_count=active_member_count()))
 
 
 def recommend(user, limit=3):
@@ -91,8 +112,8 @@ def recommend(user, limit=3):
     top_categories = [row for row in summary['by_category'][:3]]
 
     base = (
-        with_user_flags(joinable_challenges().exclude(members=user), user)
-        .annotate(like_count=Count('like_users', distinct=True), post_count=Count('posts', distinct=True))
+        with_user_flags(joinable_challenges().exclude(active_member_exists(user)), user)
+        .annotate(like_count=Count('like_users', distinct=True), post_count=public_post_count())
         .select_related('creator', 'category')
     )
     picked, picked_ids = [], set()
@@ -112,9 +133,9 @@ def recommend(user, limit=3):
 def with_counts(qs, user=None):
     """목록에서 줄마다 따로 세지 않도록 멤버·좋아요·글 수와 (로그인했으면) 참여·좋아요 여부를 한 번에 붙임"""
     qs = qs.annotate(
-        member_count=Count('memberships', distinct=True),
+        member_count=active_member_count(),
         like_count=Count('like_users', distinct=True),
-        post_count=Count('posts', distinct=True),
+        post_count=public_post_count(),
     )
     return with_user_flags(qs, user)
 
@@ -122,10 +143,8 @@ def with_counts(qs, user=None):
 def with_user_flags(qs, user):
     if not (user and user.is_authenticated):
         return qs
-    from .models import Membership
-
     return qs.annotate(
-        is_member_flag=Exists(Membership.objects.filter(challenge=OuterRef('pk'), user=user)),
+        is_member_flag=active_member_exists(user),
         is_liked_flag=Exists(Challenge.like_users.through.objects.filter(challenge=OuterRef('pk'), user=user)),
     )
 

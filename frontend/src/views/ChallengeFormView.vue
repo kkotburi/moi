@@ -23,7 +23,7 @@ const form = reactive({
   title: '', category: null, what: '', description: '',
   start_on: today(), days: 14,
   target_amount: null, target_text: '',
-  max_members: null, is_recruiting: true,
+  max_members: null, is_recruiting: true, is_solo: false,
 })
 const endOn = computed(() => addDays(form.start_on, Math.max(1, Number(form.days) || 1) - 1))
 
@@ -35,7 +35,7 @@ async function loadChallenge() {
       title: data.title, category: data.category, what: data.what, description: data.description,
       start_on: data.start_on, days: daysBetween(data.start_on, data.end_on),
       target_amount: data.target_amount, target_text: data.target_text,
-      max_members: data.max_members, is_recruiting: data.is_recruiting,
+      max_members: data.max_members, is_recruiting: data.is_recruiting, is_solo: data.is_solo,
     })
     ready.value = true
   } catch (e) {
@@ -57,7 +57,9 @@ async function submit() {
     ...rest,
     end_on: endOn.value,
     target_amount: rest.target_amount || null,
-    max_members: rest.max_members || null,
+    // 혼자 하기는 서버가 모집 안 함·정원 1명으로 저장함. 혼자 → 함께로 바꿀 때 정원 1명이 남지 않게 비움
+    max_members: rest.is_solo ? 1 : (rest.max_members > 1 ? rest.max_members : null),
+    is_recruiting: rest.is_solo ? false : rest.is_recruiting,
   }
   submitting.value = true
   error.value = ''
@@ -139,7 +141,11 @@ async function submit() {
 
           <div class="card mb-3"><div class="card-body">
             <div class="section-title"><span>3</span>모임 설정</div>
-            <div class="row g-2 align-items-end">
+            <div class="form-check form-switch mb-3">
+              <input id="solo" v-model="form.is_solo" type="checkbox" class="form-check-input" />
+              <label for="solo" class="form-check-label">혼자 하기 <small class="text-secondary">(모집하지 않고, 글은 나만 보는 메모로 저장)</small></label>
+            </div>
+            <div v-if="!form.is_solo" class="row g-2 align-items-end">
               <div class="col-sm-6">
                 <label class="form-label">정원 (비우면 제한 없음)</label>
                 <div class="input-group">

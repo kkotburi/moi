@@ -14,7 +14,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from challenges import rules
-from challenges.services import joinable_challenges
+from challenges.services import active_member_exists, joinable_challenges
 from common.ai import AIUnavailable, call_ai
 from ledger.patterns import analyze
 
@@ -179,7 +179,7 @@ def _card(candidate, pick, rank, user, start, end):
 
 
 def _popular(user):
-    qs = joinable_challenges().exclude(memberships__user=user).select_related('category')
+    qs = joinable_challenges().exclude(active_member_exists(user)).select_related('category')
     return [{'id': c.id, 'title': c.title, 'category': c.category.name if c.category else '전체',
              'period': f'{c.start_on}~{c.end_on}', 'member_count': c.member_count}
             for c in qs.order_by('-member_count', 'end_on', 'id')[:3]]

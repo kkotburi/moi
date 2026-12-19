@@ -10,7 +10,7 @@ from django.db.models import Min, Q
 from django.utils import timezone
 
 from challenges import rules
-from challenges.services import joinable_challenges, recommend
+from challenges.services import active_member_exists, joinable_challenges, recommend
 from common.limits import MAX_AMOUNT
 from ledger.models import Category
 from ledger.patterns import analyze
@@ -262,7 +262,7 @@ def simulate_challenge_rule(user, ctx, category, rule_type, rule_value, days=30)
 
 
 def joinable_rows(user, category_code, rule_type='', limit=3):
-    qs = (joinable_challenges().filter(category__code=category_code).exclude(memberships__user=user)
+    qs = (joinable_challenges().filter(category__code=category_code).exclude(active_member_exists(user))
           .select_related('category'))
     if rule_type:
         qs = qs.filter(rule_type=rule_type)

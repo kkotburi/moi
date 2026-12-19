@@ -3,7 +3,8 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import {
-  createChallengeComment, deleteChallengeComment, deleteChallengePost, fetchChallengePost, updateChallengePost,
+  createChallengeComment, deleteChallengeComment, deleteChallengePost, fetchChallengePost, likeChallengePost,
+  unlikeChallengePost, updateChallengePost,
 } from '@/api/challenges'
 import UserLink from '@/components/UserLink.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -11,6 +12,7 @@ import CommentSection from '@/components/CommentSection.vue'
 import RelevanceBadge from '@/components/RelevanceBadge.vue'
 import { dateTime, relativeTime } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import { MAX_POST_LENGTH } from '@/utils/limits'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,6 +49,24 @@ async function save() {
     alert(errorMessage(e)) // 고친 내용은 그대로 둠
   } finally {
     saving.value = false
+  }
+}
+
+const liking = ref(false)
+async function toggleLike() {
+  if (!auth.isLoggedIn) {
+    router.push({ name: 'login', query: { next: route.fullPath } })
+    return
+  }
+  if (liking.value) return
+  liking.value = true
+  try {
+    await (post.value.is_liked ? unlikeChallengePost : likeChallengePost)(id, postId)
+    await load()
+  } catch (e) {
+    alert(errorMessage(e))
+  } finally {
+    liking.value = false
   }
 }
 
@@ -96,7 +116,8 @@ onMounted(load)
         <template v-if="!editing">
           <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
             <h3 class="fw-bold mb-0">{{ post.title }}</h3>
-            <RelevanceBadge :relevance="post.relevance" :label="post.relevance_display" />
+            <span v-if="post.is_private" class="badge text-bg-secondary"><i class="bi bi-lock me-1"></i>비공개 메모</span>
+            <RelevanceBadge v-else :relevance="post.relevance" :label="post.relevance_display" />
           </div>
           <div class="d-flex align-items-center gap-2 mb-4">
             <UserAvatar :user="post.author" :size="36" />
@@ -109,21 +130,27 @@ onMounted(load)
               <button type="button" class="btn btn-sm btn-outline-danger" :disabled="removing" @click="remove"><i class="bi bi-trash3"></i></button>
             </div>
           </div>
-          <div v-if="post.relevance_reason" class="ai-note mb-4">
+          <div v-if="post.relevance_reason && !post.is_private" class="ai-note mb-4">
             <i class="bi bi-robot"></i><span><strong>AI 판단</strong> · {{ post.relevance_reason }}</span>
           </div>
           <p class="pre-wrap content">{{ post.content }}</p>
+          <button v-if="!post.is_private" type="button" class="like-btn" :class="{ on: post.is_liked }" :disabled="liking"
+                  data-test="post-like" @click="toggleLike">
+            <i class="bi" :class="post.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ post.like_count }}
+          </button>
         </template>
         <form v-else @submit.prevent="save">
           <input v-model="form.title" class="form-control form-control-lg fw-bold mb-2" maxlength="100" required />
-          <textarea v-model="form.content" class="form-control mb-2" rows="8" required></textarea>
-          <p class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 다시 확인해요. 챌린지와 관련 없는 내용이면 저장되지 않아요.</p>
+          <textarea v-model="form.content" class="form-control mb-1" rows="8" :maxlength="MAX_POST_LENGTH" required></textarea>
+          <div class="small text-secondary text-end mb-2">{{ form.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
+          <p v-if="!post.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 다시 확인해요. 챌린지와 관련 없는 내용이면 저장되지 않아요.</p>
           <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-moi" :disabled="saving">{{ saving ? 'AI 확인 중' : '저장' }}</button>
+            <button type="submit" class="btn btn-moi" :disabled="saving">{{ saving ? (post.is_private ? '저장 중' : 'AI 확인 중') : '저장' }}</button>
             <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="editing = false">취소</button>
           </div>
         </form>
-        <CommentSection :comments="post.comments" @submit="addComment" @delete="removeComment" />
+        <CommentSection v-if="!post.is_private" :comments="post.comments" @submit="addComment" @delete="removeComment" />
+        <p v-else class="small text-secondary mt-4 mb-0"><i class="bi bi-lock me-1"></i>나만 보는 메모예요. 댓글·좋아요·AI 판단·검색에서 빠져요.</p>
       </div></article>
     </div>
   </div>

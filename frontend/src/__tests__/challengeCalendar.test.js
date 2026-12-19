@@ -93,7 +93,7 @@ describe('챌린지 만들기 패널', () => {
     await flushPromises()
     expect(api.createChallenge).toHaveBeenCalledWith({
       title: '카페·간식 결제 없는 날', category: 4, rule_type: 'max_count', rule_value: 0,
-      start_on: '2026-12-19', end_on: '2026-12-25', is_recruiting: false, max_members: 1,
+      start_on: '2026-12-19', end_on: '2026-12-25', is_solo: true, is_recruiting: false, max_members: 1,
     })
     expect(push).toHaveBeenCalledWith({ name: 'challenge', params: { id: 9 }, query: { tab: 'feed' } })
   })

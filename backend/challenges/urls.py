@@ -13,6 +13,7 @@ urlpatterns = [
     path('challenges/<int:challenge_pk>/logs/<str:day>/', views.challenge_log_detail),
     path('challenges/<int:challenge_pk>/posts/', views.ChallengePostListCreateView.as_view()),
     path('challenges/<int:challenge_pk>/posts/<int:post_pk>/', views.ChallengePostDetailView.as_view()),
+    path('challenges/<int:challenge_pk>/posts/<int:post_pk>/likes/', views.challenge_post_likes),
     path('challenges/<int:challenge_pk>/posts/<int:post_pk>/comments/',
          views.ChallengeCommentListCreateView.as_view()),
     path('challenges/<int:challenge_pk>/posts/<int:post_pk>/comments/<int:comment_pk>/',

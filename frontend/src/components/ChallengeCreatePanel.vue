@@ -51,6 +51,7 @@ async function submit() {
       rule_value: props.request.rule_value,
       start_on: startOn,
       end_on: endOn(),
+      is_solo: !team.value,
       is_recruiting: team.value,
       max_members: team.value ? null : 1,
     })
