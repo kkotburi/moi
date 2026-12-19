@@ -102,4 +102,11 @@ describe('AxisBars', () => {
     const w = mount(AxisBars, { props: { axes: [axes[0]], scores: { P: 9, I: 9 }, code: 'I' } })
     expect(w.find('.side.on').text()).toContain('즉흥형')
   })
+
+  it('반반인 축이 있을 때만 정한 방법을 알려 준다', () => {
+    const tie = mount(AxisBars, { props: { axes: [axes[0]], scores: { P: 9, I: 9 }, code: 'I' } })
+    expect(tie.find('[data-test=tie-note]').exists()).toBe(true)
+    const noTie = mount(AxisBars, { props: { axes, scores: { P: 12, I: 6, V: 3, E: 15 }, code: 'PE' } })
+    expect(noTie.find('[data-test=tie-note]').exists()).toBe(false)
+  })
 })
