@@ -40,7 +40,7 @@ async function render() {
   return w
 }
 
-describe('절약 시뮬레이션 (규칙)', () => {
+describe('시뮬레이션 (규칙)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()

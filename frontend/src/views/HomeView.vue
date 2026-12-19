@@ -19,7 +19,7 @@ const joinedCount = ref(0)
 const FEATURES = [
   { to: '/ledger', icon: 'bi-journal-text', title: '가계부', desc: '기간을 정해 지출을 기록하고 계획·충동 소비를 나눠 봐요.' },
   { to: '/analysis', icon: 'bi-pie-chart', title: '소비 분석', desc: '같은 가구원 수 평균과 비교하고 나만의 물가상승률을 확인해요.' },
-  { to: '/challenges/plan', icon: 'bi-calculator', title: '절약 시뮬레이션', desc: '카테고리와 규칙을 정하면 1년 절약액을 계산하고 바로 챌린지로 만들어요.' },
+  { to: '/challenges/plan', icon: 'bi-calculator', title: '시뮬레이션', desc: '카테고리와 규칙을 정하면 1년 절약액을 계산하고 바로 챌린지로 만들어요.' },
   { to: '/mbti', icon: 'bi-person-badge', title: '소비 MBTI', desc: '가계부를 AI가 분석하거나 간이 검사로 성향을 알아봐요.' },
   { to: '/products', icon: 'bi-basket', title: '생필품 가격', desc: '마트·편의점·시장 가격을 비교하고 더 싼 상품을 찾아요.' },
   { to: '/shops', icon: 'bi-shop', title: '착한가격 식당', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
@@ -65,7 +65,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           <RouterLink :to="auth.isLoggedIn ? '/ledger' : '/signup'" class="btn btn-light btn-lg fw-bold text-primary px-4">
             {{ auth.isLoggedIn ? '가계부 쓰기' : '무료로 시작하기' }}
           </RouterLink>
-          <RouterLink to="/challenges/plan" class="btn btn-outline-light btn-lg px-4">절약 시뮬레이션</RouterLink>
+          <RouterLink to="/challenges/plan" class="btn btn-outline-light btn-lg px-4">시뮬레이션</RouterLink>
         </div>
       </div>
       <div class="col-lg-5">
