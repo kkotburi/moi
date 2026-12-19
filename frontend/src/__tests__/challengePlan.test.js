@@ -125,6 +125,19 @@ describe('시뮬레이션 (규칙)', () => {
     expect(w.get('[data-test=rule-value]').text()).toBe('4,900원')
   })
 
+  it('함께할 챌린지는 내 목표와 같은 규칙·가까운 값부터, 이미 참여한 것은 빼고 보여 줌', async () => {
+    fetchChallenges.mockResolvedValue({ data: { results: [
+      { id: 1, title: '많은 멤버', rule_type: 'max_count', rule_value: 1, is_member: false },
+      { id: 2, title: '먼 값', rule_type: 'max_unit_price', rule_value: 4000, is_member: false },
+      { id: 3, title: '가까운 값', rule_type: 'max_unit_price', rule_value: 2600, is_member: false },
+      { id: 4, title: '참여 중', rule_type: 'max_unit_price', rule_value: 2500, is_member: true },
+    ] } })
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
+    const w = await render()
+    const cards = w.findAllComponents({ name: 'ChallengeCard' }).map((c) => c.props('challenge').title)
+    expect(cards).toEqual(['가까운 값', '먼 값', '많은 멤버'])
+    expect(w.get('[data-test=joinable-title]').text()).toBe('내 목표와 비슷한 챌린지')
+  })
 
   it('카테고리를 바꾸면 앞에서 정한 목표 값을 버리고 새 범위의 가운데 값으로 계산함', async () => {
     previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))

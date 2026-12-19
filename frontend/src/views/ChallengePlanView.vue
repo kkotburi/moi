@@ -34,7 +34,7 @@ const ruleValue = ref(0)
 
 const base = ref(null) // 기준 데이터·선택 범위·비교 (규칙 없이 받은 응답)
 const result = ref(null)
-const joinable = ref([])
+const joinableAll = ref([]) // 이 카테고리의 모집 중 챌린지 (멤버 많은 순)
 const creating = ref(null) // 챌린지 만들기를 연 때의 요청 본문 (규칙이 바뀌면 닫음)
 
 const { error: categoryError, run: runCategories } = useLoader('카테고리를 불러오지 못했어요.')
@@ -72,6 +72,19 @@ const goalPrefix = computed(() => ({
   max_unit_price: '결제 1건', max_count: '하루 결제', max_daily_amount: '하루 지출',
 }[ruleType.value] || ''))
 const goalSuffix = computed(() => (ruleType.value === 'max_count' && ruleValue.value === 0 ? '' : '이하'))
+
+// 시뮬레이션한 목표와 비슷한 챌린지부터: 같은 규칙 → 목표 값이 가까운 순 → 멤버 많은 순 (이미 참여한 것은 뺌)
+const joinable = computed(() => {
+  const target = Number(ruleValue.value) || 0
+  const score = (c) => (c.rule_type === ruleType.value ? Math.abs((c.rule_value ?? 0) - target) : Infinity)
+  return joinableAll.value
+    .filter((c) => !c.is_member)
+    .map((c, i) => ({ c, i, s: score(c) }))
+    .sort((a, b) => (a.s === b.s ? a.i - b.i : a.s - b.s))
+    .slice(0, 3)
+    .map(({ c, s }) => ({ challenge: c, sameRule: s !== Infinity }))
+})
+const sameRuleCount = computed(() => joinable.value.filter((j) => j.sameRule).length)
 
 function requestBody(withRule) {
   const body = { category: categoryId.value, start: period.start, end: period.end }
@@ -164,7 +177,7 @@ function chooseCategory(c) {
 
 async function loadJoinable() {
   const res = await runJoinable(() => fetchChallenges({ category: categoryId.value, recruiting: true, ordering: 'members' }))
-  joinable.value = res ? res.data.results.slice(0, 3) : []
+  joinableAll.value = res ? res.data.results : []
 }
 
 async function loadCategories() {
@@ -345,9 +358,11 @@ loadCategories()
       </div>
     </div>
 
-    <h6 class="fw-bold mt-4 mb-2">{{ category?.name }} 챌린지에 함께하기</h6>
+    <h6 class="fw-bold mt-4 mb-2" data-test="joinable-title">
+      {{ sameRuleCount ? '내 목표와 비슷한 챌린지' : `${category?.name} 챌린지에 함께하기` }}
+    </h6>
     <div v-if="joinable.length" class="row g-3">
-      <div v-for="c in joinable" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+      <div v-for="j in joinable" :key="j.challenge.id" class="col-md-4"><ChallengeCard :challenge="j.challenge" /></div>
     </div>
     <EmptyState v-else icon="bi-flag" message="지금 참여할 수 있는 이 카테고리 챌린지가 없어요.">
       <RouterLink to="/challenges/new" class="btn btn-sm btn-moi">직접 만들어 보기</RouterLink>
