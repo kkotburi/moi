@@ -164,7 +164,8 @@ COACH_AI_TIMEOUT = float(os.getenv('COACH_AI_TIMEOUT', '40'))  # 코치 한 단�
 
 # 챌린지 모임 글이 AI 판단으로 '관련 없음'이면 저장을 막습니다. (False로 바꾸면 막지 않고 표시만 함)
 # AI 서버를 쓸 수 없을 때('판단 보류')는 막지 않습니다.
-CHALLENGE_POST_BLOCK_UNRELATED = os.getenv('CHALLENGE_POST_BLOCK_UNRELATED', 'True') == 'True'
+# 관련도 낮은 글도 저장하고 배지로만 표시 (12/19 회의). True 로 켜면 관련 없다고 판단한 글은 400으로 막음
+CHALLENGE_POST_BLOCK_UNRELATED = os.getenv('CHALLENGE_POST_BLOCK_UNRELATED', 'False') == 'True'
 
 # ---------------------------------------------------------------- 외부 데이터 (추천 조합)
 # 키만 넣고 `python manage.py collect_data` 를 실행하면 DB가 채워집니다. (README 참고)

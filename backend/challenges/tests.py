@@ -52,13 +52,15 @@ class ChallengeTests(APITestCase):
         res = self.client.post(f'{url}{post_id}/comments/', {'content': '좋아요!'})
         self.assertEqual(res.status_code, 201, res.data)
 
-    def test_block_unrelated_by_default(self):
+    @override_settings(CHALLENGE_POST_BLOCK_UNRELATED=True)
+    def test_block_unrelated_when_on(self):
         url = f'/api/v1/challenges/{self.cid}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': False, 'reason': '무관'}):
             res = self.client.post(url, {'title': '광고', 'content': '광고'})
         self.assertEqual(res.status_code, 400)
         self.assertEqual(self.client.get(url).data['count'], 0)
 
+    @override_settings(CHALLENGE_POST_BLOCK_UNRELATED=True)
     def test_block_unrelated_on_edit(self):
         url = f'/api/v1/challenges/{self.cid}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'}):
@@ -77,12 +79,14 @@ class ChallengeTests(APITestCase):
             self.assertEqual(res.status_code, 201, res.data)
             self.assertEqual(res.data['relevance'], 'unknown')
 
-    @override_settings(CHALLENGE_POST_BLOCK_UNRELATED=False)
-    def test_mark_only_when_block_off(self):
+    def test_unrelated_saved_with_low_badge_by_default(self):
+        """기본값: 관련도 낮은 글도 올라가고 '관련도 낮음'으로 표시, ?relevance=unrelated 로 거를 수 있음"""
+        url = f'/api/v1/challenges/{self.cid}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': False, 'reason': '무관'}):
-            res = self.client.post(f'/api/v1/challenges/{self.cid}/posts/', {'title': '광고', 'content': '광고'})
+            res = self.client.post(url, {'title': '광고', 'content': '광고'})
         self.assertEqual(res.status_code, 201)
-        self.assertEqual(res.data['relevance'], 'unrelated')
+        self.assertEqual((res.data['relevance'], res.data['relevance_display']), ('unrelated', '관련도 낮음'))
+        self.assertEqual([p['id'] for p in self.client.get(url, {'relevance': 'unrelated'}).data['results']], [res.data['id']])
 
     def test_only_creator_can_edit(self):
         self.client.force_authenticate(self.member)
