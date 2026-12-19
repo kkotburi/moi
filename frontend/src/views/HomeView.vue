@@ -27,6 +27,8 @@ const FEATURES = [
 
 // 줄여 보자고 할 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
 const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code) && c.code !== 'groceries'))
+// 생필품은 줄이기 대신 더 싼 가격으로 안내 (12/19 회의 15번)
+const groceries = computed(() => summary.value?.by_category?.find((c) => c.code === 'groceries' && c.amount > 0))
 const impulseRate = computed(() => (summary.value?.total ? summary.value.impulse_amount / summary.value.total : 0))
 
 const { loading, error, run } = useLoader()
@@ -94,6 +96,10 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
             <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(Math.round(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
             <span v-else><span class="badge text-bg-light me-1">예시</span>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
           </div>
+          <RouterLink v-if="auth.isLoggedIn && groceries" to="/products" class="saving-tip groceries-tip mt-2" data-test="groceries-tip">
+            <i class="bi bi-basket"></i>
+            <span>{{ groceries.name }} {{ won(groceries.amount) }}, 같은 물건을 더 싸게 살 수 있는지 가격 비교하기 →</span>
+          </RouterLink>
         </div>
       </div>
     </div>
@@ -206,4 +212,6 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
   background: var(--moi-positive-soft); color: #075e43; border-radius: 12px; padding: 0.7rem 0.85rem;
 }
 .saving-tip i { font-size: 1.1rem; }
+.groceries-tip { background: #f5f7fa; color: var(--moi-text); text-decoration: none; }
+.groceries-tip:hover { background: #eceff3; }
 </style>
