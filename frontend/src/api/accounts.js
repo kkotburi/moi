@@ -1,6 +1,8 @@
 import client from './client'
 
 export const signup = (data) => client.post('/accounts/signup/', data)
+// 가입 전 중복 확인: { username } 또는 { nickname } → { username: { available, message } }
+export const checkAvailability = (params) => client.get('/accounts/availability/', { params })
 export const login = (data) => client.post('/accounts/login/', data)
 export const logout = () => client.post('/accounts/logout/')
 export const fetchMe = () => client.get('/accounts/user/')
