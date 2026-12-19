@@ -2,6 +2,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { analyzeLedger, fetchQuestions, fetchResults, fetchTypes } from '@/api/surveys'
+import { fetchRecommendations } from '@/api/challenges'
+import ChallengeCard from '@/components/ChallengeCard.vue'
 import AxisBars from '@/components/AxisBars.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import Pagination from '@/components/Pagination.vue'
@@ -21,6 +23,7 @@ const latest = ref(null) // 가장 최근 결과 (첫 쪽의 첫 항목, 다른 
 const axes = ref([])
 const types = ref([])
 const questionCount = ref(0)
+const recommended = ref([]) // 결과 아래에서 바로 참여할 수 있는 챌린지 3개
 const period = reactive({ start: addDays(today(), -29), end: today() })
 const analyzing = ref(false)
 const error = ref('')
@@ -33,7 +36,19 @@ async function loadResults() {
   const res = await run(() => fetchResults({ page: page.value }))
   if (!res) return
   results.value = res.data
-  if (page.value === 1) latest.value = res.data.results[0] ?? null
+  if (page.value === 1) {
+    latest.value = res.data.results[0] ?? null
+    if (latest.value && !recommended.value.length) loadRecommended()
+  }
+}
+
+// 추천은 실패해도 결과 화면은 그대로 (최근 30일 많이 쓴 카테고리 기준, 서버가 고름)
+async function loadRecommended() {
+  try {
+    recommended.value = (await fetchRecommendations(3)).data
+  } catch {
+    recommended.value = []
+  }
 }
 
 async function analyze() {
@@ -98,8 +113,15 @@ loadExtras()
         </div>
       </div>
     </div>
+    <!-- 결과에서 바로 실천으로: 지금 참여할 수 있는 챌린지 -->
+    <template v-if="recommended.length">
+      <h6 class="fw-bold mt-4 mb-2" data-test="recommended">바로 시작해 볼 챌린지</h6>
+      <div class="row g-3">
+        <div v-for="c in recommended" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+      </div>
+    </template>
     <div class="d-flex flex-wrap gap-2 mt-3">
-      <RouterLink to="/challenges" class="btn btn-moi">어울리는 챌린지 보기</RouterLink>
+      <RouterLink to="/challenges" class="btn" :class="recommended.length ? 'btn-outline-secondary' : 'btn-moi'">챌린지 더 보기</RouterLink>
       <RouterLink to="/mbti/quiz" class="btn btn-outline-secondary">검사 다시 하기</RouterLink>
     </div>
   </div></div>
@@ -166,7 +188,9 @@ loadExtras()
 .section ul { padding-left: 1.1rem; }
 .section.challenge { background: var(--moi-primary-soft); }
 .section.challenge .fw-bold { color: var(--moi-primary); }
-.type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.75rem; }
+/* 8유형이 4 + 4로 나뉘게 (좁으면 2개씩) */
+.type-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+@media (min-width: 768px) { .type-grid { grid-template-columns: repeat(4, 1fr); } }
 .type-card.mine { border-color: var(--moi-primary); box-shadow: 0 0 0 2px var(--moi-primary-soft); }
 .type-card p { word-break: keep-all; }
 </style>

@@ -58,6 +58,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/challenge-rule-simulation` | `origin/develop` | 카테고리 규칙 챌린지 시뮬레이션, 일일 기록·성공 캘린더, 챌린지 추천 Agent, 혼자 하기·나가기·비공개 메모·글 좋아요, 가계부에서 불러오기 | [#5](https://github.com/kkotburi/moi/pull/5) |
 | `feat/good-price-fixture` | `origin/develop` | 착한가격업소 실제 데이터 fixture(NF1303)와 참가격 API 주소 보완 | [#6](https://github.com/kkotburi/moi/pull/6) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
+| `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
 
 ## 구성
 
