@@ -13,7 +13,7 @@ const CATEGORIES = [{ id: 1, code: 'eating_out', name: '외식' }, { id: 4, code
 const RANGES = {
   max_unit_price: { available: true, min: 100, max: 4900, step: 100 },
   max_count: { available: true, min: 0, max: 1, step: 1 },
-  max_daily_amount: { available: true, min: 0, max: 9000, step: 1000 },
+  max_daily_amount: { available: true, min: 0, max: 9000, step: 100 },
 }
 const base = (extra = {}) => ({
   category: { id: 4, code: 'cafe', name: '카페·간식' }, start: '2026-12-01', end: '2026-12-17', days: 17,
