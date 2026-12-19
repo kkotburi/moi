@@ -32,7 +32,8 @@ def call(operation, params, key_tag):
     for path in (name, f'{name}.do'):
         response = get(f'{base}/{path}', params)
         last_status = response.status_code
-        if response.status_code == 404:
+        # 공공데이터포털은 없는 주소에 404 대신 400 NO_OPENAPI_SERVICE_ERROR 를 줍니다.
+        if response.status_code == 404 or 'NO_OPENAPI_SERVICE_ERROR' in response.text:
             continue
         if response.status_code != 200:
             raise ExternalAPIError(f'{name} 응답 코드 {response.status_code}: {response.text[:200]}')
