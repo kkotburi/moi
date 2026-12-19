@@ -23,7 +23,9 @@ const PREVIEW_DELAY = 300
 
 const route = useRoute()
 const period = reactive({ start: addDays(today(), -29), end: today() })
-const categories = ref([])
+const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
+const fixedCategories = ref([]) // 고정비(통신·구독): 칩은 보이되 누르면 안내만
+const fixedNotice = ref('') // 누른 고정비 카테고리 이름
 const categoryId = ref(null)
 const mode = ref('ledger') // 'ledger' 내역 기반 | 'quick' 간편 입력
 const quick = reactive({ daily_count: 1, unit_price: 5000 })
@@ -57,6 +59,19 @@ const valueText = computed(() =>
     ? (ruleValue.value === 0 ? '결제 없는 날' : `하루 ${ruleValue.value}회`)
     : won(ruleValue.value),
 )
+// 목표 옆에 '지금은 얼마인지'를 같은 단위로 보여 줌
+const currentLevelText = computed(() => {
+  const b = base.value?.baseline
+  if (!b) return ''
+  if (ruleType.value === 'max_unit_price') return b.unit_price === null ? '' : `결제 1건 평균 ${won(b.unit_price)}`
+  if (ruleType.value === 'max_count') return frequencyText.value
+  if (ruleType.value === 'max_daily_amount') return `하루 평균 ${won(Math.round(b.base_cost / Math.max(1, base.value.days) / 100) * 100)}`
+  return ''
+})
+const goalPrefix = computed(() => ({
+  max_unit_price: '결제 1건', max_count: '하루 결제', max_daily_amount: '하루 지출',
+}[ruleType.value] || ''))
+const goalSuffix = computed(() => (ruleType.value === 'max_count' && ruleValue.value === 0 ? '' : '이하'))
 
 function requestBody(withRule) {
   const body = { category: categoryId.value, start: period.start, end: period.end }
@@ -131,6 +146,22 @@ function onSlide() {
   schedule()
 }
 
+// 숫자 칸에 직접 쓴 값은 범위 안, 단위(step)에 맞게 고친 뒤 계산
+function onTyped(event) {
+  const r = range.value
+  if (!r) return
+  const n = event.target.value === '' ? NaN : Number(event.target.value)
+  const snapped = Number.isFinite(n) ? r.min + Math.round((n - r.min) / r.step) * r.step : middle(r)
+  ruleValue.value = Math.min(r.max, Math.max(r.min, snapped))
+  event.target.value = ruleValue.value // 고친 값이 같아도 칸에 보이게
+  onSlide()
+}
+
+function chooseCategory(c) {
+  fixedNotice.value = ''
+  categoryId.value = c.id
+}
+
 async function loadJoinable() {
   const res = await runJoinable(() => fetchChallenges({ category: categoryId.value, recruiting: true, ordering: 'members' }))
   joinable.value = res ? res.data.results.slice(0, 3) : []
@@ -139,9 +170,12 @@ async function loadJoinable() {
 async function loadCategories() {
   const res = await runCategories(() => fetchCategories())
   if (!res) return
-  // 고정비(통신·구독)는 결제 습관 규칙으로 줄지 않아 고를 수 없게 뺌
+  // 고정비(통신·구독)는 결제 습관 규칙으로 줄지 않아 고를 수 없음 (칩을 누르면 안내만, 12/19 회의 4번)
   categories.value = res.data.filter((c) => !isFixedCost(c.code))
+  fixedCategories.value = res.data.filter((c) => isFixedCost(c.code))
   const wanted = route.query.category
+  const fixedWanted = fixedCategories.value.find((c) => String(c.id) === wanted || c.code === wanted)
+  if (fixedWanted) fixedNotice.value = fixedWanted.name
   const found = categories.value.find((c) => String(c.id) === wanted || c.code === wanted) || categories.value.find((c) => c.code === 'cafe')
   categoryId.value = (found || categories.value[0])?.id ?? null
 }
@@ -177,11 +211,15 @@ loadCategories()
     </div>
     <div class="chips">
       <button v-for="c in categories" :key="c.id" type="button" class="chip" :class="{ active: categoryId === c.id }"
-              @click="categoryId = c.id">{{ c.name }}</button>
+              @click="chooseCategory(c)">{{ c.name }}</button>
+      <button v-for="c in fixedCategories" :key="c.id" type="button" class="chip chip-fixed" :class="{ active: fixedNotice === c.name }"
+              :data-test="`fixed-${c.code}`" @click="fixedNotice = c.name">
+        <i class="bi bi-lock me-1"></i>{{ c.name }}
+      </button>
     </div>
-    <p class="small text-secondary mt-2 mb-0" data-test="fixed-cost-note">
-      <i class="bi bi-info-circle me-1"></i>통신·구독 같은 고정비는 요금제·구독을 바꿔야 줄어서 여기서는 빼요.
-    </p>
+    <div v-if="fixedNotice" class="alert alert-secondary small py-2 mt-2 mb-0" role="status" data-test="fixed-cost-note">
+      <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice }}</strong>은 고정비예요. 고정비는 요금제·구독을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
+    </div>
     <div v-if="mode === 'quick'" class="row g-2 mt-2">
       <div class="col-sm-6">
         <label class="form-label" for="quick-count">하루 평균 결제 횟수</label>
@@ -250,15 +288,27 @@ loadCategories()
           </EmptyState>
 
           <template v-else>
-            <div class="d-flex justify-content-between align-items-center">
-              <span class="fw-semibold">목표</span>
-              <span class="fs-5 fw-bold text-moi" data-test="rule-value">{{ valueText }}</span>
-            </div>
-            <input v-model.number="ruleValue" type="range" class="form-range" :min="range.min" :max="range.max" :step="range.step"
-                   :aria-label="currentRule.label" @input="onSlide" />
-            <div class="d-flex justify-content-between small text-secondary">
-              <span>{{ currentRule.unit === '회' ? `${range.min}회` : won(range.min) }}</span>
-              <span>{{ currentRule.unit === '회' ? `${range.max}회` : won(range.max) }}</span>
+            <div class="goal">
+              <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 mb-1">
+                <span class="fw-semibold">목표</span>
+                <span v-if="currentLevelText" class="small text-secondary" data-test="current-level">지금 {{ currentLevelText }}</span>
+              </div>
+              <p class="goal-sentence mb-2">
+                {{ goalPrefix }} <strong class="text-moi" data-test="rule-value">{{ valueText }}</strong> {{ goalSuffix }}
+              </p>
+              <div class="d-flex align-items-center gap-2">
+                <input v-model.number="ruleValue" type="range" class="form-range flex-grow-1" :min="range.min" :max="range.max" :step="range.step"
+                       :aria-label="currentRule.label" @input="onSlide" />
+                <div class="input-group input-group-sm goal-input">
+                  <input :value="ruleValue" type="number" class="form-control text-end" :min="range.min" :max="range.max" :step="range.step"
+                         :aria-label="`${currentRule.label} 직접 입력`" data-test="rule-input" @change="onTyped" />
+                  <span class="input-group-text">{{ currentRule.unit }}</span>
+                </div>
+              </div>
+              <div class="d-flex justify-content-between small text-secondary">
+                <span>{{ currentRule.unit === '회' ? `${range.min}회` : won(range.min) }}</span>
+                <span>{{ currentRule.unit === '회' ? `${range.max}회` : won(range.max) }}</span>
+              </div>
             </div>
 
             <div class="sum mt-3">
@@ -312,5 +362,10 @@ loadCategories()
 .sum { background: #f5f7fa; border-radius: 12px; padding: 1rem; }
 .rules .btn { white-space: normal; }
 .active-rule { background: var(--moi-primary-soft); }
+.goal { background: #fff; border: 1px solid var(--moi-border); border-radius: 12px; padding: 0.9rem 1rem; }
+.goal-sentence { font-size: 1.05rem; }
+.goal-sentence strong { font-size: 1.35rem; }
+.goal-input { width: 9.5rem; flex-shrink: 0; }
+.chip-fixed { color: var(--moi-text-sub); border-style: dashed; }
 details summary { cursor: pointer; }
 </style>

@@ -97,13 +97,34 @@ describe('시뮬레이션 (규칙)', () => {
     expect(previewRule.mock.calls[1][0].quick).toEqual({ daily_count: '1.0', unit_price: 5000 })
   })
 
-  it('고정비(통신·구독)는 카테고리 칩에서 빼고 안내만 보여 줌', async () => {
+  it('고정비(통신·구독) 칩은 눌러도 계산하지 않고 안내만 보여 줌', async () => {
     previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
     const w = await render()
-    const chips = w.findAll('.chip').map((c) => c.text())
-    expect(chips).toEqual(['외식', '카페·간식'])
-    expect(w.get('[data-test=fixed-cost-note]').text()).toContain('고정비')
+    expect(w.findAll('.chip').map((c) => c.text())).toEqual(['외식', '카페·간식', '통신'])
+    expect(w.find('[data-test=fixed-cost-note]').exists()).toBe(false)
+    await w.get('[data-test=fixed-telecom]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test=fixed-cost-note]').text()).toContain('요금제·구독을 바꿔야')
+    expect(previewRule).toHaveBeenCalledTimes(2) // 통신으로 계산 요청을 보내지 않음
+    await w.findAll('.chip').find((c) => c.text() === '외식').trigger('click')
+    expect(w.find('[data-test=fixed-cost-note]').exists()).toBe(false)
   })
+
+  it('목표 옆에 지금 수준을 보여 주고, 숫자 칸에 쓴 값은 범위·단위에 맞춰 계산함', async () => {
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
+    const w = await render()
+    expect(w.get('[data-test=current-level]').text()).toBe('지금 결제 1건 평균 5,000원')
+    vi.useFakeTimers()
+    previewRule.mockResolvedValueOnce(withResult(4900, 10000))
+    const input = w.get('[data-test=rule-input]')
+    input.element.value = '7777' // 범위(최대 4,900원)를 넘는 값
+    await input.trigger('change')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(previewRule.mock.calls.at(-1)[0]).toMatchObject({ rule_type: 'max_unit_price', rule_value: 4900 })
+    expect(w.get('[data-test=rule-value]').text()).toBe('4,900원')
+  })
+
 
   it('카테고리를 바꾸면 앞에서 정한 목표 값을 버리고 새 범위의 가운데 값으로 계산함', async () => {
     previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
