@@ -67,6 +67,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           <RouterLink :to="auth.isLoggedIn ? '/ledger' : '/signup'" class="btn btn-light btn-lg fw-bold text-primary px-4">
             {{ auth.isLoggedIn ? '가계부 쓰기' : '무료로 시작하기' }}
           </RouterLink>
+          <RouterLink v-if="!auth.isLoggedIn" to="/mbti/quiz" class="btn btn-outline-light btn-lg px-4" data-test="guest-quiz">소비 MBTI 해 보기</RouterLink>
           <RouterLink to="/challenges/plan" class="btn btn-outline-light btn-lg px-4">시뮬레이션</RouterLink>
         </div>
       </div>
