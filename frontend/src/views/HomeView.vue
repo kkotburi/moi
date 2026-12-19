@@ -25,8 +25,8 @@ const FEATURES = [
   { to: '/shops', icon: 'bi-shop', title: '착한가격 식당', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
 ]
 
-// 줄여 보자고 할 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
-const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code) && c.code !== 'groceries'))
+// 줄여 보자고 할 카테고리: 내가 정한 고정비와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
+const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code, auth.user) && c.code !== 'groceries'))
 // 생필품은 줄이기 대신 더 싼 가격으로 안내 (12/19 회의 15번)
 const groceries = computed(() => summary.value?.by_category?.find((c) => c.code === 'groceries' && c.amount > 0))
 const impulseRate = computed(() => (summary.value?.total ? summary.value.impulse_amount / summary.value.total : 0))

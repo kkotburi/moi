@@ -3,6 +3,8 @@ from dj_rest_auth.serializers import PasswordChangeSerializer as BasePasswordCha
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from ledger.models import Category
+from ledger.patterns import fixed_cost_codes
 from surveys.serializers import SpendingTypeBriefSerializer
 
 User = get_user_model()
@@ -50,12 +52,30 @@ class UserDetailsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'nickname', 'bio', 'household_size', 'spending_type', 'date_joined')
+        fields = ('id', 'username', 'email', 'nickname', 'bio', 'household_size', 'spending_type', 'date_joined',
+                  'fixed_cost_codes')
         read_only_fields = ('id', 'username', 'spending_type', 'date_joined')
         extra_kwargs = {'nickname': {'allow_null': False, 'allow_blank': False}}
 
     def validate_nickname(self, value):
         return validate_unique_nickname(value, self.instance)
+
+    def validate_fixed_cost_codes(self, value):
+        """고정비 카테고리: 있는 카테고리 code 목록 (빈 목록 = 고정비 없음, null = 기본값으로 되돌림)"""
+        if value is None:
+            return None
+        if not isinstance(value, list) or not all(isinstance(code, str) for code in value):
+            raise serializers.ValidationError('카테고리 code 목록으로 보내 주세요.')
+        codes = sorted(set(value))
+        known = set(Category.objects.filter(code__in=codes).values_list('code', flat=True))
+        if len(known) != len(codes):
+            raise serializers.ValidationError('없는 카테고리가 있어요.')
+        return codes
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['fixed_cost_codes'] = sorted(fixed_cost_codes(instance))  # 아직 안 골랐으면 기본값을 보여 줌
+        return data
 
 
 class UserBriefSerializer(serializers.ModelSerializer):
