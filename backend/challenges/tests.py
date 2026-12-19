@@ -122,6 +122,51 @@ class ChallengeTests(APITestCase):
         self.assertEqual(res.data[0]['id'], self.cid)
 
 
+class GoalTypeTests(APITestCase):
+    """목표는 금액과 횟수 중 하나 (12/19 회의). 횟수는 하루·일주일·기간 전체 기준"""
+    URL = '/api/v1/challenges/'
+
+    def setUp(self):
+        self.owner = User.objects.create_user('owner', password='x', nickname='방장')
+        self.client.force_authenticate(self.owner)
+
+    def post(self, **goal):
+        body = challenge_body(**{'target_amount': None, 'target_text': '', **goal})
+        return self.client.post(self.URL, body, format='json')
+
+    def test_count_goal_fills_text(self):
+        res = self.post(target_count=3, target_count_unit='week')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['target_count'], res.data['target_count_unit']), (3, 'week'))
+        self.assertIsNone(res.data['target_amount'])
+        self.assertEqual(res.data['target_text'], '일주일에 3회 이하')
+        self.assertEqual(self.post(target_count=0, target_count_unit='day').data['target_text'], '하루 0회 이하')
+        self.assertEqual(self.post(target_count=5, target_count_unit='total').data['target_text'], '기간 동안 5회 이하')
+
+    def test_only_one_goal_and_unit_required(self):
+        res = self.post(target_amount=30000, target_count=3, target_count_unit='week')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('target_count', res.data)
+        res = self.post(target_count=3)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('target_count_unit', res.data)
+        self.assertEqual(self.post(target_count=101, target_count_unit='day').status_code, 400)
+        # 금액만 고르면 횟수 기준은 비움
+        res = self.post(target_amount=30000, target_count_unit='week')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['target_count_unit'], res.data['target_text']), ('', ''))
+
+    def test_switch_count_to_amount_on_edit(self):
+        cid = self.post(target_count=2, target_count_unit='day').data['id']
+        res = self.client.patch(f'{self.URL}{cid}/', {'target_count': None, 'target_amount': 50000}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['target_amount'], res.data['target_count'], res.data['target_count_unit'],
+                          res.data['target_text']), (50000, None, '', ''))
+        # 금액이 있는데 횟수만 보내면 둘 다 있게 되므로 막음
+        res = self.client.patch(f'{self.URL}{cid}/', {'target_count': 1, 'target_count_unit': 'week'}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+
 class CapacityTests(APITestCase):
     """정원이 찬 챌린지: 참여 가능 목록·추천에서 빠지고, 정원을 넘겨 들어갈 수 없음"""
 

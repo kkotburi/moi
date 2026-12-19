@@ -45,6 +45,12 @@ describe('ChallengeCard', () => {
     expect(text).not.toContain('모집 마감')
   })
 
+  it('목표 횟수 챌린지는 목표 칸에 횟수를 한 번만 표시', () => {
+    const w = render({ ...base, target_amount: null, target_count: 3, target_count_unit: 'week', target_text: '일주일에 3회 이하' })
+    expect(w.get('[data-test=target-count]').text()).toContain('일주일에 3회 이하')
+    expect(w.text().split('일주일에 3회 이하').length).toBe(2)
+  })
+
   it('정원이 차면 모집 마감', () => {
     expect(render({ ...base, member_count: 10 }).text()).toContain('모집 마감')
   })
