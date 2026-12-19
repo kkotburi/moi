@@ -20,7 +20,9 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from challenges.models import Challenge, ChallengeComment, ChallengePost, Membership
+from challenges.logs import ledger_value
+from challenges.models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
+from challenges.rules import rule_text
 from community.models import Comment, Post
 from ledger.models import Category, Expense
 from prices.models import GoodPriceShop, Kind, PriceSummary, Product, ShopMenu
@@ -79,6 +81,7 @@ class Command(BaseCommand):
         users = self.make_users()
         self.make_expenses(users)
         challenges = self.make_challenges(users)
+        challenges += self.make_rule_challenges(users)
         self.make_posts(users)
         self.make_simulations(users[MAIN_USER])
         self.make_prices()
@@ -244,6 +247,41 @@ class Command(BaseCommand):
                 for name in self.rng.sample([n for n in u if n != author], self.rng.randint(0, 3)):
                     comment = ChallengeComment.objects.create(post=post, author=u[name], content=self.rng.choice(comments))
                     ChallengeComment.objects.filter(pk=comment.pk).update(created_at=self.at(max(days_ago - 1, 0)))
+        return challenges
+
+    def make_rule_challenges(self, users):
+        """성공 캘린더가 있는 규칙 모임 3개와 멤버별 일일 기록 (기록값은 각자의 가계부에서 계산)"""
+        u = users
+        # (만든 사람, 제목, 카테고리, 규칙, 목표값, 시작(오늘 기준 일), 기간, 정원, 멤버)
+        specs = [
+            ('sample_minho', '3천 원 커피 탐험대', 'cafe', 'max_unit_price', 3000, -9, 14, 10,
+             [MAIN_USER, 'sample_hana', 'sample_jiwon']),
+            ('sample_junho', '배달 없는 날 2주', 'delivery', 'max_count', 0, -5, 14, 8,
+             ['sample_minho', 'sample_seoyeon']),
+            ('sample_seoyeon', '점심 만 원 클럽', 'eating_out', 'max_daily_amount', 10000, -12, 30, 12,
+             [MAIN_USER, 'sample_hana']),
+        ]
+        challenges, logs = [], []
+        for creator, title, cat, rule_type, value, start, days, cap, members in specs:
+            start_on = self.today + timedelta(days=start)
+            text = rule_text(self.cats[cat].name, rule_type, value)
+            challenge = Challenge.objects.create(
+                creator=u[creator], title=title, category=self.cats[cat], what=text, target_text=text,
+                description=f'매일 성공 캘린더에 기록해요. 목표: {text}', start_on=start_on,
+                end_on=start_on + timedelta(days=days - 1), max_members=cap, rule_type=rule_type, rule_value=value,
+            )
+            self.backdate(challenge, -start + 1)
+            for name in [creator, *members]:
+                Membership.objects.create(challenge=challenge, user=u[name], joined_at=self.at(-start, 9))
+                for offset in range(-start + 1):  # 시작일 ~ 오늘, 가끔 기록을 빠뜨림
+                    day = start_on + timedelta(days=offset)
+                    if day > self.today or self.rng.random() < 0.15:
+                        continue
+                    logs.append(ChallengeLog(challenge=challenge, user=u[name], date=day,
+                                             value=ledger_value(challenge, u[name], day)['value']))
+            challenge.like_users.add(*self.rng.sample(list(u.values()), 3))
+            challenges.append(challenge)
+        ChallengeLog.objects.bulk_create(logs)
         return challenges
 
     # ------------------------------------------------------------------ 커뮤니티

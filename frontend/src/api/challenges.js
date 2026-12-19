@@ -10,6 +10,14 @@ export const joinChallenge = (id) => client.post(`/challenges/${id}/members/`)
 export const leaveChallenge = (id) => client.delete(`/challenges/${id}/members/`)
 export const likeChallenge = (id) => client.post(`/challenges/${id}/likes/`)
 export const unlikeChallenge = (id) => client.delete(`/challenges/${id}/likes/`)
+// 챌린지 규칙 시뮬레이션: { category, start, end, rule_type?, rule_value?, quick?: { daily_count, unit_price } }
+export const previewRule = (data) => client.post('/challenges/rule-preview/', data)
+// 일일 기록 (성공 캘린더): 본인 기록만
+export const fetchChallengeLogs = (id, params) => client.get(`/challenges/${id}/logs/`, { params })
+export const saveChallengeLog = (id, date, value) => client.put(`/challenges/${id}/logs/${date}/`, { value })
+export const deleteChallengeLog = (id, date) => client.delete(`/challenges/${id}/logs/${date}/`)
+// 그날 가계부로 계산한 기록 제안값 (저장하지 않음)
+export const fetchLedgerSuggestion = (id, date) => client.get(`/challenges/${id}/logs/${date}/ledger/`)
 export const fetchRecommendations = (limit = 3) => client.get('/recommendations/challenges/', { params: { limit } })
 
 // 모임 게시글
@@ -18,6 +26,8 @@ export const fetchChallengePost = (id, postId) => client.get(`/challenges/${id}/
 export const createChallengePost = (id, data) => client.post(`/challenges/${id}/posts/`, data)
 export const updateChallengePost = (id, postId, data) => client.patch(`/challenges/${id}/posts/${postId}/`, data)
 export const deleteChallengePost = (id, postId) => client.delete(`/challenges/${id}/posts/${postId}/`)
+export const likeChallengePost = (id, postId) => client.post(`/challenges/${id}/posts/${postId}/likes/`)
+export const unlikeChallengePost = (id, postId) => client.delete(`/challenges/${id}/posts/${postId}/likes/`)
 export const createChallengeComment = (id, postId, content) =>
   client.post(`/challenges/${id}/posts/${postId}/comments/`, { content })
 export const deleteChallengeComment = (id, postId, commentId) =>

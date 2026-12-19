@@ -25,7 +25,7 @@ SNIPPET = 160
 
 
 def _documents():
-    """검색 대상 글. 관련 없음으로 판단된 모임 글은 뺍니다."""
+    """검색 대상 글. 관련 없음으로 판단된 모임 글과 비공개 메모는 뺍니다."""
     docs = {}
     for post in Post.objects.only('id', 'title', 'content'):
         docs[(Embedding.SOURCE_POST, post.id)] = {
@@ -33,7 +33,7 @@ def _documents():
             'title': post.title, 'content': post.content,
             'where': '커뮤니티', 'link': f'/community/{post.id}',
         }
-    posts = (ChallengePost.objects.exclude(relevance=ChallengePost.RELEVANCE_UNRELATED)
+    posts = (ChallengePost.objects.exclude(relevance=ChallengePost.RELEVANCE_UNRELATED).filter(is_private=False)
              .select_related('challenge').only('id', 'title', 'content', 'challenge__id', 'challenge__title'))
     for post in posts:
         docs[(Embedding.SOURCE_CHALLENGE_POST, post.id)] = {

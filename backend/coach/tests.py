@@ -14,7 +14,7 @@ from ledger.models import Category, Expense
 from prices.models import GoodPriceShop, ShopMenu
 
 from . import agent, rag
-from .models import Embedding
+from .models import AgentRun, Embedding
 
 User = get_user_model()
 
@@ -200,3 +200,160 @@ class AskApiTests(Fixture):
         with mock.patch.object(CoachThrottle, 'rate', '2/day', create=True):
             codes = [self.client.post(self.url, {'message': '안녕'}, format='json').status_code for _ in range(3)]
         self.assertEqual(codes, [503, 503, 429])
+
+
+class ChallengeRecommendationTests(APITestCase):
+    """소비 패턴 분석 → 챌린지 추천 Agent (규칙 코드 + AI 선택 + 서버 검증)"""
+    url = '/api/v1/coach/challenge-recommendations/'
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user('me', password='x', nickname='나')
+        self.other = User.objects.create_user('other', password='x', nickname='남')
+        self.cafe = Category.objects.create(code='cafe', name='카페·간식')
+        self.delivery = Category.objects.create(code='delivery', name='배달')
+        self.telecom = Category.objects.create(code='telecom', name='통신')
+        self.today = timezone.localdate()
+        self.start = self.today - timedelta(days=29)
+        rows = []
+        for i in range(14):  # 카페: 매일 4,500원(충동) + 2,000원
+            day = self.today - timedelta(days=i)
+            rows += [Expense(user=self.user, category=self.cafe, title='라떼', amount=4500, spent_on=day,
+                             is_planned=False),
+                     Expense(user=self.user, category=self.cafe, title='쿠키', amount=2000, spent_on=day)]
+        for i in range(3):
+            rows.append(Expense(user=self.user, category=self.delivery, title='치킨', amount=20000,
+                                spent_on=self.today - timedelta(days=i * 5)))
+        rows.append(Expense(user=self.user, category=self.telecom, title='요금', amount=55000, spent_on=self.today))
+        Expense.objects.bulk_create(rows)
+        self.body = {'start': self.start.isoformat(), 'end': self.today.isoformat()}
+
+    def post(self, user=None, body=None):
+        self.client.force_authenticate(user or self.user)
+        return self.client.post(self.url, body or self.body, format='json')
+
+    def test_patterns_and_candidates_are_rule_based(self):
+        from challenges.rules import build_candidates
+        from ledger.patterns import analyze
+        patterns = analyze(self.user, self.start, self.today)
+        self.assertEqual(patterns['count'], 32)
+        self.assertEqual(patterns['focus'], ['cafe', 'delivery'])  # 통신(고정비)은 제외
+        cafe = patterns['categories'][0]
+        self.assertEqual((cafe['amount'], cafe['median_unit'], cafe['median_daily_amount']), (91000, 3250, 6500))
+        self.assertEqual(cafe['impulse_rate'], 0.6923)
+        candidates = build_candidates(self.user, self.start, self.today, patterns)
+        # 배달은 하루 1건이 최대라 횟수 규칙 후보가 없음, 0회(끊기) 후보는 만들지 않음
+        self.assertEqual([(c['id'], c['saving']) for c in candidates], [
+            ('cafe:max_count:1', 45500), ('cafe:max_daily_amount:4000', 35000), ('cafe:max_unit_price:2200', 32200),
+            ('delivery:max_daily_amount:14000', 18000), ('delivery:max_unit_price:14000', 18000),
+        ])
+
+    def test_ai_picks_are_validated_and_filled_with_server_values(self):
+        answer = json.dumps({
+            'summary': '카페·간식에 91,000원을 써서 가장 많아요.',
+            'picks': [
+                {'candidate_id': 'delivery:max_daily_amount:14000', 'rank': 2, 'reason': '배달을 하루 한 번으로',
+                 'tips': ['미리 장보기', '8,000원 아끼기']},
+                {'candidate_id': 'cafe:max_unit_price:999', 'rank': 1, 'reason': '목록에 없는 후보'},
+                {'candidate_id': 'cafe:max_unit_price:2200', 'rank': 1, 'reason': '비싼 음료만 바꾸면 돼요',
+                 'tips': ['작은 사이즈']},
+            ],
+        }, ensure_ascii=False)
+        call, calls = fake_ai([reply(tool_calls=[tool_call('find_joinable_challenges', {'category': 'cafe'})]),
+                               reply(answer)])
+        with mock.patch('coach.recommend.call_ai', call):
+            res = self.post()
+        self.assertEqual(res.status_code, 200)
+        data = res.data
+        self.assertEqual(data['status'], 'ok')
+        self.assertTrue(data['summary_by_ai'])
+        cards = data['recommendations']
+        self.assertEqual([c['candidate_id'] for c in cards], ['cafe:max_unit_price:2200',
+                                                              'delivery:max_daily_amount:14000'])
+        self.assertEqual((cards[0]['saving'], cards[0]['rule_value']), (32200, 2200))  # 금액은 서버 값
+        self.assertEqual(cards[1]['tips'], ['미리 장보기'])  # 금액이 들어간 팁은 버림
+        self.assertEqual(cards[0]['request'], {'category': self.cafe.id, 'start': self.body['start'],
+                                               'end': self.body['end'], 'rule_type': 'max_unit_price',
+                                               'rule_value': 2200})
+        self.assertEqual([s['tool'] for s in data['steps']],
+                         ['analyze_spending_patterns', 'build_challenge_candidates', 'find_joinable_challenges'])
+        # AI 에는 서버가 계산한 후보와 보조 도구만 보냄 (다른 사용자 데이터 없음)
+        first = calls[0][1]
+        self.assertIn('cafe:max_unit_price:2200', first['messages'][4]['content'])  # 서버가 넣은 후보 결과
+        self.assertEqual({t['function']['name'] for t in first['tools']},
+                         {'find_joinable_challenges', 'search_community_tips', 'find_cheap_restaurants',
+                          'search_products'})
+        run = AgentRun.objects.get(pk=data['run_id'])
+        self.assertEqual((run.user, run.kind, run.status, len(run.steps)),
+                         (self.user, 'challenge_recommendation', 'ok', 3))
+
+    def test_invented_amounts_are_not_shown(self):
+        answer = json.dumps({'summary': '한 달에 123,456원을 아낄 수 있어요.', 'picks': [
+            {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '5,000원 아껴요'}]}, ensure_ascii=False)
+        call, _ = fake_ai([reply(f'```json\n{answer}\n```')])
+        with mock.patch('coach.recommend.call_ai', call):
+            data = self.post().data
+        self.assertEqual(data['status'], 'ok')
+        self.assertFalse(data['summary_by_ai'])
+        self.assertTrue(data['summary'].startswith('30일 동안 32건, 206,000원을 썼어요.'))
+        card = data['recommendations'][0]
+        self.assertFalse(card['ai_written'])
+        self.assertNotIn('5,000원', card['reason'])
+
+    def test_fallback_when_ai_down_or_reply_invalid(self):
+        expected = ['cafe:max_count:1', 'delivery:max_daily_amount:14000', 'cafe:max_daily_amount:4000']
+        for side in [AIUnavailable('down'), None]:
+            call, _ = fake_ai([reply('추천할게요! 카페를 줄이세요.')])
+            patch = mock.patch('coach.recommend.call_ai', side_effect=side) if side else \
+                mock.patch('coach.recommend.call_ai', call)
+            with patch:
+                res = self.post()
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.data['status'], 'fallback')
+            self.assertTrue(res.data['notice'])
+            self.assertEqual([c['candidate_id'] for c in res.data['recommendations']], expected)
+        self.assertEqual(AgentRun.objects.filter(status='fallback').count(), 2)
+
+    def test_insufficient_records_skip_ai(self):
+        Expense.objects.create(user=self.other, category=self.cafe, title='라떼', amount=4500, spent_on=self.today)
+        with mock.patch('coach.recommend.call_ai') as ai:
+            data = self.post(self.other).data
+        ai.assert_not_called()
+        self.assertEqual(data['status'], 'insufficient')
+        self.assertEqual(data['recommendations'], [])
+        self.assertIn('1건', data['notice'])
+
+    def test_api_rules_and_runs_are_private(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post(self.url, self.body, format='json').status_code, 401)
+        self.assertEqual(self.post(body={'start': self.body['start']}).status_code, 400)
+        self.assertEqual(self.post(body={'start': self.body['end'], 'end': self.body['start']}).status_code, 400)
+        with mock.patch('coach.recommend.call_ai', side_effect=AIUnavailable('down')):
+            run_id = self.post().data['run_id']
+        self.client.force_authenticate(self.user)
+        listed = self.client.get('/api/v1/coach/runs/').data
+        self.assertEqual([r['id'] for r in listed], [run_id])
+        self.assertEqual(self.client.get(f'/api/v1/coach/runs/{run_id}/').data['steps'][0]['tool'],
+                         'analyze_spending_patterns')
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get('/api/v1/coach/runs/').data, [])
+        self.assertEqual(self.client.get(f'/api/v1/coach/runs/{run_id}/').status_code, 404)
+
+    def test_chat_is_recorded(self):
+        self.client.force_authenticate(self.user)
+        call, _ = fake_ai([reply('안녕하세요!')])
+        with mock.patch('coach.agent.call_ai', call):
+            self.client.post('/api/v1/coach/', {'message': '안녕'}, format='json')
+        run = AgentRun.objects.get(kind='chat')
+        self.assertEqual((run.status, run.input, run.output['answer']), ('ok', {'message': '안녕'}, '안녕하세요!'))
+
+    def test_new_tools_in_chat(self):
+        from .tools import TOOLS
+        from .agent import Context
+        ctx = Context()
+        out = TOOLS['simulate_challenge_rule']['fn'](self.user, ctx, 'cafe', 'max_unit_price', 2200, days=30)
+        self.assertEqual(out['saving'], 32200)
+        bad = agent.run_tool(self.user, ctx, 'simulate_challenge_rule',
+                             json.dumps({'category': 'cafe', 'rule_type': 'max_unit_price', 'rule_value': 2250}))
+        self.assertIn('100 단위', bad['error'])
+        self.assertEqual(TOOLS['analyze_spending_patterns']['fn'](self.user, ctx)['focus'], ['cafe', 'delivery'])

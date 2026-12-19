@@ -1,0 +1,154 @@
+<script setup>
+// AI 챌린지 추천: 서버가 패턴·후보·금액을 계산하고, AI 는 후보 중에서 골라 이유와 팁을 씁니다.
+// Agent 는 추천만 합니다. 챌린지 만들기·참여는 사용자가 버튼으로 직접 합니다.
+import { reactive, ref } from 'vue'
+import { recommendChallenges } from '@/api/coach'
+import PageHeader from '@/components/PageHeader.vue'
+import PeriodPicker from '@/components/PeriodPicker.vue'
+import ChallengeCreatePanel from '@/components/ChallengeCreatePanel.vue'
+import { addDays, percent, today, won } from '@/utils/format'
+import { errorMessage } from '@/utils/error'
+
+const STATUS = {
+  ok: { label: 'AI 추천', cls: 'text-bg-primary' },
+  fallback: { label: '규칙 기반 추천', cls: 'text-bg-warning' },
+  insufficient: { label: '기록 부족', cls: 'text-bg-secondary' },
+}
+
+const period = reactive({ start: addDays(today(), -29), end: today() })
+const data = ref(null)
+const loading = ref(false)
+const error = ref('')
+const creating = ref(null) // 만들기 패널을 연 추천의 candidate_id
+
+async function run() {
+  if (loading.value) return
+  loading.value = true
+  error.value = ''
+  creating.value = null
+  try {
+    data.value = (await recommendChallenges(period.start, period.end)).data
+  } catch (e) {
+    error.value = errorMessage(e, '추천을 받지 못했어요.')
+  } finally {
+    loading.value = false
+  }
+}
+
+const focusNames = () => {
+  const p = data.value.patterns
+  return p.categories.filter((c) => p.focus.includes(c.code))
+}
+const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `직전 기간 대비 ${rate >= 0 ? '+' : ''}${percent(rate)}`)
+</script>
+
+<template>
+  <PageHeader title="AI 챌린지 추천" icon="bi-stars"
+              subtitle="가계부 소비 패턴을 분석해 지킬 만한 챌린지 규칙을 골라 드려요">
+    <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>직접 시뮬레이션</RouterLink>
+  </PageHeader>
+
+  <div class="card mb-3"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <PeriodPicker v-model:start="period.start" v-model:end="period.end" />
+    <button type="button" class="btn btn-moi" :disabled="loading" data-test="run" @click="run">
+      <span v-if="loading" class="spinner-border spinner-border-sm me-1"></span>
+      {{ loading ? '분석하는 중... (최대 1분)' : data ? '다시 추천 받기' : '추천 받기' }}
+    </button>
+  </div></div>
+
+  <p v-if="error" class="text-danger small">{{ error }}</p>
+  <p v-if="!data && !loading" class="small text-secondary">
+    기간을 고르고 '추천 받기'를 누르세요. 금액은 모두 서버가 가계부로 계산하고, AI 는 계산된 후보 중에서 고르기만 해요.
+  </p>
+
+  <template v-if="data">
+    <div v-if="data.notice" class="alert small py-2" :class="data.status === 'fallback' ? 'alert-warning' : 'alert-secondary'" data-test="notice">
+      <i class="bi bi-info-circle me-1"></i>{{ data.notice }}
+    </div>
+
+    <!-- 패턴 요약 -->
+    <div class="card mb-3"><div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0">소비 패턴 요약</h6>
+        <span class="badge" :class="STATUS[data.status].cls" data-test="status">{{ STATUS[data.status].label }}</span>
+      </div>
+      <p class="mb-3" data-test="summary">{{ data.summary }}
+        <small class="text-secondary">({{ data.summary_by_ai ? 'AI 요약' : '규칙 요약' }})</small></p>
+      <div v-if="data.patterns.count" class="row g-2">
+        <div v-for="c in focusNames()" :key="c.code" class="col-md-4">
+          <div class="pattern">
+            <strong>{{ c.name }}</strong> <span class="text-secondary small">{{ percent(c.share) }} · {{ won(c.amount) }}</span>
+            <ul class="small mb-0 ps-3 mt-1">
+              <li>결제 {{ c.count }}건 (하루 평균 {{ c.daily_count }}건, {{ c.active_days }}일)</li>
+              <li>건당 중앙값 {{ won(c.median_unit) }} · 최고 {{ won(c.max_unit) }}</li>
+              <li>충동 소비 {{ percent(c.impulse_rate) }} · {{ c.top_weekday }}요일 집중 {{ percent(c.top_weekday_share) }}</li>
+              <li>{{ changeText(c.change_rate) }}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p class="small text-secondary mb-0 mt-2">기준: 내 가계부 {{ data.period.start }} ~ {{ data.period.end }} · 고정비(통신·구독)는 습관 챌린지 대상에서 빼요.</p>
+    </div></div>
+
+    <!-- 추천 카드 -->
+    <div v-for="r in data.recommendations" :key="r.candidate_id" class="card mb-3 rec" data-test="recommendation">
+      <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between gap-2">
+          <div>
+            <span class="badge text-bg-light me-1">{{ r.rank }}순위</span>
+            <span class="badge text-bg-light">{{ r.category.name }}</span>
+            <h5 class="fw-bold mt-2 mb-1">{{ r.rule_text }}</h5>
+          </div>
+          <div class="text-end">
+            <div class="small text-secondary">이 기간 기준 예상 절약액</div>
+            <div class="stat-value text-positive" data-test="saving">{{ won(r.saving) }}</div>
+            <div class="small text-secondary">{{ won(r.base_cost) }} → {{ won(r.expected_cost) }} · 월 {{ won(r.monthly_saving) }}</div>
+          </div>
+        </div>
+        <p class="mt-2 mb-1"><i class="bi me-1" :class="r.ai_written ? 'bi-stars text-moi' : 'bi-list-check'"></i>{{ r.reason }}</p>
+        <ul class="small mb-2">
+          <li v-for="tip in r.tips" :key="tip">{{ tip }}</li>
+        </ul>
+        <p class="small text-secondary mb-2">{{ r.assumption }} 예상값이에요.</p>
+        <div v-if="r.joinable.length" class="small mb-2">
+          참여할 수 있는 모임:
+          <RouterLink v-for="j in r.joinable" :key="j.id" :to="{ name: 'challenge', params: { id: j.id } }" class="me-2">
+            {{ j.title }} ({{ j.member_count }}명)
+          </RouterLink>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button v-if="creating !== r.candidate_id" type="button" class="btn btn-sm btn-moi" data-test="create" @click="creating = r.candidate_id">
+            이 규칙으로 만들기
+          </button>
+          <RouterLink :to="{ name: 'challenge-plan', query: { category: r.category.id } }" class="btn btn-sm btn-outline-secondary">시뮬레이션에서 조정</RouterLink>
+        </div>
+        <ChallengeCreatePanel v-if="creating === r.candidate_id" :request="r.request" :rule-text="r.rule_text" @close="creating = null" />
+      </div>
+    </div>
+
+    <div v-if="data.status === 'insufficient'" class="card mb-3"><div class="card-body small">
+      <p class="mb-2">기록이 적어도 <RouterLink to="/challenges/plan">챌린지 시뮬레이션</RouterLink>의 간편 입력으로 절약액을 계산할 수 있어요.</p>
+      <template v-if="data.popular?.length">
+        <strong>인기 모임</strong>
+        <ul class="mb-0">
+          <li v-for="p in data.popular" :key="p.id">
+            <RouterLink :to="{ name: 'challenge', params: { id: p.id } }">{{ p.title }}</RouterLink> · {{ p.category }} · {{ p.member_count }}명
+          </li>
+        </ul>
+      </template>
+    </div></div>
+
+    <!-- Agent 실행 단계 -->
+    <details class="small text-secondary mb-3" data-test="steps">
+      <summary>Agent 실행 단계 {{ data.steps.length }}개 · AI 호출 {{ data.usage.ai_calls }}회 (실행 기록 #{{ data.run_id }})</summary>
+      <ol class="mt-2 mb-0">
+        <li v-for="(s, i) in data.steps" :key="i">{{ s.label }} <code>{{ s.tool }}</code> {{ s.ok ? '' : '(실패)' }}</li>
+      </ol>
+    </details>
+  </template>
+</template>
+
+<style scoped>
+.pattern { background: #f5f7fb; border-radius: 12px; padding: 0.75rem; height: 100%; }
+.rec { border-left: 4px solid var(--moi-primary); }
+</style>

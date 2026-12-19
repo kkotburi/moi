@@ -10,9 +10,10 @@ import UserLink from '@/components/UserLink.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import Pagination from '@/components/Pagination.vue'
 import RelevanceBadge from '@/components/RelevanceBadge.vue'
+import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
-import { MAX_MEMBERS } from '@/utils/limits'
+import { MAX_MEMBERS, MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
 
 const STATUS = {
@@ -29,7 +30,7 @@ const challenge = ref(null)
 const members = ref([])
 const posts = ref({ results: [], next: null, previous: null })
 const postFilter = reactive({ relevance: '', page: 1 })
-const newPost = reactive({ title: '', content: '' })
+const newPost = reactive({ title: '', content: '', is_private: false })
 const posting = ref(false)
 const notice = ref('')
 const notFound = ref(false)
@@ -73,6 +74,11 @@ async function act(fn) {
   }
 }
 
+function leave() {
+  const msg = '모임을 나가면 새 기록과 글을 쓸 수 없어요. 지금까지의 기록과 글은 남고, 다시 참여할 수 있어요. 나갈까요?'
+  if (confirm(msg)) act(leaveChallenge)
+}
+
 async function remove() {
   if (acting.value || !confirm('챌린지를 삭제하면 모임 글과 댓글도 모두 지워져요. 삭제할까요?')) return
   acting.value = true
@@ -91,9 +97,11 @@ async function submitPost() {
   posting.value = true
   notice.value = ''
   try {
-    const { data } = await createChallengePost(id, newPost)
-    Object.assign(newPost, { title: '', content: '' })
-    notice.value = `AI 판단: ${data.relevance_display}${data.relevance_reason ? ` - ${data.relevance_reason}` : ''}`
+    const { data } = await createChallengePost(id, { ...newPost, is_private: challenge.value.is_solo || newPost.is_private })
+    Object.assign(newPost, { title: '', content: '', is_private: false })
+    notice.value = data.is_private
+      ? '비공개 메모로 저장했어요. 나만 볼 수 있어요.'
+      : `AI 판단: ${data.relevance_display}${data.relevance_reason ? ` - ${data.relevance_reason}` : ''}`
     postFilter.page = 1
     await Promise.all([loadPosts(), loadChallenge()])
   } catch (e) {
@@ -105,6 +113,11 @@ async function submitPost() {
 
 const progress = computed(() => (challenge.value ? periodProgress(challenge.value.start_on, challenge.value.end_on) : 0))
 const isCreator = computed(() => auth.user?.id === challenge.value?.creator.id)
+// 규칙이 있는 챌린지만 '성공 캘린더' 탭이 있음 (?tab=feed | calendar)
+const tab = computed(() => (challenge.value?.rule_type && route.query.tab === 'calendar' ? 'calendar' : 'feed'))
+function setTab(name) {
+  router.replace({ query: { ...route.query, tab: name } })
+}
 const isFull = computed(() => challenge.value?.max_members && challenge.value.member_count >= challenge.value.max_members)
 
 // 정원 바로 수정 (방장만)
@@ -153,7 +166,8 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <div class="d-flex flex-wrap gap-2 mb-3">
           <span class="badge text-bg-light"><i class="bi bi-tag me-1"></i>{{ challenge.category_name }}</span>
           <span class="badge" :class="STATUS[challenge.status].cls">{{ STATUS[challenge.status].label }}</span>
-          <span v-if="!challenge.is_recruiting || isFull" class="badge text-bg-danger">모집 마감</span>
+          <span v-if="challenge.is_solo" class="badge text-bg-info"><i class="bi bi-person me-1"></i>혼자 하기</span>
+          <span v-else-if="!challenge.is_recruiting || isFull" class="badge text-bg-danger">모집 마감</span>
           <span v-if="challenge.is_member" class="badge text-bg-success"><i class="bi bi-check2 me-1"></i>참여 중</span>
         </div>
         <h3 class="fw-bold mb-2">{{ challenge.title }}</h3>
@@ -169,7 +183,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           </div></div>
           <div class="col-6 col-md-3"><div class="info">
             <i class="bi bi-cash-coin"></i><span class="label">얼마나</span>
-            <strong class="text-moi">{{ challenge.target_amount ? won(challenge.target_amount) : (challenge.target_text || '-') }}</strong>
+            <strong class="text-moi">{{ challenge.rule_text || (challenge.target_amount ? won(challenge.target_amount) : (challenge.target_text || '-')) }}</strong>
           </div></div>
           <div class="col-6 col-md-3"><div class="info">
             <i class="bi bi-calendar3"></i><span class="label">얼마동안</span><strong>{{ challenge.duration_days }}일</strong>
@@ -190,9 +204,9 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <p v-if="challenge.description" class="pre-wrap mb-4">{{ challenge.description }}</p>
 
         <div class="d-flex flex-wrap gap-2 align-items-center">
-          <button v-if="!challenge.is_member" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
+          <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button v-else-if="!isCreator" type="button" class="btn btn-outline-secondary" :disabled="acting" @click="act(leaveChallenge)">모임 나가기</button>
+          <button v-else-if="challenge.is_member && !isCreator" type="button" class="btn btn-outline-secondary" :disabled="acting" data-test="leave" @click="leave">모임 나가기</button>
           <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="acting" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge)">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
@@ -203,10 +217,23 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         </div>
       </div></div>
 
+      <ul v-if="challenge.rule_type" class="nav nav-pills mb-3">
+        <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">{{ challenge.is_solo ? '내 메모' : '모임 게시판' }}</button></li>
+        <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'calendar' }" data-test="tab-calendar" @click="setTab('calendar')">성공 캘린더</button></li>
+      </ul>
+
+      <template v-if="tab === 'calendar'">
+        <ChallengeCalendar v-if="challenge.is_member" :challenge-id="id" :start-on="challenge.start_on" :end-on="challenge.end_on" />
+        <div v-else class="card"><div class="card-body small text-secondary">
+          <i class="bi bi-lock me-1"></i>모임에 참여하면 매일 기록하고 성공 캘린더를 볼 수 있어요.
+        </div></div>
+      </template>
+
+      <template v-else>
       <!-- 모임 게시판 -->
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0">모임 게시판 <span class="text-moi">{{ challenge.post_count }}</span></h5>
-        <select v-model="postFilter.relevance" class="form-select form-select-sm w-auto">
+        <h5 class="fw-bold mb-0">{{ challenge.is_solo ? '내 메모' : '모임 게시판' }} <span v-if="!challenge.is_solo" class="text-moi">{{ challenge.post_count }}</span></h5>
+        <select v-if="!challenge.is_solo" v-model="postFilter.relevance" class="form-select form-select-sm w-auto">
           <option value="">전체 글</option>
           <option value="related">관련 있음</option>
           <option value="unknown">판단 보류</option>
@@ -216,11 +243,19 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
       <div v-if="challenge.is_member" class="card mb-3 composer"><div class="card-body">
         <form @submit.prevent="submitPost">
           <input v-model="newPost.title" class="form-control mb-2 fw-semibold" maxlength="100" placeholder="제목 (예: 3일차 인증)" required />
-          <textarea v-model="newPost.content" class="form-control mb-3" rows="3" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required></textarea>
+          <textarea v-model="newPost.content" class="form-control mb-1" rows="3" :maxlength="MAX_POST_LENGTH" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required></textarea>
+          <div class="small text-secondary text-end mb-2" data-test="post-length">{{ newPost.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
           <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 관련 있는 글인지 확인해요. 관련 없는 글은 올라가지 않아요.</span>
+            <span v-if="challenge.is_solo" class="small text-secondary"><i class="bi bi-lock me-1"></i>혼자 하기 챌린지의 글은 나만 보는 메모로 저장돼요.</span>
+            <template v-else>
+              <div class="form-check mb-0">
+                <input id="post-private" v-model="newPost.is_private" type="checkbox" class="form-check-input" />
+                <label class="form-check-label small" for="post-private">나만 보기 (비공개 메모)</label>
+              </div>
+              <span v-if="!newPost.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 관련 있는 글인지 확인해요. 관련 없는 글은 올라가지 않아요.</span>
+            </template>
             <button type="submit" class="btn btn-moi ms-auto" :disabled="posting">
-              <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? 'AI 확인 중' : '글 올리기' }}
+              <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? '저장 중' : (challenge.is_solo || newPost.is_private ? '메모 저장' : '글 올리기') }}
             </button>
           </div>
           <p v-if="notice" class="small notice mt-3 mb-0">{{ notice }}</p>
@@ -238,18 +273,23 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           <div class="flex-grow-1 min-w-0">
             <div class="d-flex justify-content-between gap-2">
               <span class="fw-semibold text-truncate">{{ p.title }}</span>
-              <RelevanceBadge :relevance="p.relevance" :label="p.relevance_display" />
+              <span v-if="p.is_private" class="badge text-bg-secondary"><i class="bi bi-lock me-1"></i>비공개</span>
+              <RelevanceBadge v-else :relevance="p.relevance" :label="p.relevance_display" />
             </div>
             <p class="small text-secondary mb-1 text-truncate">{{ p.content }}</p>
             <div class="small text-secondary">
               {{ p.author.nickname || p.author.username }} · {{ relativeTime(p.created_at) }}
-              <span class="ms-2"><i class="bi bi-chat me-1"></i>{{ p.comment_count }}</span>
+              <template v-if="!p.is_private">
+                <span class="ms-2"><i class="bi bi-chat me-1"></i>{{ p.comment_count }}</span>
+                <span class="ms-2"><i class="bi me-1" :class="p.is_liked ? 'bi-heart-fill text-negative' : 'bi-heart'"></i>{{ p.like_count }}</span>
+              </template>
             </div>
           </div>
         </RouterLink>
         <div v-if="!posts.results.length && !postsError" class="list-group-item small text-secondary text-center py-4">아직 글이 없어요.</div>
       </div>
       <Pagination :page="postFilter.page" :has-next="!!posts.next" :has-prev="!!posts.previous" @change="(p) => (postFilter.page = p)" />
+      </template>
     </div>
 
     <div class="col-lg-4">
@@ -259,7 +299,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
             멤버 <span class="text-moi">{{ members.length }}</span>
             <span class="text-secondary fw-normal ms-1">/ {{ challenge.max_members ? `${challenge.max_members}명` : '제한 없음' }}</span>
           </h6>
-          <button v-if="isCreator && !capEditing" class="btn btn-link btn-sm p-0 text-decoration-none" @click="startCapEdit">
+          <button v-if="isCreator && !capEditing && !challenge.is_solo" class="btn btn-link btn-sm p-0 text-decoration-none" @click="startCapEdit">
             <i class="bi bi-pencil me-1"></i>정원 수정
           </button>
         </div>

@@ -130,7 +130,9 @@ watch(savedPage, loadSaved, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="절약 시뮬레이션" icon="bi-calculator" subtitle="지난 기간의 실제 지출을 기준으로, 카테고리별로 얼마까지 줄이면 얼마를 아낄 수 있는지 계산해요 (횟수가 아니라 금액 기준)" />
+  <PageHeader title="절약 시뮬레이션" icon="bi-calculator" subtitle="지난 기간의 실제 지출을 기준으로, 카테고리별로 얼마까지 줄이면 얼마를 아낄 수 있는지 계산해요 (횟수가 아니라 금액 기준)">
+    <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>챌린지 시뮬레이션</RouterLink>
+  </PageHeader>
 
   <div class="card mb-4"><div class="card-body">
     <div class="mb-3"><PeriodPicker v-model:start="period.start" v-model:end="period.end" /></div>

@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createPost, fetchPost, updatePost } from '@/api/posts'
 import { errorMessage } from '@/utils/error'
+import { MAX_POST_LENGTH } from '@/utils/limits'
 import PageHeader from '@/components/PageHeader.vue'
 
 const route = useRoute()
@@ -55,8 +56,8 @@ async function submit() {
       </div>
       <form class="card" @submit.prevent="submit"><div class="card-body p-4">
         <input v-model="form.title" class="form-control form-control-lg fw-bold mb-3" maxlength="100" placeholder="제목을 입력하세요" required />
-        <textarea v-model="form.content" class="form-control mb-1" rows="12" placeholder="내용을 입력하세요" required></textarea>
-        <div class="small text-secondary text-end mb-3">{{ form.content.length }}자</div>
+        <textarea v-model="form.content" class="form-control mb-1" rows="12" :maxlength="MAX_POST_LENGTH" placeholder="내용을 입력하세요" required></textarea>
+        <div class="small text-secondary text-end mb-3">{{ form.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
         <p v-if="error" class="text-danger small">{{ error }}</p>
         <div class="d-flex gap-2 justify-content-end">
           <button type="button" class="btn btn-outline-secondary" @click="router.back()">취소</button>

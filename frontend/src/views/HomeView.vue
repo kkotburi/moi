@@ -157,7 +157,10 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
   <section>
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h5 class="fw-bold mb-0">지금 인기 있는 챌린지</h5>
-      <RouterLink to="/challenges" class="small fw-semibold">전체 보기 <i class="bi bi-chevron-right"></i></RouterLink>
+      <span class="d-flex gap-3">
+        <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="small fw-semibold"><i class="bi bi-sliders me-1"></i>규칙으로 절약액 계산</RouterLink>
+        <RouterLink to="/challenges" class="small fw-semibold">전체 보기 <i class="bi bi-chevron-right"></i></RouterLink>
+      </span>
     </div>
     <LoadState :loading="loading" :error="error" @retry="loadPopular">
       <div v-if="popular.length" class="row g-3">

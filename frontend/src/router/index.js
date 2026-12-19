@@ -28,6 +28,8 @@ const routes = [
   { path: '/simulation', name: 'simulation', component: () => import('@/views/SimulationView.vue'), meta: { requiresAuth: true } },
   // 챌린지
   { path: '/challenges', name: 'challenges', component: () => import('@/views/ChallengeListView.vue') },
+  { path: '/challenges/plan', name: 'challenge-plan', component: () => import('@/views/ChallengePlanView.vue'), meta: { requiresAuth: true } },
+  { path: '/challenges/recommend', name: 'challenge-recommend', component: () => import('@/views/ChallengeRecommendView.vue'), meta: { requiresAuth: true } },
   { path: '/challenges/new', name: 'challenge-new', component: () => import('@/views/ChallengeFormView.vue'), meta: { requiresAuth: true } },
   { path: '/challenges/:id', name: 'challenge', component: () => import('@/views/ChallengeDetailView.vue') },
   { path: '/challenges/:id/edit', name: 'challenge-edit', component: () => import('@/views/ChallengeFormView.vue'), meta: { requiresAuth: true } },

@@ -83,6 +83,7 @@ scrollDown()
       <button v-if="messages.length" class="btn btn-sm btn-outline-secondary" :disabled="loading" @click="reset">
         <i class="bi bi-plus-lg me-1"></i>새 대화
       </button>
+      <RouterLink to="/challenges/recommend" class="btn btn-sm btn-outline-secondary"><i class="bi bi-stars me-1"></i>AI 챌린지 추천</RouterLink>
     </PageHeader>
 
     <div class="card">
