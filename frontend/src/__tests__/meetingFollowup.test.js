@@ -28,12 +28,22 @@ describe('소비 분석', () => {
     fetchBenchmark.mockResolvedValue({ data: { available: false, message: '' } })
   })
 
-  it("기본 기간은 '이번 달'", async () => {
+  it("기본 기간은 '이번 달'이고, 나의 물가상승률을 한 문장으로 풀어 줌", async () => {
     fetchInflation.mockResolvedValue({ data: {
       available: true, base_month: '2026-11', overall_rate: 0.018, my_rate: 0.021, groups: [],
     } })
     const w = mount(AnalysisView, { global: { stubs } })
     await flushPromises()
     expect(fetchSummary.mock.calls[0][0]).toEqual({ start: firstDayOfMonth(), end: today() })
+    expect(w.get('[data-test=inflation-sentence]').text()).toBe(
+      '내가 돈을 쓰는 곳 기준으로, 물가가 1년 전보다 2.1% 올랐어요. 1년 전에 1만 원이던 소비가 지금은 약 10,210원이에요. 전체 물가보다 더 많이 올랐어요.',
+    )
+  })
+
+  it('기록이 없어 내 물가가 없으면 문장을 보이지 않음', async () => {
+    fetchInflation.mockResolvedValue({ data: { available: true, base_month: '2026-11', overall_rate: 0.018, my_rate: null, groups: [] } })
+    const w = mount(AnalysisView, { global: { stubs } })
+    await flushPromises()
+    expect(w.find('[data-test=inflation-sentence]').exists()).toBe(false)
   })
 })
