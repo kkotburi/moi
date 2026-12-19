@@ -172,6 +172,20 @@ class ChallengeCommentSerializer(serializers.ModelSerializer):
         read_only_fields = ('post',)
 
 
+class AuthoredPostSerializer(serializers.ModelSerializer):
+    """프로필의 '작성한 글' 한 줄: 어느 챌린지에 쓴 글인지 함께"""
+    challenge_title = serializers.CharField(source='challenge.title', read_only=True)
+    relevance_display = serializers.CharField(source='get_relevance_display', read_only=True)
+    comment_count = serializers.IntegerField(read_only=True)
+    like_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = ChallengePost
+        fields = ('id', 'challenge', 'challenge_title', 'title', 'content', 'is_private', 'relevance',
+                  'relevance_display', 'comment_count', 'like_count', 'created_at')
+        read_only_fields = fields
+
+
 class ChallengePostSerializer(serializers.ModelSerializer):
     author = UserBriefSerializer(read_only=True)
     relevance_display = serializers.CharField(source='get_relevance_display', read_only=True)

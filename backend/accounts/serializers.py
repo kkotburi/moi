@@ -71,7 +71,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     follower_count = serializers.IntegerField(source='followers.count', read_only=True)
     following_count = serializers.IntegerField(source='followings.count', read_only=True)
     post_count = serializers.IntegerField(source='posts.count', read_only=True)
-    challenge_count = serializers.IntegerField(source='joined_challenges.count', read_only=True)
+    challenge_count = serializers.SerializerMethodField()
     is_following = serializers.SerializerMethodField()
 
     class Meta:
@@ -80,6 +80,14 @@ class ProfileSerializer(serializers.ModelSerializer):
             'id', 'username', 'nickname', 'bio', 'spending_type', 'date_joined',
             'follower_count', 'following_count', 'post_count', 'challenge_count', 'is_following',
         )
+
+    def get_challenge_count(self, obj):
+        """지금 참여 중인 챌린지 수 (나간 모임 제외). 남의 혼자 하기 챌린지는 세지 않음 — 프로필 '참여한 챌린지' 목록과 같게"""
+        qs = obj.memberships.filter(left_at__isnull=True)
+        user = self.context['request'].user
+        if not (user.is_authenticated and user.pk == obj.pk):
+            qs = qs.filter(challenge__is_solo=False)
+        return qs.count()
 
     def get_is_following(self, obj):
         user = self.context['request'].user
