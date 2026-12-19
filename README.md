@@ -252,6 +252,23 @@ python -X utf8 manage.py collect_data
 - 참가격은 하루 호출 한도가 2,000회입니다. 가격 조회는 **상품 수 × 조사일 수**만큼 부르므로 상품 557개면 조사일 2~3번이 적당합니다.
 - 받은 데이터를 fixture로 남기려면 `python -X utf8 manage.py dumpdata prices stats --indent 2 -o data_fixture.json` (PowerShell의 `>`는 글자가 깨질 수 있어 `-o`를 씁니다).
 
+### 실제 데이터 fixture (NF1303)
+
+CSV나 키 없이 바로 넣을 수 있게 실제 공공데이터를 fixture로 저장소에 넣어 두었습니다.
+
+```powershell
+python -X utf8 manage.py loaddata good_price_shops
+```
+
+| 파일 | 출처 · 기준일 · 이용 조건 | 원본 | 제외(사유) | 유효 |
+|---|---|---|---|---|
+| `prices/fixtures/good_price_shops.json` | 행정안전부 착한가격업소 현황 ([공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)), CSV `행정안전부_착한가격업소 현황_20260930.csv`, 기준일 2026-09-30, 분기 갱신, 이용허락범위 제한 없음 | 가게 12,935줄 | 1줄 (업소명·주소가 같은 중복) | **가게 12,934곳** |
+| (같은 파일) | 위와 같음 | 메뉴 칸 26,260개 | 6개 (가격이 숫자가 아니거나 비어 있음) | **메뉴 26,254개** |
+
+- 500건 집계 단위는 **착한가격업소 가게**(12,934건)로 합니다. 메뉴는 가게에 딸린 값입니다.
+- `load_sample`의 예시 가게(이름 끝 `(예시)`)는 fixture에 넣지 않았고 집계에서도 뺐습니다. fixture의 pk는 100001부터라 샘플 데이터와 겹치지 않습니다.
+- 원본 CSV(`backend/data/raw/`)는 Git에 올리지 않습니다. 새 분기 자료가 나오면 `import_shops`로 넣은 뒤 fixture를 다시 만듭니다.
+
 ### 3. 키를 받은 뒤 꼭 확인할 것
 
 공개 문서만으로는 다음 값을 확인하지 못해서 **설정으로 바꿀 수 있게** 두었습니다. 처음 받을 때 `--check`로 응답을 보고, 다르면 `.env`만 고치면 됩니다.
