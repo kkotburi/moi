@@ -55,6 +55,8 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `docs/git-workflow` | `origin/develop` | Git 협업 규칙과 AGENTS.md 작업 지침 문서화, 주제 단위 브랜치 규칙 정리 | [#1](https://github.com/kkotburi/moi/pull/1), [후속 PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fgit-workflow) |
 | `docs/git-branch-log` | `origin/develop` | 브랜치 표 갱신 규칙 정리와 #1 기록 추가 | [#2](https://github.com/kkotburi/moi/pull/2) |
 | `fix/simulation-list-requests` | `origin/develop` | 시뮬레이션 계산·저장 일치와 절약·증가 표시, 목록 페이지 이동, 요청 중복·실패 처리 | [#4](https://github.com/kkotburi/moi/pull/4) |
+| `feat/challenge-rule-simulation` | `origin/develop` | 카테고리 규칙 챌린지 시뮬레이션, 일일 기록·성공 캘린더, 챌린지 추천 Agent, 혼자 하기·나가기·비공개 메모·글 좋아요, 가계부에서 불러오기 | [#5](https://github.com/kkotburi/moi/pull/5) |
+| `feat/good-price-fixture` | `origin/develop` | 착한가격업소 실제 데이터 fixture(NF1303)와 참가격 API 주소 보완 | [#6](https://github.com/kkotburi/moi/pull/6) |
 
 ## 구성
 
