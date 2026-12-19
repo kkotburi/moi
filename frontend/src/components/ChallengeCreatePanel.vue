@@ -55,7 +55,8 @@ async function submit() {
       is_recruiting: team.value,
       max_members: team.value ? null : 1,
     })
-    router.push({ name: 'challenge', params: { id: data.id }, query: { tab: 'feed' } })
+    // 규칙 챌린지는 오늘부터 기록하므로 성공 캘린더로 바로 보냄
+    router.push({ name: 'challenge', params: { id: data.id }, query: { tab: 'calendar' } })
   } catch (e) {
     error.value = errorMessage(e, '챌린지를 만들지 못했어요.')
   } finally {

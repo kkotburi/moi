@@ -9,7 +9,7 @@ const { fetchCategories } = await import('@/api/ledger')
 const { previewRule, fetchChallenges } = await import('@/api/challenges')
 const { default: ChallengePlanView } = await import('@/views/ChallengePlanView.vue')
 
-const CATEGORIES = [{ id: 1, code: 'eating_out', name: '외식' }, { id: 4, code: 'cafe', name: '카페·간식' }]
+const CATEGORIES = [{ id: 1, code: 'eating_out', name: '외식' }, { id: 4, code: 'cafe', name: '카페·간식' }, { id: 6, code: 'telecom', name: '통신' }]
 const RANGES = {
   max_unit_price: { available: true, min: 100, max: 4900, step: 100 },
   max_count: { available: true, min: 0, max: 1, step: 1 },
@@ -56,7 +56,8 @@ describe('챌린지 시뮬레이션', () => {
     expect(previewRule.mock.calls[1][0]).toMatchObject({ category: 4, rule_type: 'max_unit_price', rule_value: 2500 })
     expect(w.get('[data-test=base-cost]').text()).toBe('170,000원')
     expect(w.get('[data-test=saving]').text()).toBe('85,000원')
-    expect(w.get('[data-test=no-comparison]').text()).toContain('비교할 통계가 없어요')
+    expect(w.find('[data-test=comparison]').exists()).toBe(false) // 비교 통계가 없으면 칸을 숨김
+    expect(w.get('[data-test=frequency]').text()).toBe('하루 2건')
   })
 
   it('슬라이더를 움직이면 지난 결과를 지우고 잠시 뒤 한 번만 다시 계산함', async () => {
@@ -94,5 +95,39 @@ describe('챌린지 시뮬레이션', () => {
     await w.findAll('button').find((b) => b.text() === '간편 입력으로 계산하기').trigger('click')
     await flushPromises()
     expect(previewRule.mock.calls[1][0].quick).toEqual({ daily_count: '1.0', unit_price: 5000 })
+  })
+
+  it('고정비(통신·구독)는 카테고리 칩에서 빼고 안내만 보여 줌', async () => {
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
+    const w = await render()
+    const chips = w.findAll('.chip').map((c) => c.text())
+    expect(chips).toEqual(['외식', '카페·간식'])
+    expect(w.get('[data-test=fixed-cost-note]').text()).toContain('고정비')
+  })
+
+  it('카테고리를 바꾸면 앞에서 정한 목표 값을 버리고 새 범위의 가운데 값으로 계산함', async () => {
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
+    const w = await render()
+    vi.useFakeTimers()
+    previewRule.mockResolvedValueOnce(withResult(4000, 50000))
+    await w.get('input[type=range]').setValue(4000)
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    vi.useRealTimers()
+
+    const eatingRanges = { ...RANGES, max_unit_price: { available: true, min: 1000, max: 21000, step: 1000 } }
+    previewRule.mockResolvedValueOnce({ data: base({ ranges: eatingRanges }) }).mockResolvedValueOnce(withResult(11000, 85000))
+    await w.findAll('.chip').find((c) => c.text() === '외식').trigger('click')
+    await flushPromises()
+    const last = previewRule.mock.calls.at(-1)[0]
+    expect(last).toMatchObject({ category: 1, rule_type: 'max_unit_price', rule_value: 11000 }) // 4,000원이 아니라 가운데 값
+  })
+
+  it('하루 1건이 안 되면 주 단위 건수로, 30일 기간이면 30일 환산을 숨김', async () => {
+    const quiet = base({ days: 30, baseline: { ...base().baseline, daily_count: 0.77 } })
+    previewRule.mockResolvedValueOnce({ data: quiet }).mockResolvedValueOnce({ data: { ...withResult(2500, 85000).data, days: 30 } })
+    const w = await render()
+    expect(w.get('[data-test=frequency]').text()).toBe('주 5.4건')
+    expect(w.find('[data-test=monthly]').exists()).toBe(false)
   })
 })
