@@ -18,6 +18,37 @@ async function render() {
   return w
 }
 
+describe('혼자 하기 → 함께하기', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    route.params = { id: '40' }
+    fetchCategories.mockResolvedValue({ data: CATEGORIES })
+  })
+
+  it('혼자 하던 챌린지에서 혼자 하기를 끄면 글이 공개된다고 알림', async () => {
+    fetchChallenge.mockResolvedValue({ data: {
+      id: 40, title: '혼자 커피', category: 4, what: 'x', description: '', start_on: '2026-12-19', end_on: '2026-12-25',
+      target_amount: null, target_text: '', max_members: 1, is_recruiting: false, is_solo: true, post_count: 3,
+    } })
+    const w = await render()
+    expect(w.find('[data-test=public-notice]').exists()).toBe(false)
+    await w.get('#solo').setValue(false)
+    expect(w.get('[data-test=public-notice]').text()).toContain('지금까지 쓴 게시판 글 3개가 다른 사람에게 공개돼요.')
+    await w.get('#solo').setValue(true)
+    expect(w.find('[data-test=public-notice]').exists()).toBe(false)
+  })
+
+  it('글이 없으면 개수 없이 알림', async () => {
+    fetchChallenge.mockResolvedValue({ data: {
+      id: 40, title: '혼자 커피', category: 4, what: 'x', description: '', start_on: '2026-12-19', end_on: '2026-12-25',
+      target_amount: null, target_text: '', max_members: 1, is_recruiting: false, is_solo: true, post_count: 0,
+    } })
+    const w = await render()
+    await w.get('#solo').setValue(false)
+    expect(w.get('[data-test=public-notice]').text()).toContain('지금까지 쓴 게시판 글이 다른 사람에게 공개돼요.')
+  })
+})
+
 describe('챌린지 만들기: 카테고리 필수', () => {
   beforeEach(() => {
     vi.clearAllMocks()

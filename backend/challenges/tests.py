@@ -607,12 +607,20 @@ class SoloLeavePrivateTests(APITestCase):
         self.assertIn('혼자 커피', titles(self.owner))
         self.assertNotIn('혼자 커피', titles(self.friend))
         self.assertEqual(self.as_user(self.friend).post(self.members_url(solo['id'])).status_code, 400)
-        # 혼자 하기 방의 글은 항상 비공개, AI 판단 없음
-        with mock.patch('challenges.services.call_ai') as ai:
-            post = self.as_user(self.owner).post(f"/api/v1/challenges/{solo['id']}/posts/",
-                                                 {'title': '메모', 'content': '오늘은 참음'}, format='json').data
-        ai.assert_not_called()
-        self.assertTrue(post['is_private'])
+        # 혼자 하기도 같은 게시판 (12/19 회의): 공개 글로 저장되지만 혼자 하는 동안은 만든 사람만 봄
+        posts_url = f"/api/v1/challenges/{solo['id']}/posts/"
+        with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'}):
+            post = self.as_user(self.owner).post(posts_url, {'title': '1일차', 'content': '오늘은 참음'},
+                                                 format='json').data
+        self.assertFalse(post['is_private'])
+        self.assertEqual(len(self.as_user(self.owner).get(posts_url).data['results']), 1)
+        self.assertEqual(self.as_user(self.friend).get(posts_url).data['results'], [])
+        self.assertEqual(self.as_user(self.friend).get(f"{posts_url}{post['id']}/").status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(posts_url).data['results'], [])
+        # 함께하기(모집)로 바꾸면 공개
+        self.as_user(self.owner).patch(f"/api/v1/challenges/{solo['id']}/", {'is_solo': False}, format='json')
+        self.assertEqual(len(self.as_user(self.friend).get(posts_url).data['results']), 1)
 
     def test_switch_to_solo_only_without_other_members(self):
         url = f'/api/v1/challenges/{self.team}/'
