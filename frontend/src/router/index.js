@@ -20,9 +20,9 @@ const routes = [
   // 소비 MBTI
   { path: '/mbti', name: 'mbti', component: () => import('@/views/MbtiView.vue'), meta: { requiresAuth: true } },
   { path: '/mbti/quiz', name: 'mbti-quiz', component: () => import('@/views/MbtiQuizView.vue'), meta: { requiresAuth: true } },
-  // 시뮬레이션
   { path: '/coach', name: 'coach', component: () => import('@/views/CoachView.vue'), meta: { requiresAuth: true } },
-  { path: '/simulation', name: 'simulation', component: () => import('@/views/SimulationView.vue'), meta: { requiresAuth: true } },
+  // 시뮬레이션은 하나로 합침: 예전 주소(/simulation)는 규칙 시뮬레이션으로 보냄
+  { path: '/simulation', redirect: { name: 'challenge-plan' } },
   // 챌린지
   { path: '/challenges', name: 'challenges', component: () => import('@/views/ChallengeListView.vue') },
   { path: '/challenges/plan', name: 'challenge-plan', component: () => import('@/views/ChallengePlanView.vue'), meta: { requiresAuth: true } },

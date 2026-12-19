@@ -19,7 +19,7 @@ const joinedCount = ref(0)
 const FEATURES = [
   { to: '/ledger', icon: 'bi-journal-text', title: '가계부', desc: '기간을 정해 지출을 기록하고 계획·충동 소비를 나눠 봐요.' },
   { to: '/analysis', icon: 'bi-pie-chart', title: '소비 분석', desc: '같은 가구원 수 평균과 비교하고 나만의 물가상승률을 확인해요.' },
-  { to: '/simulation', icon: 'bi-calculator', title: '절약 시뮬레이션', desc: '지난 지출을 기준으로 목표 금액을 정하면 1년 절약액을 계산해요.' },
+  { to: '/challenges/plan', icon: 'bi-calculator', title: '시뮬레이션', desc: '카테고리와 규칙을 정하면 1년 절약액을 계산하고 바로 챌린지로 만들어요.' },
   { to: '/mbti', icon: 'bi-person-badge', title: '소비 MBTI', desc: '가계부를 AI가 분석하거나 간이 검사로 성향을 알아봐요.' },
   { to: '/products', icon: 'bi-basket', title: '생필품 가격', desc: '마트·편의점·시장 가격을 비교하고 더 싼 상품을 찾아요.' },
   { to: '/shops', icon: 'bi-shop', title: '착한가격 식당', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
@@ -27,6 +27,8 @@ const FEATURES = [
 
 // 줄여 보자고 할 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
 const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code) && c.code !== 'groceries'))
+// 생필품은 줄이기 대신 더 싼 가격으로 안내 (12/19 회의 15번)
+const groceries = computed(() => summary.value?.by_category?.find((c) => c.code === 'groceries' && c.amount > 0))
 const impulseRate = computed(() => (summary.value?.total ? summary.value.impulse_amount / summary.value.total : 0))
 
 const { loading, error, run } = useLoader()
@@ -65,7 +67,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           <RouterLink :to="auth.isLoggedIn ? '/ledger' : '/signup'" class="btn btn-light btn-lg fw-bold text-primary px-4">
             {{ auth.isLoggedIn ? '가계부 쓰기' : '무료로 시작하기' }}
           </RouterLink>
-          <RouterLink to="/simulation" class="btn btn-outline-light btn-lg px-4">절약 시뮬레이션</RouterLink>
+          <RouterLink to="/challenges/plan" class="btn btn-outline-light btn-lg px-4">시뮬레이션</RouterLink>
         </div>
       </div>
       <div class="col-lg-5">
@@ -94,6 +96,10 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
             <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(Math.round(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
             <span v-else><span class="badge text-bg-light me-1">예시</span>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
           </div>
+          <RouterLink v-if="auth.isLoggedIn && groceries" to="/products" class="saving-tip groceries-tip mt-2" data-test="groceries-tip">
+            <i class="bi bi-basket"></i>
+            <span>{{ groceries.name }} {{ won(groceries.amount) }}, 같은 물건을 더 싸게 살 수 있는지 가격 비교하기 →</span>
+          </RouterLink>
         </div>
       </div>
     </div>
@@ -206,4 +212,6 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
   background: var(--moi-positive-soft); color: #075e43; border-radius: 12px; padding: 0.7rem 0.85rem;
 }
 .saving-tip i { font-size: 1.1rem; }
+.groceries-tip { background: #f5f7fa; color: var(--moi-text); text-decoration: none; }
+.groceries-tip:hover { background: #eceff3; }
 </style>
