@@ -45,7 +45,7 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
 <template>
   <PageHeader title="AI 챌린지 추천" icon="bi-stars"
               subtitle="가계부 소비 패턴을 분석해 지킬 만한 챌린지 규칙을 골라 드려요">
-    <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>직접 시뮬레이션</RouterLink>
+    <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-calculator me-1"></i>직접 시뮬레이션</RouterLink>
   </PageHeader>
 
   <div class="card mb-3"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -127,7 +127,7 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
     </div>
 
     <div v-if="data.status === 'insufficient'" class="card mb-3"><div class="card-body small">
-      <p class="mb-2">기록이 적어도 <RouterLink to="/challenges/plan">챌린지 시뮬레이션</RouterLink>의 간편 입력으로 절약액을 계산할 수 있어요.</p>
+      <p class="mb-2">기록이 적어도 <RouterLink to="/challenges/plan">절약 시뮬레이션</RouterLink>의 간편 입력으로 절약액을 계산할 수 있어요.</p>
       <template v-if="data.popular?.length">
         <strong>인기 모임</strong>
         <ul class="mb-0">
