@@ -115,9 +115,15 @@ loadExtras()
     </div>
     <!-- 결과에서 바로 실천으로: 지금 참여할 수 있는 챌린지 -->
     <template v-if="recommended.length">
-      <h6 class="fw-bold mt-4 mb-2" data-test="recommended">바로 시작해 볼 챌린지</h6>
+      <div class="d-flex flex-wrap align-items-baseline gap-2 mt-4 mb-2">
+        <h6 class="fw-bold mb-0" data-test="recommended">나에게 맞는 추천 챌린지</h6>
+        <span class="small text-secondary">최근 30일 소비 기록과 소비 MBTI 기준</span>
+      </div>
       <div class="row g-3">
-        <div v-for="c in recommended" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+        <div v-for="c in recommended" :key="c.id" class="col-md-4">
+        <ChallengeCard :challenge="c" />
+        <p v-if="c.reason" class="small text-secondary mt-1 mb-0" data-test="recommend-reason"><i class="bi bi-lightbulb me-1"></i>{{ c.reason }}</p>
+      </div>
       </div>
     </template>
     <div class="d-flex flex-wrap gap-2 mt-3">
