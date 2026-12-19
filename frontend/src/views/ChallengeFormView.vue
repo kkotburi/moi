@@ -12,6 +12,8 @@ const route = useRoute()
 const router = useRouter()
 const isEdit = !!route.params.id
 const categories = ref([])
+const categoryError = ref(false) // 카테고리 목록을 못 불러오면 고를 수 없으니 저장을 막고 다시 시도 안내
+const legacyAll = ref(false) // 예전 '전체'(카테고리 없음) 챌린지를 수정하는 중
 const error = ref('')
 const submitting = ref(false)
 // 수정할 챌린지를 다 불러오기 전에는 저장 버튼을 막음 (기본값으로 덮어쓰지 않게)
@@ -40,21 +42,33 @@ async function loadChallenge() {
       max_members: data.max_members, is_recruiting: data.is_recruiting, is_solo: data.is_solo,
     })
     limitMembers.value = !data.is_solo && !!data.max_members
+    legacyAll.value = data.category === null
     ready.value = true
   } catch (e) {
     loadError.value = errorMessage(e, '수정할 챌린지를 불러오지 못했어요.')
   }
 }
 
-onMounted(async () => {
-  if (isEdit) loadChallenge()
+async function loadCategories() {
+  categoryError.value = false
   try {
     categories.value = (await fetchCategories()).data
-  } catch { /* 카테고리 목록만 비워 둠 ('전체'로 만들 수 있음) */ }
+  } catch {
+    categoryError.value = true
+  }
+}
+
+onMounted(() => {
+  if (isEdit) loadChallenge()
+  loadCategories()
 })
 
 async function submit() {
   if (!ready.value || submitting.value) return
+  if (!form.category) {
+    error.value = '카테고리를 골라 주세요.'
+    return
+  }
   const { days, ...rest } = form
   const body = {
     ...rest,
@@ -95,10 +109,17 @@ async function submit() {
             <div class="row g-2">
               <div class="col-sm-5">
                 <label class="form-label">카테고리</label>
-                <select v-model="form.category" class="form-select">
-                  <option :value="null">전체</option>
+                <!-- 카테고리는 반드시 하나 (12/19 회의). 목록 위의 '전체' 칩은 거르기용이라 여기에는 없음 -->
+                <select v-model="form.category" class="form-select" required data-test="category">
+                  <option :value="null" disabled>카테고리를 골라 주세요</option>
                   <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
                 </select>
+                <p v-if="categoryError" class="small text-danger mt-1 mb-0" data-test="category-error">
+                  카테고리를 불러오지 못했어요. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="loadCategories">다시 시도</button>
+                </p>
+                <p v-else-if="legacyAll && !form.category" class="small text-secondary mt-1 mb-0" data-test="legacy-all">
+                  예전에 '전체'로 만든 챌린지예요. 카테고리를 골라야 저장돼요.
+                </p>
               </div>
               <div class="col-sm-7">
                 <label class="form-label">무엇을</label>
@@ -168,7 +189,7 @@ async function submit() {
 
           <p v-if="error" class="text-danger small">{{ error }}</p>
           <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-moi px-4" :disabled="!ready || submitting">{{ isEdit ? '수정하기' : '챌린지 만들기' }}</button>
+            <button type="submit" class="btn btn-moi px-4" :disabled="!ready || submitting || categoryError">{{ isEdit ? '수정하기' : '챌린지 만들기' }}</button>
             <button type="button" class="btn btn-outline-secondary" @click="router.back()">취소</button>
           </div>
         </form>
