@@ -5,14 +5,15 @@ import { fetchBenchmark, fetchInflation, fetchSummary } from '@/api/ledger'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
 import DataSource from '@/components/DataSource.vue'
-import { addDays, percent, today, won } from '@/utils/format'
+import { firstDayOfMonth, percent, today, won } from '@/utils/format'
 import { isFixedCost } from '@/utils/categories'
 import PageHeader from '@/components/PageHeader.vue'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
 
 const auth = useAuthStore()
-const period = reactive({ start: addDays(today(), -29), end: today() })
+// 기본 기간은 '이번 달' (가계부·홈과 같게, 12/19 회의 12번)
+const period = reactive({ start: firstDayOfMonth(), end: today() })
 const summary = ref(null)
 const bench = ref(null)
 const infl = ref(null)
