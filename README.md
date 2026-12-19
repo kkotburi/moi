@@ -60,7 +60,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
-| `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-meeting-1219-followup) |
+| `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
 
 ## 구성
 
