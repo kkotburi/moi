@@ -27,6 +27,7 @@ const index = ref(0)
 const submitting = ref(false)
 const error = ref('')
 const loadError = ref('')
+const advancing = ref(false) // 답을 고른 뒤 다음 문항으로 넘어가는 잠깐 동안 (이때 '다음' 버튼이 켜졌다 꺼지며 깜빡이지 않게)
 let timer = null
 
 const total = computed(() => questions.value.length)
@@ -48,47 +49,34 @@ async function loadQuestions() {
   }
 }
 
-onMounted(() => {
-  loadQuestions()
-  window.addEventListener('keydown', onKey)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKey)
-  clearTimeout(timer)
-})
+onMounted(loadQuestions)
+onBeforeUnmount(() => clearTimeout(timer))
 
 function choose(value) {
   if (!current.value) return
   answers[current.value.id] = value
   clearTimeout(timer)
   // 답을 고르면 잠깐 보여 준 뒤 다음 문항으로
-  if (!isLast.value) timer = setTimeout(next, 220)
+  if (!isLast.value) {
+    advancing.value = true
+    timer = setTimeout(next, 220)
+  }
 }
 
 function next() {
+  advancing.value = false
   if (index.value < total.value - 1) index.value += 1
 }
 
 function prev() {
   clearTimeout(timer)
+  advancing.value = false
   if (index.value > 0) index.value -= 1
 }
 
-function onKey(e) {
-  if (!started.value || submitting.value || e.target.closest?.('input, textarea')) return
-  const n = Number(e.key)
-  if (n >= 1 && n <= CHOICES.length) choose(n)
-  else if (e.key === 'ArrowLeft') prev()
-  else if (e.key === 'ArrowRight' && current.value && answers[current.value.id]) next()
-}
-
+// 앞 문항에 답해야 다음으로 갈 수 있어 빠진 문항이 생기지 않음. 마지막 문항까지 답하면 제출
 async function submit() {
-  if (submitting.value) return
-  if (!done.value) {
-    // 빠뜨린 문항으로 이동
-    index.value = questions.value.findIndex((q) => !answers[q.id])
-    return
-  }
+  if (submitting.value || !done.value) return
   submitting.value = true
   error.value = ''
   try {
@@ -112,7 +100,7 @@ async function submit() {
     <span>{{ loadError }}</span>
     <button type="button" class="btn btn-sm btn-outline-secondary" @click="loadQuestions">다시 시도</button>
   </div>
-  <EmptyState v-else-if="loaded && !total" message="검사 문항이 아직 준비되지 않았어요. (관리자 화면에서 축·문항·유형을 추가해 주세요)" />
+  <EmptyState v-else-if="loaded && !total" message="검사 문항이 아직 준비되지 않았어요." />
 
   <!-- 시작 안내 -->
   <div v-else-if="loaded && !started" class="card quiz"><div class="card-body p-4">
@@ -130,7 +118,10 @@ async function submit() {
       <i class="bi bi-lightbulb me-1"></i>
       '이래야 한다'가 아니라 <strong>최근 몇 달 동안 실제로 어땠는지</strong>를 떠올리며 답해 주세요. 정답은 없어요.
     </div>
-    <button class="btn btn-moi px-4" @click="started = true">검사 시작</button>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <button class="btn btn-moi px-4" @click="started = true">검사 시작</button>
+      <RouterLink to="/" class="btn btn-link text-secondary" data-test="skip">건너뛰기</RouterLink>
+    </div>
   </div></div>
 
   <!-- 문항 -->
@@ -152,7 +143,6 @@ async function submit() {
         <span class="dot" :class="`s${c.value}`"></span>{{ c.label }}
       </button>
     </div>
-    <p class="small text-secondary mt-2 mb-0 d-none d-md-block">키보드 1~4로 고르고, ← → 로 이동할 수 있어요.</p>
 
     <p v-if="error" class="text-danger small mt-3 mb-0">{{ error }}</p>
 
@@ -160,10 +150,10 @@ async function submit() {
       <button class="btn btn-outline-secondary" :disabled="index === 0" @click="prev">
         <i class="bi bi-chevron-left"></i> 이전
       </button>
-      <button v-if="isLast" class="btn btn-moi px-4" :disabled="submitting || !answers[current.id]" @click="submit">
-        {{ submitting ? '계산 중...' : done ? '결과 보기' : '빠진 문항으로' }}
+      <button v-if="isLast" class="btn btn-moi px-4" :disabled="submitting || !done" @click="submit">
+        {{ submitting ? '계산 중...' : '결과 보기' }}
       </button>
-      <button v-else class="btn btn-outline-secondary" :disabled="!answers[current.id]" @click="next">
+      <button v-else class="btn btn-outline-secondary" :disabled="advancing || !answers[current.id]" @click="next">
         다음 <i class="bi bi-chevron-right"></i>
       </button>
     </div>

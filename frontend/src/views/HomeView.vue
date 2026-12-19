@@ -127,11 +127,15 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
       </div></div>
     </div>
     <div class="col-md-3 col-6">
-      <div class="card h-100"><div class="card-body">
-        <span class="stat-icon positive mb-2"><i class="bi bi-flag"></i></span>
-        <div class="stat-label">참여 중인 챌린지</div>
-        <div class="fs-5 fw-bold">{{ joinedCount }}개</div>
-      </div></div>
+      <!-- 참여 중인 챌린지 목록 → 상세로 (12/19 회의) -->
+      <RouterLink :to="{ name: 'challenges', query: { joined: 'true' } }" class="card h-100 card-link-hover text-reset text-decoration-none" data-test="joined-link">
+        <div class="card-body">
+          <span class="stat-icon positive mb-2"><i class="bi bi-flag"></i></span>
+          <div class="stat-label">참여 중인 챌린지</div>
+          <div class="fs-5 fw-bold">{{ joinedCount }}개</div>
+          <span class="small fw-bold text-moi">목록 보기 →</span>
+        </div>
+      </RouterLink>
     </div>
   </section>
 

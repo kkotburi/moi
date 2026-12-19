@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { fetchChallenges, fetchRecommendations } from '@/api/challenges'
 import { fetchCategories } from '@/api/ledger'
@@ -11,9 +12,12 @@ import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
 
 const auth = useAuthStore()
+const route = useRoute()
 const categories = ref([])
 const recommended = ref([])
-const filters = reactive({ category: '', q: '', ordering: 'latest', recruiting: true, joined: false, page: 1 })
+// 홈 '참여 중인 챌린지'에서 오면(?joined=true) 내가 참여한 챌린지를 모집 여부와 상관없이 보여 줌
+const fromJoined = route.query.joined === 'true' && auth.isLoggedIn
+const filters = reactive({ category: '', q: '', ordering: 'latest', recruiting: !fromJoined, joined: fromJoined, page: 1 })
 const keyword = ref('')
 const data = ref({ results: [], next: null, previous: null, count: 0 })
 
