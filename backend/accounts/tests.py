@@ -97,6 +97,19 @@ class AuthHardeningTests(APITestCase):
         # 다른 아이디는 아직 시도 가능
         self.assertEqual(self.client.post(url, {'username': 'other', 'password': 'x'}).status_code, 400)
 
+    def test_password_change_rejects_same_password(self):
+        user = User.objects.create_user('pw', password='old-pass-1234', nickname='비번')
+        self.client.force_authenticate(user)
+        url = '/api/v1/accounts/password/change/'
+        same = {'old_password': 'old-pass-1234', 'new_password1': 'old-pass-1234', 'new_password2': 'old-pass-1234'}
+        res = self.client.post(url, same)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(str(res.data['new_password1'][0]), '지금 비밀번호와 다른 비밀번호로 정해 주세요.')
+        new = {'old_password': 'old-pass-1234', 'new_password1': 'new-pass-5678', 'new_password2': 'new-pass-5678'}
+        self.assertEqual(self.client.post(url, new).status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('new-pass-5678'))
+
     def test_password_reset_and_email_routes_closed(self):
         for path in ['accounts/password/reset/', 'accounts/password/reset/confirm/',
                      'accounts/signup/resend-email/', 'accounts/signup/verify-email/']:

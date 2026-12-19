@@ -1,4 +1,5 @@
 from dj_rest_auth.registration.serializers import RegisterSerializer
+from dj_rest_auth.serializers import PasswordChangeSerializer as BasePasswordChangeSerializer
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
@@ -28,6 +29,14 @@ class CustomRegisterSerializer(RegisterSerializer):
         user.nickname = self.validated_data['nickname']
         user.household_size = self.validated_data.get('household_size', 1)
         user.save(update_fields=['nickname', 'household_size'])
+
+
+class PasswordChangeSerializer(BasePasswordChangeSerializer):
+    """비밀번호 변경: 지금 비밀번호와 같은 새 비밀번호는 받지 않음 (12/19 유저테스트)"""
+
+    def custom_validation(self, attrs):
+        if self.user and self.user.check_password(attrs.get('new_password1', '')):
+            raise serializers.ValidationError({'new_password1': ['지금 비밀번호와 다른 비밀번호로 정해 주세요.']})
 
 
 class UserDetailsSerializer(serializers.ModelSerializer):

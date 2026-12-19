@@ -150,6 +150,7 @@ SITE_ID = 1
 REST_AUTH = {
     'REGISTER_SERIALIZER': 'accounts.serializers.CustomRegisterSerializer',
     'USER_DETAILS_SERIALIZER': 'accounts.serializers.UserDetailsSerializer',
+    'PASSWORD_CHANGE_SERIALIZER': 'accounts.serializers.PasswordChangeSerializer',
     'SESSION_LOGIN': False,
 }
 ACCOUNT_LOGIN_METHODS = {'username'}
