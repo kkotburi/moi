@@ -122,7 +122,6 @@ loadExtras()
     </template>
     <div class="d-flex flex-wrap gap-2 mt-3">
       <RouterLink to="/challenges" class="btn" :class="recommended.length ? 'btn-outline-secondary' : 'btn-moi'">챌린지 더 보기</RouterLink>
-      <RouterLink to="/mbti/quiz" class="btn btn-outline-secondary">검사 다시 하기</RouterLink>
     </div>
   </div></div>
 

@@ -3,11 +3,15 @@
 // Agent 는 추천만 합니다. 챌린지 만들기·참여는 사용자가 버튼으로 직접 합니다.
 import { reactive, ref } from 'vue'
 import { recommendChallenges } from '@/api/coach'
+import { fetchChallenge } from '@/api/challenges'
+import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
+import ChallengeCard from '@/components/ChallengeCard.vue'
 import ChallengeCreatePanel from '@/components/ChallengeCreatePanel.vue'
 import { addDays, percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import { IS_DEV } from '@/utils/dev'
 
 const STATUS = {
   ok: { label: 'AI 추천', cls: 'text-bg-primary' },
@@ -20,6 +24,28 @@ const data = ref(null)
 const loading = ref(false)
 const error = ref('')
 const creating = ref(null) // 만들기 패널을 연 추천의 candidate_id
+const popularCards = ref([]) // 기록 부족일 때 보여 줄 인기 모임 (카드에 쓸 전체 정보)
+
+// 추천은 AI 크레딧을 쓰므로, 다른 화면에 갔다가 뒤로 와도 마지막 결과를 다시 보여 줍니다. (탭을 닫으면 지워짐)
+const auth = useAuthStore()
+const storeKey = `moi-recommend:${auth.user?.username || 'me'}`
+function restore() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storeKey) || 'null')
+    if (!saved?.data) return
+    Object.assign(period, saved.period)
+    data.value = saved.data
+  } catch {
+    sessionStorage.removeItem(storeKey)
+  }
+}
+
+async function loadPopular() {
+  popularCards.value = []
+  const list = data.value?.status === 'insufficient' ? data.value.popular || [] : []
+  const cards = await Promise.all(list.map((p) => fetchChallenge(p.id).then((r) => r.data).catch(() => null)))
+  popularCards.value = cards.filter(Boolean)
+}
 
 async function run() {
   if (loading.value) return
@@ -28,6 +54,8 @@ async function run() {
   creating.value = null
   try {
     data.value = (await recommendChallenges(period.start, period.end)).data
+    sessionStorage.setItem(storeKey, JSON.stringify({ period: { ...period }, data: data.value }))
+    loadPopular()
   } catch (e) {
     error.value = errorMessage(e, '추천을 받지 못했어요.')
   } finally {
@@ -39,6 +67,9 @@ const focusNames = () => {
   const p = data.value.patterns
   return p.categories.filter((c) => p.focus.includes(c.code))
 }
+restore()
+loadPopular()
+
 const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `직전 기간 대비 ${rate >= 0 ? '+' : ''}${percent(rate)}`)
 </script>
 
@@ -73,7 +104,7 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
         <span class="badge" :class="STATUS[data.status].cls" data-test="status">{{ STATUS[data.status].label }}</span>
       </div>
       <p class="mb-3" data-test="summary">{{ data.summary }}
-        <small class="text-secondary">({{ data.summary_by_ai ? 'AI 요약' : '규칙 요약' }})</small></p>
+        <small v-if="IS_DEV" class="text-secondary">({{ data.summary_by_ai ? 'AI 요약' : '규칙 요약' }})</small></p>
       <div v-if="data.patterns.count" class="row g-2">
         <div v-for="c in focusNames()" :key="c.code" class="col-md-4">
           <div class="pattern">
@@ -126,20 +157,18 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
       </div>
     </div>
 
-    <div v-if="data.status === 'insufficient'" class="card mb-3"><div class="card-body small">
-      <p class="mb-2">기록이 적어도 <RouterLink to="/challenges/plan">챌린지 시뮬레이션</RouterLink>의 간편 입력으로 절약액을 계산할 수 있어요.</p>
-      <template v-if="data.popular?.length">
-        <strong>인기 모임</strong>
-        <ul class="mb-0">
-          <li v-for="p in data.popular" :key="p.id">
-            <RouterLink :to="{ name: 'challenge', params: { id: p.id } }">{{ p.title }}</RouterLink> · {{ p.category }} · {{ p.member_count }}명
-          </li>
-        </ul>
+    <template v-if="data.status === 'insufficient'">
+      <p class="small mb-3">기록이 적어도 <RouterLink to="/challenges/plan">챌린지 시뮬레이션</RouterLink>의 간편 입력으로 절약액을 계산할 수 있어요.</p>
+      <template v-if="popularCards.length">
+        <h6 class="fw-bold">인기 모임</h6>
+        <div class="row g-3 mb-3" data-test="popular">
+          <div v-for="c in popularCards" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+        </div>
       </template>
-    </div></div>
+    </template>
 
-    <!-- Agent 실행 단계 -->
-    <details class="small text-secondary mb-3" data-test="steps">
+    <!-- Agent 실행 단계 (개발 모드에서만) -->
+    <details v-if="IS_DEV" class="small text-secondary mb-3" data-test="steps">
       <summary>Agent 실행 단계 {{ data.steps.length }}개 · AI 호출 {{ data.usage.ai_calls }}회 (실행 기록 #{{ data.run_id }})</summary>
       <ol class="mt-2 mb-0">
         <li v-for="(s, i) in data.steps" :key="i">{{ s.label }} <code>{{ s.tool }}</code> {{ s.ok ? '' : '(실패)' }}</li>

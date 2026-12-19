@@ -3,9 +3,14 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ query: {} }) }))
 vi.mock('@/api/coach', () => ({ recommendChallenges: vi.fn() }))
-vi.mock('@/api/challenges', () => ({ previewRule: vi.fn(() => Promise.resolve({ data: { result: { challenge_saving: 1000 } } })), createChallenge: vi.fn() }))
+vi.mock('@/api/challenges', () => ({
+  previewRule: vi.fn(() => Promise.resolve({ data: { result: { challenge_saving: 1000 } } })), createChallenge: vi.fn(),
+  fetchChallenge: vi.fn(),
+}))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { username: 'demo' } }) }))
 
 const api = await import('@/api/coach')
+const challengesApi = await import('@/api/challenges')
 const { default: View } = await import('@/views/ChallengeRecommendView.vue')
 
 const card = {
@@ -26,7 +31,10 @@ const response = (over = {}) => ({
 const render = () => mount(View, { global: { stubs: { RouterLink: RouterLinkStub } } })
 
 describe('AI 챌린지 추천', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    sessionStorage.clear()
+  })
 
   it('추천 받기 → 서버 금액·이유·실행 단계를 보여 주고 만들기 패널을 엶', async () => {
     api.recommendChallenges.mockResolvedValue(response())
@@ -55,5 +63,30 @@ describe('AI 챌린지 추천', () => {
     await flushPromises()
     expect(w.get('[data-test=status]').text()).toBe('기록 부족')
     expect(w.findAll('[data-test=recommendation]')).toHaveLength(0)
+  })
+
+  it('기록 부족이면 인기 모임을 챌린지 카드로 보여 줌', async () => {
+    const full = { id: 7, title: '배달 없는 주', category_name: '배달', what: '배달 0회', status: 'ongoing', start_on: '2026-12-01', end_on: '2026-12-31', duration_days: 31, member_count: 5, max_members: null, like_count: 0, post_count: 0, is_recruiting: true }
+    challengesApi.fetchChallenge.mockResolvedValue({ data: full })
+    api.recommendChallenges.mockResolvedValueOnce(response({ status: 'insufficient', recommendations: [], popular: [{ id: 7, title: '배달 없는 주', category: '배달', member_count: 5 }] }))
+    const w = render()
+    await w.get('[data-test=run]').trigger('click')
+    await flushPromises()
+    expect(challengesApi.fetchChallenge).toHaveBeenCalledWith(7)
+    expect(w.get('[data-test=popular]').text()).toContain('배달 없는 주')
+  })
+
+  it('다른 화면에 갔다가 돌아와도 마지막 추천 결과를 다시 보여 줌 (다시 요청하지 않음)', async () => {
+    api.recommendChallenges.mockResolvedValueOnce(response())
+    const first = render()
+    await first.get('[data-test=run]').trigger('click')
+    await flushPromises()
+    first.unmount()
+
+    const again = render()
+    await flushPromises()
+    expect(api.recommendChallenges).toHaveBeenCalledTimes(1)
+    expect(again.get('[data-test=saving]').text()).toBe('32,200원')
+    expect(again.get('[data-test=run]').text()).toContain('다시 추천 받기')
   })
 })
