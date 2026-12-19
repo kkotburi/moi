@@ -57,7 +57,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/simulation-list-requests` | `origin/develop` | 시뮬레이션 계산·저장 일치와 절약·증가 표시, 목록 페이지 이동, 요청 중복·실패 처리 | [#4](https://github.com/kkotburi/moi/pull/4) |
 | `feat/challenge-rule-simulation` | `origin/develop` | 카테고리 규칙 챌린지 시뮬레이션, 일일 기록·성공 캘린더, 챌린지 추천 Agent, 혼자 하기·나가기·비공개 메모·글 좋아요, 가계부에서 불러오기 | [#5](https://github.com/kkotburi/moi/pull/5) |
 | `feat/good-price-fixture` | `origin/develop` | 착한가격업소 실제 데이터 fixture(NF1303)와 참가격 API 주소 보완 | [#6](https://github.com/kkotburi/moi/pull/6) |
-| `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-ui-fixes) |
+| `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 
 ## 구성
 
