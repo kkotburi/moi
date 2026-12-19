@@ -7,6 +7,8 @@
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from ledger.models import Expense
+
 from .models import ChallengeLog
 
 
@@ -50,3 +52,25 @@ def summary(challenge, membership, logs):
 
 def user_logs(challenge, user):
     return list(ChallengeLog.objects.filter(challenge=challenge, user=user).select_related('challenge'))
+
+
+def ledger_value(challenge, user, day):
+    """그날 챌린지 카테고리 가계부로 계산한 기록 제안값 (저장하지 않음, 사용자가 확인 후 저장)
+
+    결제 1건 상한 → 그날 가장 비싼 결제, 횟수 상한 → 결제 건수, 하루 지출 상한 → 합계. 결제가 없으면 0.
+    """
+    rows = list(Expense.objects.filter(user=user, category_id=challenge.category_id, spent_on=day)
+                .order_by('-amount', 'id').values('title', 'amount'))
+    amounts = [r['amount'] for r in rows]
+    if challenge.rule_type == 'max_unit_price':
+        value = max(amounts, default=0)
+    elif challenge.rule_type == 'max_count':
+        value = len(amounts)
+    else:
+        value = sum(amounts)
+    return {
+        'date': day.isoformat(), 'value': value, 'count': len(rows), 'total': sum(amounts),
+        'success': value <= challenge.rule_value,
+        'expenses': rows[:10],
+        'basis': f'{challenge.category.name} 가계부 {len(rows)}건 기준',
+    }

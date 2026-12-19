@@ -371,6 +371,31 @@ class RuleChallengeTests(APITestCase):
     def put(self, cid, offset, value):
         return self.client.put(f'/api/v1/challenges/{cid}/logs/{self.day(offset)}/', {'value': value}, format='json')
 
+    # ---------------------------------------------------------------- 가계부에서 불러오기
+    def test_ledger_suggestion_per_rule(self):
+        from ledger.models import Category, Expense
+
+        from .models import ChallengeLog
+        other = Category.objects.create(code='delivery', name='배달')
+        day = self.today - self.td(days=1)
+        for user, cat, amount in [(self.owner, self.cafe, 4500), (self.owner, self.cafe, 2000),
+                                  (self.owner, other, 20000), (self.friend, self.cafe, 9000)]:
+            Expense.objects.create(user=user, category=cat, title='x', amount=amount, spent_on=day)
+        expected = {'max_unit_price': (3000, 4500, False), 'max_count': (2, 2, True),
+                    'max_daily_amount': (7000, 6500, True)}
+        for rule_type, (rule_value, value, success) in expected.items():
+            cid = self.started(rule_type=rule_type, rule_value=rule_value)
+            res = self.client.get(f'/api/v1/challenges/{cid}/logs/{self.day(-1)}/ledger/')
+            self.assertEqual(res.status_code, 200, res.data)
+            # 본인·같은 카테고리만 (친구 9,000원, 배달 20,000원 제외), 저장하지 않음
+            self.assertEqual((res.data['value'], res.data['count'], res.data['success']), (value, 2, success))
+        self.assertFalse(ChallengeLog.objects.exists())
+        empty = self.client.get(f'/api/v1/challenges/{cid}/logs/{self.day(-2)}/ledger/').data
+        self.assertEqual((empty['value'], empty['count']), (0, 0))
+        self.assertEqual(self.client.get(f'/api/v1/challenges/{cid}/logs/{self.day(1)}/ledger/').status_code, 400)
+        self.client.force_authenticate(self.stranger)
+        self.assertEqual(self.client.get(f'/api/v1/challenges/{cid}/logs/{self.day(-1)}/ledger/').status_code, 403)
+
     # ---------------------------------------------------------------- 만들기
     def test_create_fills_rule_text_and_keeps_rule(self):
         res = self.make()

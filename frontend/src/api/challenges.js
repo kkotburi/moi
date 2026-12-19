@@ -16,6 +16,8 @@ export const previewRule = (data) => client.post('/challenges/rule-preview/', da
 export const fetchChallengeLogs = (id, params) => client.get(`/challenges/${id}/logs/`, { params })
 export const saveChallengeLog = (id, date, value) => client.put(`/challenges/${id}/logs/${date}/`, { value })
 export const deleteChallengeLog = (id, date) => client.delete(`/challenges/${id}/logs/${date}/`)
+// 그날 가계부로 계산한 기록 제안값 (저장하지 않음)
+export const fetchLedgerSuggestion = (id, date) => client.get(`/challenges/${id}/logs/${date}/ledger/`)
 export const fetchRecommendations = (limit = 3) => client.get('/recommendations/challenges/', { params: { limit } })
 
 // 모임 게시글

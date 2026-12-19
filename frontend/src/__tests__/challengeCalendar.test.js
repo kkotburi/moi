@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 const push = vi.fn()
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/api/challenges', () => ({
-  fetchChallengeLogs: vi.fn(), saveChallengeLog: vi.fn(), deleteChallengeLog: vi.fn(),
+  fetchChallengeLogs: vi.fn(), saveChallengeLog: vi.fn(), deleteChallengeLog: vi.fn(), fetchLedgerSuggestion: vi.fn(),
   previewRule: vi.fn(), createChallenge: vi.fn(),
 }))
 vi.mock('@/utils/format', async (original) => ({ ...(await original()), today: () => '2026-12-19' }))
@@ -59,6 +59,22 @@ describe('성공 캘린더', () => {
     expect(api.saveChallengeLog).toHaveBeenCalledWith(7, '2026-12-18', 0)
     expect(day(w, '2026-12-18').classes()).toContain('ok')
     expect(w.find('form.editor').exists()).toBe(false)
+  })
+
+  it('가계부에서 불러오면 값을 채우고 근거를 보여 주지만 저장은 하지 않음', async () => {
+    api.fetchChallengeLogs.mockResolvedValue(logs([]))
+    api.fetchLedgerSuggestion.mockResolvedValue({ data: {
+      date: '2026-12-18', value: 4500, count: 2, success: false, basis: '카페·간식 가계부 2건 기준',
+      expenses: [{ title: '라떼', amount: 4500 }, { title: '쿠키', amount: 2000 }],
+    } })
+    const w = await renderCalendar()
+    await day(w, '2026-12-18').trigger('click')
+    await w.get('[data-test=import-ledger]').trigger('click')
+    await flushPromises()
+    expect(api.fetchLedgerSuggestion).toHaveBeenCalledWith(7, '2026-12-18')
+    expect(w.get('#log-value').element.value).toBe('4500')
+    expect(w.get('[data-test=suggestion]').text()).toContain('미달성 예상')
+    expect(api.saveChallengeLog).not.toHaveBeenCalled()
   })
 
   it('빈 값이나 음수는 보내지 않음', async () => {

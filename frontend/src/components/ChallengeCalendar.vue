@@ -1,7 +1,7 @@
 <script setup>
 // 성공 캘린더: 본인 일일 기록 추가·수정·삭제와 달성 현황. 날짜 규칙과 성공 판정은 서버 응답을 그대로 씁니다.
 import { computed, ref } from 'vue'
-import { deleteChallengeLog, fetchChallengeLogs, saveChallengeLog } from '@/api/challenges'
+import { deleteChallengeLog, fetchChallengeLogs, fetchLedgerSuggestion, saveChallengeLog } from '@/api/challenges'
 import { percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { useLoader } from '@/composables/useLoader'
@@ -19,6 +19,8 @@ const editing = ref(null) // 고른 날짜 'YYYY-MM-DD'
 const value = ref('')
 const saving = ref(false)
 const saveError = ref('')
+const suggestion = ref(null) // 가계부에서 불러온 값과 근거
+const importing = ref(false)
 
 const todayIso = today()
 const monthOf = (iso) => iso.slice(0, 7)
@@ -71,6 +73,24 @@ function open(iso) {
   editing.value = iso
   value.value = byDate.value[iso]?.value ?? ''
   saveError.value = ''
+  suggestion.value = null
+}
+
+async function importLedger() {
+  if (importing.value) return
+  importing.value = true
+  saveError.value = ''
+  const day = editing.value
+  try {
+    const { data } = await fetchLedgerSuggestion(props.challengeId, day)
+    if (editing.value !== day) return // 그사이 다른 날짜를 고름
+    suggestion.value = data
+    value.value = data.value
+  } catch (e) {
+    saveError.value = errorMessage(e, '가계부를 불러오지 못했어요.')
+  } finally {
+    importing.value = false
+  }
 }
 
 async function save() {
@@ -139,6 +159,15 @@ load()
           <div class="input-group mb-2">
             <input id="log-value" v-model="value" type="number" min="0" :max="data.rule.value_max" step="1" class="form-control" placeholder="사지 않았다면 0" required />
             <span class="input-group-text">{{ isMoney ? '원' : '회' }}</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary mb-2" :disabled="importing" data-test="import-ledger" @click="importLedger">
+            <i class="bi bi-journal-arrow-down me-1"></i>{{ importing ? '불러오는 중' : '가계부에서 불러오기' }}
+          </button>
+          <div v-if="suggestion" class="small mb-2" data-test="suggestion">
+            {{ suggestion.basis }} → {{ show(suggestion.value) }} ({{ suggestion.success ? '성공' : '미달성' }} 예상). 확인 후 저장하세요.
+            <ul v-if="suggestion.expenses.length" class="mb-0 ps-3 text-secondary">
+              <li v-for="(e, i) in suggestion.expenses" :key="i">{{ e.title }} {{ won(e.amount) }}</li>
+            </ul>
           </div>
           <p class="small text-secondary mb-2">목표 {{ data.rule.text }} — 목표값 이하이면 성공이에요.</p>
           <p v-if="saveError" class="small text-danger mb-2">{{ saveError }}</p>

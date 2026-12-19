@@ -359,6 +359,16 @@ def challenge_logs(request, challenge_pk):
     })
 
 
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def challenge_log_ledger(request, challenge_pk, day):
+    """그날 가계부로 계산한 기록 제안값 (가계부에서 불러오기). 본인 가계부만 읽고 저장하지 않습니다."""
+    challenge, membership = _logbook(request, challenge_pk, write=True)
+    date = parse_date(day, 'date')
+    log_rules.check_date(challenge, membership, date)
+    return Response(log_rules.ledger_value(challenge, request.user, date))
+
+
 @api_view(['PUT', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def challenge_log_detail(request, challenge_pk, day):

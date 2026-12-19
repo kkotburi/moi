@@ -47,6 +47,7 @@ class SampleDataTests(APITestCase):
         from io import StringIO
         from community.models import Post
         from prices.models import Product
+        from django.utils import timezone
         from stats.models import HouseholdSpending
 
         call_command('load_sample', stdout=StringIO())
@@ -54,6 +55,19 @@ class SampleDataTests(APITestCase):
         demo = get_user_model().objects.get(username='demo')
         self.assertTrue(demo.expenses.exists())
         self.assertEqual(Post.objects.count(), 8)
+        # 규칙 모임 3개: 기록값은 각자의 가계부로 계산, 기록은 시작일 ~ 오늘 안
+        from challenges.logs import ledger_value
+        from challenges.models import Challenge, ChallengeLog
+        rule_challenges = Challenge.objects.exclude(rule_type='')
+        self.assertEqual(rule_challenges.count(), 3)
+        for log in ChallengeLog.objects.select_related('challenge__category', 'user')[:20]:
+            self.assertTrue(log.challenge.start_on <= log.date <= min(log.challenge.end_on, timezone.localdate()))
+            self.assertEqual(log.value, ledger_value(log.challenge, log.user, log.date)['value'])
+        coffee = rule_challenges.get(title='3천 원 커피 탐험대')
+        self.client.force_authenticate(demo)
+        summary = self.client.get(f'/api/v1/challenges/{coffee.id}/logs/').data['summary']
+        self.assertEqual(summary['total_days'], 14)
+        self.assertGreater(summary['success_days'] + summary['failed_days'], 0)
 
         self.client.force_authenticate(demo)
         benchmark = self.client.get('/api/v1/analysis/benchmark/').data
