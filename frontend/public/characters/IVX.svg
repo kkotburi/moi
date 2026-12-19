@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="산책 가는 강아지">
+  <circle cx="100" cy="100" r="96" fill="#FFF4CC"/>
+  <ellipse cx="100" cy="190" rx="54" ry="8" fill="#F2E0A0"/>
+  <path d="M60 160 C40 150 38 128 50 120" stroke="#E7B47A" stroke-width="11" fill="none" stroke-linecap="round"/>
+  <ellipse cx="96" cy="154" rx="42" ry="36" fill="#E7B47A"/>
+  <ellipse cx="96" cy="162" rx="25" ry="24" fill="#FFF1DE"/>
+  <circle cx="100" cy="94" r="45" fill="#E7B47A"/>
+  <path d="M62 66 q-24 10 -16 56 q16 8 25 -11 q4 -28 -9 -45 z" fill="#9A6235"/>
+  <path d="M138 66 q24 10 16 56 q-16 8 -25 -11 q-4 -28 9 -45 z" fill="#9A6235"/>
+  <ellipse cx="118" cy="90" rx="14" ry="12" fill="#D39958"/>
+  <ellipse cx="100" cy="112" rx="23" ry="17" fill="#FFF1DE"/>
+  <g transform="translate(83 92)"><circle cx="0" cy="0" r="7" fill="#2B2D33"/><circle cx="2.4" cy="-2.4" r="2.4" fill="#fff"/></g>
+  <g transform="translate(118 92)"><circle cx="0" cy="0" r="7" fill="#2B2D33"/><circle cx="2.4" cy="-2.4" r="2.4" fill="#fff"/></g>
+  <ellipse cx="100" cy="104" rx="8.5" ry="6" fill="#2B2D33"/>
+  <path d="M96 120 q4 15 9 0 z" fill="#FF6F86"/>
+  <path d="M89 114 q5.5 7 11 0 q5.5 7 11 0" stroke="#5A3A22" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <ellipse cx="72" cy="114" rx="7" ry="4.5" fill="#FF8FA0" opacity=".5"/>
+  <ellipse cx="128" cy="114" rx="7" ry="4.5" fill="#FF8FA0" opacity=".5"/>
+  <circle cx="142" cy="164" r="17" fill="#E5484D"/>
+  <path d="M127 158 q15 8 30 0 M128 171 q14 -8 28 0" stroke="#fff" stroke-width="2.6" fill="none"/>
+  <ellipse cx="80" cy="176" rx="10" ry="7" fill="#D39958"/>
+  <ellipse cx="110" cy="176" rx="10" ry="7" fill="#D39958"/>
+</svg>
