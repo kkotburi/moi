@@ -2,9 +2,10 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { changePassword } from '@/api/accounts'
+import { changePassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
 import { errorMessage } from '@/utils/error'
 import PageHeader from '@/components/PageHeader.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -21,9 +22,33 @@ const profile = reactive({
 })
 const passwords = reactive({ old_password: '', new_password1: '', new_password2: '' })
 const withdrawPassword = ref('')
-const message = ref({ profile: '', password: '', withdraw: '' })
-const failed = ref({ profile: false, password: false, withdraw: false }) // 알림을 빨간색(오류)으로 보일지
-const busy = ref('') // 보내는 중인 양식 ('profile' | 'password' | 'withdraw'), 중복 제출 방지
+const message = ref({ avatar: '', profile: '', password: '', withdraw: '' })
+const failed = ref({ avatar: false, profile: false, password: false, withdraw: false }) // 알림을 빨간색(오류)으로 보일지
+const busy = ref('') // 보내는 중인 양식 ('avatar' | 'profile' | 'password' | 'withdraw'), 중복 제출 방지
+
+// 프로필 사진 (12/19 회의 프로필 6): 고르면 바로 올림. 서버도 형식·크기를 다시 확인함
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const AVATAR_MAX_MB = 5
+const avatarInput = ref(null)
+
+function pickAvatar(event) {
+  const file = event.target.files?.[0]
+  event.target.value = '' // 같은 파일을 다시 골라도 동작하게
+  if (!file) return
+  if (!AVATAR_TYPES.includes(file.type)) return warn('avatar', 'JPG, PNG, WEBP 사진만 올릴 수 있어요.')
+  if (file.size > AVATAR_MAX_MB * 1024 * 1024) return warn('avatar', `사진은 ${AVATAR_MAX_MB}MB까지 올릴 수 있어요.`)
+  return send('avatar', async () => {
+    const { data } = await uploadAvatar(file)
+    auth.user = { ...auth.user, avatar: data.avatar }
+    message.value.avatar = '프로필 사진을 바꿨어요.'
+  })
+}
+
+const removeAvatar = () => send('avatar', async () => {
+  await deleteAvatar()
+  auth.user = { ...auth.user, avatar: '' }
+  message.value.avatar = '프로필 사진을 지웠어요.'
+})
 
 // 양식 하나를 보내는 동안 같은 양식을 다시 보내지 않게
 async function send(key, request) {
@@ -102,6 +127,24 @@ async function onWithdraw() {
   <div class="row justify-content-center">
     <div class="col-md-7">
       <PageHeader title="설정" icon="bi-gear" subtitle="프로필, 비밀번호, 회원 탈퇴를 관리해요" />
+
+      <div class="card mb-4"><div class="card-body">
+        <h6 class="fw-bold mb-3">프로필 사진</h6>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <UserAvatar v-if="auth.user" :user="auth.user" :size="72" />
+          <div class="d-flex flex-wrap gap-2">
+            <input ref="avatarInput" type="file" class="d-none" :accept="AVATAR_TYPES.join(',')" data-test="avatar-input" @change="pickAvatar" />
+            <button type="button" class="btn btn-outline-secondary" :disabled="!!busy" data-test="avatar-pick" @click="avatarInput.click()">
+              {{ busy === 'avatar' ? '올리는 중...' : (auth.user?.avatar ? '사진 바꾸기' : '사진 올리기') }}
+            </button>
+            <button v-if="auth.user?.avatar" type="button" class="btn btn-link text-secondary" :disabled="!!busy" data-test="avatar-remove" @click="removeAvatar">
+              사진 지우기
+            </button>
+          </div>
+        </div>
+        <p class="small text-secondary mt-2 mb-0">JPG·PNG·WEBP, {{ AVATAR_MAX_MB }}MB까지. 가운데를 정사각형으로 잘라 저장하고, 사진 속 위치 정보는 지워요.</p>
+        <p v-if="message.avatar" class="small mt-2 mb-0" :class="failed.avatar ? 'text-danger' : 'text-success'" data-test="avatar-message">{{ message.avatar }}</p>
+      </div></div>
 
       <div class="card mb-4"><div class="card-body">
         <h6 class="fw-bold mb-3">프로필 수정</h6>
