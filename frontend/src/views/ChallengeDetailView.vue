@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -12,6 +12,7 @@ import Pagination from '@/components/Pagination.vue'
 import RelevanceBadge from '@/components/RelevanceBadge.vue'
 import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
+import { ruleHow, ruleWhat } from '@/utils/rules'
 import { errorMessage } from '@/utils/error'
 import { MAX_MEMBERS, MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
@@ -114,9 +115,23 @@ async function submitPost() {
 const progress = computed(() => (challenge.value ? periodProgress(challenge.value.start_on, challenge.value.end_on) : 0))
 const isCreator = computed(() => auth.user?.id === challenge.value?.creator.id)
 // 규칙이 있는 챌린지만 '성공 캘린더' 탭이 있음 (?tab=feed | calendar)
-const tab = computed(() => (challenge.value?.rule_type && route.query.tab === 'calendar' ? 'calendar' : 'feed'))
+// 주소에 탭이 없으면 참여 중인 사람은 매일 기록하는 캘린더부터
+const tab = computed(() => {
+  const c = challenge.value
+  if (!c?.rule_type) return 'feed'
+  if (route.query.tab) return route.query.tab === 'calendar' ? 'calendar' : 'feed'
+  return c.is_member ? 'calendar' : 'feed'
+})
 function setTab(name) {
   router.replace({ query: { ...route.query, tab: name } })
+}
+// 위쪽 '오늘 기록하기': 캘린더 탭을 열고 그 자리로 내려감 (휴대폰에서 버튼이 멀리 있음)
+const canRecordToday = computed(() => challenge.value?.rule_type && challenge.value.is_member && challenge.value.status === 'ongoing')
+const tabsEl = ref(null)
+async function goRecord() {
+  setTab('calendar')
+  await nextTick()
+  tabsEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 const isFull = computed(() => challenge.value?.max_members && challenge.value.member_count >= challenge.value.max_members)
 
@@ -179,11 +194,11 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
         <div class="row g-2 mb-4">
           <div class="col-6 col-md-3"><div class="info">
-            <i class="bi bi-bullseye"></i><span class="label">무엇을</span><strong>{{ challenge.what }}</strong>
+            <i class="bi bi-bullseye"></i><span class="label">무엇을</span><strong>{{ ruleWhat(challenge) }}</strong>
           </div></div>
           <div class="col-6 col-md-3"><div class="info">
             <i class="bi bi-cash-coin"></i><span class="label">얼마나</span>
-            <strong class="text-moi">{{ challenge.rule_text || (challenge.target_amount ? won(challenge.target_amount) : (challenge.target_text || '-')) }}</strong>
+            <strong class="text-moi">{{ ruleHow(challenge) || (challenge.target_amount ? won(challenge.target_amount) : (challenge.target_text || '-')) }}</strong>
           </div></div>
           <div class="col-6 col-md-3"><div class="info">
             <i class="bi bi-calendar3"></i><span class="label">얼마동안</span><strong>{{ challenge.duration_days }}일</strong>
@@ -203,10 +218,21 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <p v-if="challenge.target_amount && challenge.target_text" class="small text-secondary mb-2">{{ challenge.target_text }}</p>
         <p v-if="challenge.description" class="pre-wrap mb-4">{{ challenge.description }}</p>
 
+        <!-- 끝난 챌린지: 결과 확인과 다음 챌린지로 -->
+        <div v-if="challenge.status === 'ended' && challenge.is_member" class="ended-box mb-4" data-test="ended-box">
+          <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요!</div>
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <button v-if="challenge.rule_type" type="button" class="btn btn-sm btn-outline-success" @click="goRecord">내 결과 보기</button>
+            <RouterLink to="/challenges/recommend" class="btn btn-sm btn-moi">다음 챌린지 추천 받기 <i class="bi bi-arrow-right"></i></RouterLink>
+          </div>
+        </div>
+
         <div class="d-flex flex-wrap gap-2 align-items-center">
+          <button v-if="canRecordToday" type="button" class="btn btn-moi px-4" data-test="go-record" @click="goRecord">
+            <i class="bi bi-pencil-square me-1"></i>오늘 기록하기
+          </button>
           <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button v-else-if="challenge.is_member && !isCreator" type="button" class="btn btn-outline-secondary" :disabled="acting" data-test="leave" @click="leave">모임 나가기</button>
           <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="acting" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge)">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
@@ -214,10 +240,12 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
             <RouterLink :to="{ name: 'challenge-edit', params: { id } }" class="btn btn-sm btn-outline-secondary ms-auto"><i class="bi bi-pencil me-1"></i>수정</RouterLink>
             <button type="button" class="btn btn-sm btn-outline-danger" :disabled="acting" @click="remove"><i class="bi bi-trash3 me-1"></i>삭제</button>
           </template>
+          <!-- 나가기는 자주 쓰지 않으므로 작게, 오른쪽 끝에 (누르면 한 번 더 확인) -->
+          <button v-else-if="challenge.is_member" type="button" class="btn btn-sm btn-link text-secondary ms-auto" :disabled="acting" data-test="leave" @click="leave">모임 나가기</button>
         </div>
       </div></div>
 
-      <ul v-if="challenge.rule_type" class="nav nav-pills mb-3">
+      <ul v-if="challenge.rule_type" ref="tabsEl" class="nav nav-pills mb-3 tabs-anchor">
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">{{ challenge.is_solo ? '내 메모' : '모임 게시판' }}</button></li>
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'calendar' }" data-test="tab-calendar" @click="setTab('calendar')">성공 캘린더</button></li>
       </ul>
@@ -356,4 +384,6 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 .min-w-0 { min-width: 0; }
 .cap-editor { background: #f5f7fb; border-radius: 12px; padding: 0.8rem; }
 .progress-bar.bg-danger { background-color: var(--moi-negative) !important; }
+.ended-box { background: #f1f8f4; border: 1px solid #cfe9da; border-radius: 12px; padding: 0.85rem 1rem; }
+.tabs-anchor { scroll-margin-top: 80px; } /* 위쪽 메뉴에 가리지 않게 */
 </style>

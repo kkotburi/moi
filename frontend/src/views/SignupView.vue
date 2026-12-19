@@ -15,7 +15,7 @@ async function submit() {
   errors.value = {}
   try {
     await auth.signup(form)
-    router.push('/mbti')
+    router.push('/mbti/quiz') // 가입하자마자 간이 검사로 (기록이 없어도 바로 시작)
   } catch (e) {
     errors.value = e.response?.data || { non_field_errors: ['회원가입에 실패했어요.'] }
   } finally {

@@ -48,6 +48,13 @@ describe('ChallengeCard', () => {
   it('정원이 차면 모집 마감', () => {
     expect(render({ ...base, member_count: 10 }).text()).toContain('모집 마감')
   })
+
+  it('끝난 챌린지는 참여 중·모집 마감 대신 참여했는지만', () => {
+    const text = render({ ...base, status: 'ended', is_member: true, member_count: 10 }).text()
+    expect(text).toContain('참여했어요')
+    expect(text).not.toContain('참여 중')
+    expect(text).not.toContain('모집 마감')
+  })
 })
 
 describe('CommentSection', () => {
