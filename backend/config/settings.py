@@ -162,9 +162,8 @@ AI_PROXY_URL = os.getenv('AI_PROXY_URL', 'http://127.0.0.1:8001')
 AI_TIMEOUT = float(os.getenv('AI_TIMEOUT', '25'))  # ai-proxy 의 AI_TIMEOUT 보다 길게
 COACH_AI_TIMEOUT = float(os.getenv('COACH_AI_TIMEOUT', '40'))  # 코치 한 단계 (임베딩·도구 설명이 붙어 더 김)
 
-# 챌린지 모임 글이 AI 판단으로 '관련 없음'이면 저장을 막습니다. (False로 바꾸면 막지 않고 표시만 함)
-# AI 서버를 쓸 수 없을 때('판단 보류')는 막지 않습니다.
-# 관련도 낮은 글도 저장하고 배지로만 표시 (12/19 회의). True 로 켜면 관련 없다고 판단한 글은 400으로 막음
+# 챌린지 모임 글: 관련도 낮은 글도 저장하고 배지로만 표시 (12/19 회의).
+# True 로 켜면 AI가 관련 없다고 판단한 글은 400으로 막음. AI 서버를 쓸 수 없을 때('판단 보류')는 어느 쪽이든 막지 않음
 CHALLENGE_POST_BLOCK_UNRELATED = os.getenv('CHALLENGE_POST_BLOCK_UNRELATED', 'False') == 'True'
 
 # ---------------------------------------------------------------- 외부 데이터 (추천 조합)

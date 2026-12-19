@@ -1,7 +1,9 @@
+from datetime import date, timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from common.ai import AIUnavailable
@@ -9,9 +11,29 @@ from common.ai import AIUnavailable
 User = get_user_model()
 
 CHALLENGE = {
-    'title': '커피 줄이기', 'what': '카페 음료', 'start_on': '2026-12-01', 'end_on': '2027-06-30',
+    'title': '커피 줄이기', 'what': '카페 음료',
+    'start_on': str(timezone.localdate()), 'end_on': str(timezone.localdate() + timedelta(days=180)),
     'target_amount': 30000, 'target_text': '주 2회 이하', 'max_members': 2,
 }
+
+
+def challenge_body(**extra):
+    """카테고리는 필수라 카페·간식 카테고리를 붙인 기본 챌린지 본문"""
+    from ledger.models import Category
+    cafe, _ = Category.objects.get_or_create(code='cafe', defaults={'name': '카페·간식'})
+    return {**CHALLENGE, 'category': cafe.id, **extra}
+
+
+def create_backdated(client, body):
+    """이미 시작한 챌린지가 필요한 테스트용: 시작일은 만들 때 오늘부터라 오늘로 만든 뒤 DB에서 앞당김"""
+    from challenges.models import Challenge
+    start, end = date.fromisoformat(body['start_on']), date.fromisoformat(body['end_on'])
+    today = timezone.localdate()
+    res = client.post('/api/v1/challenges/', {**body, 'start_on': str(max(start, today)), 'end_on': str(max(end, today))},
+                      format='json')
+    if res.status_code == 201 and start < today:  # 이미 끝난 챌린지면 종료일도 되돌림
+        Challenge.objects.filter(pk=res.data['id']).update(start_on=start, end_on=end)
+    return res
 
 
 class ChallengeTests(APITestCase):
@@ -20,7 +42,7 @@ class ChallengeTests(APITestCase):
         self.member = User.objects.create_user('member', password='x', nickname='멤버')
         self.guest = User.objects.create_user('guest', password='x', nickname='손님')
         self.client.force_authenticate(self.owner)
-        res = self.client.post('/api/v1/challenges/', CHALLENGE, format='json')
+        res = self.client.post('/api/v1/challenges/', challenge_body(), format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.cid = res.data['id']
 
@@ -108,8 +130,8 @@ class CapacityTests(APITestCase):
         self.member = User.objects.create_user('member', password='x', nickname='멤버')
         self.guest = User.objects.create_user('guest', password='x', nickname='손님')
         self.client.force_authenticate(self.owner)
-        self.full = self.client.post('/api/v1/challenges/', {**CHALLENGE, 'title': '정원 2명'}, format='json').data['id']
-        self.open = self.client.post('/api/v1/challenges/', {**CHALLENGE, 'title': '정원 없음', 'max_members': None},
+        self.full = self.client.post('/api/v1/challenges/', challenge_body(title='정원 2명'), format='json').data['id']
+        self.open = self.client.post('/api/v1/challenges/', challenge_body(title='정원 없음', max_members=None),
                                      format='json').data['id']
         self.client.force_authenticate(self.member)
         self.client.post(f'/api/v1/challenges/{self.full}/members/')  # 방장 + 멤버 = 2명, 정원 참
@@ -157,7 +179,7 @@ class AIWriteThrottleTests(APITestCase):
         cache.clear()
         self.owner = User.objects.create_user('owner', password='x', nickname='방장')
         self.client.force_authenticate(self.owner)
-        self.cid = self.client.post('/api/v1/challenges/', CHALLENGE, format='json').data['id']
+        self.cid = self.client.post('/api/v1/challenges/', challenge_body(), format='json').data['id']
 
     @mock.patch('challenges.services.call_ai', side_effect=AIUnavailable('down'))
     def test_post_writes_limited_but_reads_free(self, _ai):
@@ -354,7 +376,7 @@ class RuleChallengeTests(APITestCase):
             'start_on': str(self.today + self.td(days=start_offset)),
             'end_on': str(self.today + self.td(days=start_offset + days - 1)), **extra,
         }
-        return self.client.post('/api/v1/challenges/', body, format='json')
+        return create_backdated(self.client, body)
 
     def started(self, **extra):
         """5일 전에 시작했고 방장도 5일 전에 들어온 챌린지"""
@@ -418,10 +440,51 @@ class RuleChallengeTests(APITestCase):
         self.assertEqual(self.make(rule_value=None).status_code, 400)
         self.assertEqual(self.make(rule_type='weekly').status_code, 400)
         self.assertEqual(self.make(rule_type='max_count', rule_value=0).status_code, 201)
-        plain = {'title': '규칙 없음', 'start_on': self.day(0), 'end_on': self.day(6)}
+        plain = {'title': '규칙 없음', 'category': self.cafe.id, 'start_on': self.day(0), 'end_on': self.day(6)}
         self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 400)  # what 필요
         plain['what'] = '배달 줄이기'
         self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 201)
+
+    def test_fixed_cost_category_blocked(self):
+        """고정비(통신·구독)는 규칙 범위를 막고, 규칙 챌린지로 만들 수 없음 (규칙 없는 챌린지는 가능)"""
+        from ledger.models import Category
+        telecom = Category.objects.create(code='telecom', name='통신')
+        res = self.client.post('/api/v1/challenges/rule-preview/', {
+            'category': telecom.id, 'start': self.day(-6), 'end': self.day(0),
+            'quick': {'daily_count': '1.0', 'unit_price': 50000}}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(all(not r['available'] and '고정비' in r['reason'] for r in res.data['ranges'].values()))
+        res = self.make(category=telecom.id)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('고정비', str(res.data['category']))
+        plain = {'title': '요금제 바꾸기', 'what': '알뜰폰으로', 'category': telecom.id,
+                 'start_on': self.day(0), 'end_on': self.day(6)}
+        self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 201)
+
+    def test_create_requires_category_today_start_and_short_description(self):
+        from challenges.models import Challenge
+        plain = {'title': '배달 줄이기', 'what': '배달 주 1회', 'category': self.cafe.id,
+                 'start_on': self.day(0), 'end_on': self.day(6)}
+        url = '/api/v1/challenges/'
+        res = self.client.post(url, {**plain, 'category': None}, format='json')
+        self.assertEqual((res.status_code, str(res.data['category'][0])), (400, '카테고리를 골라 주세요.'))
+        self.assertEqual(self.client.post(url, {k: v for k, v in plain.items() if k != 'category'},
+                                          format='json').status_code, 400)
+        res = self.client.post(url, {**plain, 'start_on': self.day(-1)}, format='json')
+        self.assertEqual((res.status_code, list(res.data)), (400, ['start_on']))
+        self.assertEqual(self.client.post(url, {**plain, 'description': 'x' * 2001}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(url, {**plain, 'description': 'x' * 2000}, format='json').status_code, 201)
+
+        # 예전 '전체'(카테고리 없음)·이미 시작한 챌린지: 다른 칸만 바꾸면 그대로 저장, 카테고리를 비우거나 시작일을 과거로 옮기면 400
+        old = Challenge.objects.create(creator=self.owner, title='옛 챌린지', what='x',
+                                       start_on=self.today - self.td(days=3), end_on=self.today + self.td(days=3))
+        detail = f'{url}{old.id}/'
+        self.assertEqual(self.client.patch(detail, {'is_recruiting': False}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(detail, {'title': '새 이름', 'start_on': str(old.start_on)},
+                                           format='json').status_code, 200)
+        self.assertEqual(self.client.patch(detail, {'category': None}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(detail, {'start_on': self.day(-4)}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(detail, {'category': self.cafe.id}, format='json').status_code, 200)
 
     def test_rule_cannot_change_after_create(self):
         cid = self.make().data['id']
@@ -495,8 +558,9 @@ class RuleChallengeTests(APITestCase):
         self.assertEqual(self.client.get(f'/api/v1/challenges/{cid}/logs/').status_code, 401)
 
         self.client.force_authenticate(self.owner)
-        plain = self.client.post('/api/v1/challenges/', {'title': 'p', 'what': 'w', 'start_on': self.day(0),
-                                                         'end_on': self.day(3)}, format='json').data['id']
+        plain = self.client.post('/api/v1/challenges/', {'title': 'p', 'what': 'w', 'category': self.cafe.id,
+                                                         'start_on': self.day(0), 'end_on': self.day(3)},
+                                 format='json').data['id']
         self.assertEqual(self.client.get(f'/api/v1/challenges/{plain}/logs/').status_code, 404)
 
     def test_value_limits_and_month_filter(self):
@@ -523,8 +587,7 @@ class SoloLeavePrivateTests(APITestCase):
         self.friend = User.objects.create_user('s-friend', password='x', nickname='친구')
         self.stranger = User.objects.create_user('s-stranger', password='x', nickname='남')
         self.client.force_authenticate(self.owner)
-        self.team = self.client.post('/api/v1/challenges/', {**CHALLENGE, **self.dates, 'max_members': 3},
-                                     format='json').data['id']
+        self.team = create_backdated(self.client, challenge_body(**self.dates, max_members=3)).data['id']
 
     def as_user(self, user):
         self.client.force_authenticate(user)
@@ -534,9 +597,8 @@ class SoloLeavePrivateTests(APITestCase):
         return f'/api/v1/challenges/{cid or self.team}/members/'
 
     def test_solo_challenge(self):
-        res = self.client.post('/api/v1/challenges/', {**CHALLENGE, **self.dates, 'title': '혼자 커피',
-                                                       'is_solo': True, 'is_recruiting': True, 'max_members': 5},
-                               format='json')
+        res = create_backdated(self.client, challenge_body(**self.dates, title='혼자 커피',
+                                                           is_solo=True, is_recruiting=True, max_members=5))
         self.assertEqual(res.status_code, 201, res.data)
         solo = res.data
         self.assertEqual((solo['is_solo'], solo['is_recruiting'], solo['max_members']), (True, False, 1))

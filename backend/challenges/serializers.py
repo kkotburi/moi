@@ -1,14 +1,15 @@
 from decimal import Decimal
 
+from django.utils import timezone
 from rest_framework import serializers
 
-from common.limits import MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_MEMBERS, MAX_POST_LENGTH
+from common.limits import MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_DESCRIPTION_LENGTH, MAX_MEMBERS, MAX_POST_LENGTH
 
 from accounts.serializers import UserBriefSerializer
 from ledger.models import Category
 
 from .models import Challenge, ChallengeComment, ChallengePost, Membership
-from .rules import CHALLENGE_DAYS, RULE_TYPES, rule_text, rule_value_error
+from .rules import CHALLENGE_DAYS, RULE_TYPES, fixed_cost_error, rule_text, rule_value_error
 from .services import active_memberships, is_active_member
 
 
@@ -39,6 +40,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         )
         extra_kwargs = {
             'what': {'required': False},  # 규칙이 있으면 규칙 문구로 채움
+            'description': {'max_length': MAX_DESCRIPTION_LENGTH},
             'max_members': {'min_value': 1, 'max_value': MAX_MEMBERS},
             'target_amount': {'max_value': MAX_AMOUNT},
         }
@@ -95,6 +97,9 @@ class ChallengeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'rule_value': '규칙 유형과 목표값을 함께 보내 주세요.'})
         if not attrs.get('category'):
             raise serializers.ValidationError({'category': '규칙이 있는 챌린지는 카테고리를 정해야 해요.'})
+        fixed = fixed_cost_error(attrs['category'])
+        if fixed:
+            raise serializers.ValidationError({'category': fixed})
         error = rule_value_error(rule_type, rule_value)
         if error:
             raise serializers.ValidationError({'rule_value': error})
@@ -118,7 +123,24 @@ class ChallengeSerializer(serializers.ModelSerializer):
             attrs.setdefault('is_recruiting', True)
             attrs.setdefault('max_members', None)
 
+    def _validate_category(self, attrs):
+        """카테고리는 반드시 하나 (12/19 회의). 예전 '전체'(비어 있음) 챌린지는 그대로 두되,
+        수정 화면에서 카테고리를 보내면 골라야 저장됨 (모집 여부만 바꾸는 요청 등은 영향 없음)"""
+        if self.instance is None or 'category' in attrs:
+            if not attrs.get('category'):
+                raise serializers.ValidationError({'category': '카테고리를 골라 주세요.'})
+
+    def _validate_start(self, attrs):
+        """시작일은 오늘부터. 수정할 때는 시작일을 바꾸는 경우에만 확인 (이미 시작한 챌린지는 그대로 저장 가능)"""
+        start = attrs.get('start_on')
+        if start is None or (self.instance and start == self.instance.start_on):
+            return
+        if start < timezone.localdate():
+            raise serializers.ValidationError({'start_on': '시작일은 오늘이나 그 뒤로 정해 주세요.'})
+
     def validate(self, attrs):
+        self._validate_category(attrs)
+        self._validate_start(attrs)
         self._validate_rule(attrs)
         self._validate_solo(attrs)
         start = attrs.get('start_on', getattr(self.instance, 'start_on', None))
