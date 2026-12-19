@@ -8,11 +8,8 @@ const routes = [
   { path: '/signup', name: 'signup', component: () => import('@/views/SignupView.vue'), meta: { guestOnly: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/ProfileEditView.vue'), meta: { requiresAuth: true } },
   { path: '/profiles/:username', name: 'profile', component: () => import('@/views/ProfileView.vue') },
-  // 커뮤니티
-  { path: '/community', name: 'posts', component: () => import('@/views/PostListView.vue') },
-  { path: '/community/new', name: 'post-new', component: () => import('@/views/PostFormView.vue'), meta: { requiresAuth: true } },
-  { path: '/community/:id', name: 'post', component: () => import('@/views/PostDetailView.vue') },
-  { path: '/community/:id/edit', name: 'post-edit', component: () => import('@/views/PostFormView.vue'), meta: { requiresAuth: true } },
+  // 커뮤니티는 12/19 회의로 없앰 (챌린지 게시판이 커뮤니티 역할). 예전 주소는 챌린지로 보냄
+  { path: '/community/:rest(.*)*', redirect: '/challenges' },
   // 가계부
   { path: '/ledger', name: 'ledger', component: () => import('@/views/LedgerView.vue'), meta: { requiresAuth: true } },
   { path: '/analysis', name: 'analysis', component: () => import('@/views/AnalysisView.vue'), meta: { requiresAuth: true } },
