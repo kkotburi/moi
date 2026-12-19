@@ -65,13 +65,17 @@ const currentLevelText = computed(() => {
   if (!b) return ''
   if (ruleType.value === 'max_unit_price') return b.unit_price === null ? '' : `결제 1건 평균 ${won(b.unit_price)}`
   if (ruleType.value === 'max_count') return frequencyText.value
-  if (ruleType.value === 'max_daily_amount') return `하루 평균 ${won(Math.round(b.base_cost / Math.max(1, base.value.days) / 100) * 100)}`
+  // 하루 지출 상한은 쓴 날에 적용되므로 '결제한 날' 평균으로 (안 쓴 날까지 나누면 목표보다 작게 보임)
+  if (ruleType.value === 'max_daily_amount') return `결제한 날 평균 ${won(Math.round(b.base_cost / Math.max(1, b.active_days || base.value.days) / 100) * 100)}`
   return ''
 })
-const goalPrefix = computed(() => ({
+// 목표 문장: '결제 1건 3,000원 이하', '하루 결제 1회 이하', '매일 결제 없는 날'
+const noPayment = computed(() => ruleType.value === 'max_count' && ruleValue.value === 0)
+const goalPrefix = computed(() => (noPayment.value ? '매일' : {
   max_unit_price: '결제 1건', max_count: '하루 결제', max_daily_amount: '하루 지출',
 }[ruleType.value] || ''))
-const goalSuffix = computed(() => (ruleType.value === 'max_count' && ruleValue.value === 0 ? '' : '이하'))
+const goalValueText = computed(() => (ruleType.value === 'max_count' && !noPayment.value ? `${ruleValue.value}회` : valueText.value))
+const goalSuffix = computed(() => (noPayment.value ? '' : '이하'))
 
 // 시뮬레이션한 목표와 비슷한 챌린지부터: 같은 규칙 → 목표 값이 가까운 순 → 멤버 많은 순 (이미 참여한 것은 뺌)
 const joinable = computed(() => {
@@ -307,7 +311,7 @@ loadCategories()
                 <span v-if="currentLevelText" class="small text-secondary" data-test="current-level">지금 {{ currentLevelText }}</span>
               </div>
               <p class="goal-sentence mb-2">
-                {{ goalPrefix }} <strong class="text-moi" data-test="rule-value">{{ valueText }}</strong> {{ goalSuffix }}
+                {{ goalPrefix }} <strong class="text-moi" data-test="rule-value">{{ goalValueText }}</strong> {{ goalSuffix }}
               </p>
               <div class="d-flex align-items-center gap-2">
                 <input v-model.number="ruleValue" type="range" class="form-range flex-grow-1" :min="range.min" :max="range.max" :step="range.step"

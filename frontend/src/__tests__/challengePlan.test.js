@@ -125,6 +125,18 @@ describe('시뮬레이션 (규칙)', () => {
     expect(w.get('[data-test=rule-value]').text()).toBe('4,900원')
   })
 
+  it('횟수 목표는 문장에서 단위가 겹치지 않게 보여 줌 (1회 이하 / 매일 결제 없는 날)', async () => {
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
+    const w = await render()
+    previewRule.mockResolvedValue(withResult(2500, 85000))
+    await w.get('[data-test=rule-max_count]').trigger('click')
+    await flushPromises()
+    const sentence = () => w.get('.goal-sentence').text().replace(/\s+/g, ' ')
+    expect(sentence()).toBe('매일 결제 없는 날') // 범위 0~1회의 가운데 값 = 0회
+    await w.get('input[type=range]').setValue(1)
+    expect(sentence()).toBe('하루 결제 1회 이하')
+  })
+
   it('함께할 챌린지는 내 목표와 같은 규칙·가까운 값부터, 이미 참여한 것은 빼고 보여 줌', async () => {
     fetchChallenges.mockResolvedValue({ data: { results: [
       { id: 1, title: '많은 멤버', rule_type: 'max_count', rule_value: 1, is_member: false },
