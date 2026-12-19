@@ -237,7 +237,8 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <h5 class="fw-bold mb-0">{{ challenge.is_solo ? '내 메모' : '게시판' }} <span v-if="!challenge.is_solo" class="text-moi">{{ challenge.post_count }}</span></h5>
         <select v-if="!challenge.is_solo" v-model="postFilter.relevance" class="form-select form-select-sm w-auto">
           <option value="">전체 글</option>
-          <option value="related">관련 있음</option>
+          <option value="related">관련도 높음</option>
+          <option value="unrelated">관련도 낮음</option>
           <option value="unknown">판단 보류</option>
         </select>
       </div>
@@ -249,7 +250,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           <div class="small text-secondary text-end mb-2" data-test="post-length">{{ newPost.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span v-if="challenge.is_solo" class="small text-secondary"><i class="bi bi-lock me-1"></i>혼자 하기 챌린지의 글은 나만 보는 메모로 저장돼요.</span>
-            <span v-else class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 관련 있는 글인지 확인해요. 관련 없는 글은 올라가지 않아요.</span>
+            <span v-else class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 얼마나 관련 있는 글인지 배지로 표시해요.</span>
             <button type="submit" class="btn btn-moi ms-auto" :disabled="posting">
               <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? '저장 중' : (challenge.is_solo ? '메모 저장' : '글 올리기') }}
             </button>

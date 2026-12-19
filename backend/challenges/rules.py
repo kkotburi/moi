@@ -20,6 +20,7 @@ from rest_framework.exceptions import ValidationError
 from common.limits import MAX_AMOUNT
 
 from ledger.models import Category, Expense
+from ledger.patterns import FIXED_COST_CODES
 from stats.mapping import GROUPS
 from stats.services import benchmark
 
@@ -121,8 +122,19 @@ def _largest_step_below(limit, step):
     return (ceil(limit) - 1) // step * step
 
 
+FIXED_COST_REASON = '통신·구독 같은 고정비는 요금제·구독을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.'
+
+
+def fixed_cost_error(category):
+    """고정비 카테고리면 이유 문장, 아니면 None (12/19 회의: 고정비는 백엔드에서도 막음)"""
+    return FIXED_COST_REASON if category is not None and category.code in FIXED_COST_CODES else None
+
+
 def rule_ranges(baseline):
     """규칙별 선택 범위. 지금보다 줄어드는 값만 고를 수 있게 상한을 정합니다."""
+    fixed = fixed_cost_error(baseline['category'])
+    if fixed:
+        return {t: {'available': False, 'reason': fixed} for t in RULE_TYPES}
     if not baseline['count']:
         reason = '이 기간에 이 카테고리 결제 기록이 없어요. 간편 입력으로 계산해 보세요.'
         return {t: {'available': False, 'reason': reason} for t in RULE_TYPES}
