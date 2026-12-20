@@ -145,6 +145,7 @@ REST_FRAMEWORK = {
         'coach': os.getenv('COACH_THROTTLE_RATE', '30/day'),  # AI 소비 코치 질문
         'login': os.getenv('LOGIN_THROTTLE_RATE', '5/min'),  # 같은 IP + 같은 아이디
         'login_ip': os.getenv('LOGIN_IP_THROTTLE_RATE', '60/hour'),  # 같은 IP
+        'availability': os.getenv('AVAILABILITY_THROTTLE_RATE', '60/hour'),  # 가입 화면 중복 확인 (같은 IP)
     },
 }
 

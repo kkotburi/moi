@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
@@ -16,7 +17,7 @@ from . import logs as log_rules
 from . import rules
 from .models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
 from .serializers import (
-    ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
+    AuthoredPostSerializer, ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
     ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer,
 )
 from .services import (
@@ -31,11 +32,14 @@ ORDERINGS = {
     'start': ('start_on', 'id'),
 }
 
+User = get_user_model()
+
 
 class ChallengeViewSet(viewsets.ModelViewSet):
     """챌린지(모임) 목록·생성·상세·수정·삭제
 
-    목록 필터: ?category=1&q=커피&recruiting=true&joined=true&creator=아이디&ordering=popular
+    목록 필터: ?category=1&q=커피&recruiting=true&joined=true&creator=아이디&member=아이디&liked=true&ordering=popular
+    (member: 그 사람이 활동 중인 챌린지, liked: 내가 하트 누른 챌린지 — 프로필 화면)
     """
     serializer_class = ChallengeSerializer
     permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
@@ -58,6 +62,11 @@ class ChallengeViewSet(viewsets.ModelViewSet):
             qs = qs.filter(active_member_exists(user))
         if params.get('creator'):
             qs = qs.filter(creator__username=params['creator'])
+        if params.get('member'):  # 남의 혼자 하기 챌린지는 위에서 이미 빠짐
+            person = User.objects.filter(username=params['member']).first()
+            qs = qs.filter(active_member_exists(person)) if person else qs.none()
+        if params.get('liked') == 'true':  # 좋아요 목록은 본인 것만 (남의 좋아요는 공개하지 않음)
+            qs = qs.filter(like_users=user) if user.is_authenticated else qs.none()
         return qs.order_by(*ORDERINGS.get(params.get('ordering'), ORDERINGS['latest']))
 
     def perform_create(self, serializer):
@@ -137,12 +146,16 @@ PRIVATE_REASON = '비공개 메모는 AI 판단을 하지 않아요.'
 
 
 def visible_posts(request, challenge_pk):
-    """보이는 모임 글: 공개 글 + 내가 쓴 비공개 메모"""
+    """보이는 모임 글: 공개 글 + 내가 쓴 비공개 메모
+
+    혼자 하기 챌린지의 게시판 글은 혼자 하는 동안 만든 사람만 봅니다. 함께하기(모집)로 바꾸면 공개됩니다.
+    """
     qs = ChallengePost.objects.filter(challenge_id=challenge_pk)
     user = request.user
     if not user.is_authenticated:
-        return qs.filter(is_private=False)
-    return qs.filter(Q(is_private=False) | Q(author=user)).annotate(
+        return qs.filter(is_private=False, challenge__is_solo=False)
+    shared = Q(is_private=False) & (Q(challenge__is_solo=False) | Q(challenge__creator=user))
+    return qs.filter(shared | Q(author=user)).annotate(
         is_liked_flag=Exists(ChallengePost.like_users.through.objects.filter(
             challengepost=OuterRef('pk'), user=user)))
 
@@ -150,7 +163,8 @@ def visible_posts(request, challenge_pk):
 class ChallengePostListCreateView(generics.ListCreateAPIView):
     """모임 게시글: 공개 글은 누구나 읽고, 비공개 메모는 쓴 사람만 봅니다. 쓰기는 활동 중인 멤버만.
 
-    공개 글은 쓸 때 AI가 챌린지 관련성을 판단합니다. 혼자 하기 챌린지의 글은 모두 비공개 메모입니다.
+    공개 글은 쓸 때 AI가 챌린지 관련성을 판단합니다. 혼자 하기 챌린지도 같은 게시판을 쓰고 (12/19 회의),
+    그 글은 혼자 하는 동안 만든 사람만 봅니다 (visible_posts).
     """
     serializer_class = ChallengePostSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
@@ -175,7 +189,7 @@ class ChallengePostListCreateView(generics.ListCreateAPIView):
         if not is_active_member(challenge, self.request.user):
             raise PermissionDenied('모임에 참여한 사람만 글을 쓸 수 있어요.')
         data = serializer.validated_data
-        private = challenge.is_solo or data.get('is_private', False)
+        private = data.get('is_private', False)
         if private:
             serializer.save(challenge=challenge, author=self.request.user, is_private=True,
                             relevance=ChallengePost.RELEVANCE_UNKNOWN, relevance_reason=PRIVATE_REASON)
@@ -209,6 +223,26 @@ class ChallengePostDetailView(generics.RetrieveUpdateDestroyAPIView):
         if should_block(relevance):
             raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
         serializer.save(relevance=relevance, relevance_reason=reason)
+
+
+class AuthoredPostListView(generics.ListAPIView):
+    """한 사람이 쓴 모임 글 (프로필의 '작성한 글'): ?author=아이디
+
+    공개 글만 보여 주고 (혼자 하기 챌린지의 글은 빼고), 내 프로필이면 비공개 메모·혼자 하기 글도 함께 보여 줍니다.
+    """
+    serializer_class = AuthoredPostSerializer
+
+    def get_queryset(self):
+        username = self.request.query_params.get('author')
+        if not username:
+            raise ValidationError({'author': '누가 쓴 글인지 아이디를 보내 주세요.'})
+        qs = ChallengePost.objects.filter(author__username=username)
+        user = self.request.user
+        if not (user.is_authenticated and user.username == username):
+            qs = qs.filter(is_private=False, challenge__is_solo=False)
+        return qs.select_related('challenge').annotate(
+            comment_count=Count('comments', distinct=True), like_count=Count('like_users', distinct=True),
+        ).order_by('-created_at')
 
 
 class ChallengeCommentListCreateView(generics.ListCreateAPIView):
