@@ -76,6 +76,9 @@ async function act(fn, lock = acting) {
   }
 }
 
+// 템플릿에서는 ref 가 값으로 풀려서 잠금(liking)을 넘길 수 없어 여기서 넘김
+const toggleLike = () => act(challenge.value.is_liked ? unlikeChallenge : likeChallenge, liking)
+
 function leave() {
   const msg = '모임을 나가면 새 기록과 글을 쓸 수 없어요. 지금까지의 기록과 글은 남고, 다시 참여할 수 있어요. 나갈까요?'
   if (confirm(msg)) act(leaveChallenge)
@@ -208,7 +211,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           </button>
           <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge, liking)">
+          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" @click="toggleLike">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
           <template v-if="isCreator">
