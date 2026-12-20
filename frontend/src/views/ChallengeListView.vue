@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { fetchChallenges, fetchRecommendations } from '@/api/challenges'
 import { fetchCategories } from '@/api/ledger'
@@ -11,9 +12,12 @@ import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
 
 const auth = useAuthStore()
+const route = useRoute()
 const categories = ref([])
 const recommended = ref([])
-const filters = reactive({ category: '', q: '', ordering: 'latest', recruiting: true, joined: false, page: 1 })
+// 홈 '참여 중인 챌린지'에서 오면(?joined=true) 내가 참여한 챌린지를 모집 여부와 상관없이 보여 줌
+const fromJoined = route.query.joined === 'true' && auth.isLoggedIn
+const filters = reactive({ category: '', q: '', ordering: 'latest', recruiting: !fromJoined, joined: fromJoined, page: 1 })
 const keyword = ref('')
 const data = ref({ results: [], next: null, previous: null, count: 0 })
 
@@ -47,7 +51,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
 <template>
   <PageHeader title="절약 챌린지" icon="bi-flag" subtitle="목표를 정하고 모임에서 함께 인증하며 아껴요">
     <RouterLink v-if="auth.isLoggedIn" to="/challenges/recommend" class="btn btn-outline-secondary"><i class="bi bi-stars me-1"></i>AI 챌린지 추천</RouterLink>
-    <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>챌린지 시뮬레이션</RouterLink>
+    <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-calculator me-1"></i>시뮬레이션</RouterLink>
     <RouterLink v-if="auth.isLoggedIn" to="/challenges/new" class="btn btn-moi"><i class="bi bi-plus-lg me-1"></i>챌린지 만들기</RouterLink>
   </PageHeader>
 

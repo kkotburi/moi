@@ -8,11 +8,8 @@ const routes = [
   { path: '/signup', name: 'signup', component: () => import('@/views/SignupView.vue'), meta: { guestOnly: true } },
   { path: '/settings', name: 'settings', component: () => import('@/views/ProfileEditView.vue'), meta: { requiresAuth: true } },
   { path: '/profiles/:username', name: 'profile', component: () => import('@/views/ProfileView.vue') },
-  // 커뮤니티
-  { path: '/community', name: 'posts', component: () => import('@/views/PostListView.vue') },
-  { path: '/community/new', name: 'post-new', component: () => import('@/views/PostFormView.vue'), meta: { requiresAuth: true } },
-  { path: '/community/:id', name: 'post', component: () => import('@/views/PostDetailView.vue') },
-  { path: '/community/:id/edit', name: 'post-edit', component: () => import('@/views/PostFormView.vue'), meta: { requiresAuth: true } },
+  // 커뮤니티는 12/19 회의로 없앰 (챌린지 게시판이 커뮤니티 역할). 예전 주소는 챌린지로 보냄
+  { path: '/community/:rest(.*)*', redirect: '/challenges' },
   // 가계부
   { path: '/ledger', name: 'ledger', component: () => import('@/views/LedgerView.vue'), meta: { requiresAuth: true } },
   { path: '/analysis', name: 'analysis', component: () => import('@/views/AnalysisView.vue'), meta: { requiresAuth: true } },
@@ -23,9 +20,9 @@ const routes = [
   // 소비 MBTI
   { path: '/mbti', name: 'mbti', component: () => import('@/views/MbtiView.vue'), meta: { requiresAuth: true } },
   { path: '/mbti/quiz', name: 'mbti-quiz', component: () => import('@/views/MbtiQuizView.vue'), meta: { requiresAuth: true } },
-  // 시뮬레이션
   { path: '/coach', name: 'coach', component: () => import('@/views/CoachView.vue'), meta: { requiresAuth: true } },
-  { path: '/simulation', name: 'simulation', component: () => import('@/views/SimulationView.vue'), meta: { requiresAuth: true } },
+  // 시뮬레이션은 하나로 합침: 예전 주소(/simulation)는 규칙 시뮬레이션으로 보냄
+  { path: '/simulation', redirect: { name: 'challenge-plan' } },
   // 챌린지
   { path: '/challenges', name: 'challenges', component: () => import('@/views/ChallengeListView.vue') },
   { path: '/challenges/plan', name: 'challenge-plan', component: () => import('@/views/ChallengePlanView.vue'), meta: { requiresAuth: true } },

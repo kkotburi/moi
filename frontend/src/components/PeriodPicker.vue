@@ -40,9 +40,10 @@ function preset(kind) {
 
 <template>
   <div class="d-flex flex-wrap align-items-center gap-2">
-    <input v-model="start" type="date" class="form-control form-control-sm w-auto" />
+    <!-- 시작일은 종료일보다 뒤로, 종료일은 시작일보다 앞으로 고를 수 없음 -->
+    <input v-model="start" type="date" :max="end" class="form-control form-control-sm w-auto" aria-label="시작일" />
     <span>~</span>
-    <input v-model="end" type="date" class="form-control form-control-sm w-auto" />
+    <input v-model="end" type="date" :min="start" class="form-control form-control-sm w-auto" aria-label="종료일" />
     <div class="btn-group btn-group-sm">
       <button type="button" class="btn btn-outline-secondary" @click="preset('month')">이번 달</button>
       <button type="button" class="btn btn-outline-secondary" @click="preset('lastMonth')">지난달</button>

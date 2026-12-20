@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+
+const route = { params: {} }
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('@/api/challenges', () => ({ createChallenge: vi.fn(), fetchChallenge: vi.fn(), updateChallenge: vi.fn() }))
+vi.mock('@/api/ledger', () => ({ fetchCategories: vi.fn() }))
+
+const { createChallenge, fetchChallenge } = await import('@/api/challenges')
+const { fetchCategories } = await import('@/api/ledger')
+const { default: ChallengeFormView } = await import('@/views/ChallengeFormView.vue')
+
+const CATEGORIES = [{ id: 1, code: 'eating_out', name: '외식' }, { id: 4, code: 'cafe', name: '카페·간식' }]
+
+async function render() {
+  const w = mount(ChallengeFormView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+  await flushPromises()
+  return w
+}
+
+describe('챌린지 만들기: 카테고리 필수', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    route.params = {}
+  })
+
+  it("'전체' 없이 고르라는 안내만 있고, 고르지 않으면 서버에 보내지 않음", async () => {
+    fetchCategories.mockResolvedValue({ data: CATEGORIES })
+    const w = await render()
+    const options = w.get('[data-test=category]').findAll('option')
+    expect(options.map((o) => o.text())).toEqual(['카테고리를 골라 주세요', '외식', '카페·간식'])
+    expect(options[0].attributes('disabled')).toBeDefined()
+    await w.get('form').trigger('submit')
+    expect(createChallenge).not.toHaveBeenCalled()
+    expect(w.text()).toContain('카테고리를 골라 주세요.')
+  })
+
+  it('카테고리 목록을 못 불러오면 저장을 막고 다시 시도할 수 있음', async () => {
+    fetchCategories.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({ data: CATEGORIES })
+    const w = await render()
+    expect(w.get('button[type=submit]').attributes('disabled')).toBeDefined()
+    await w.get('[data-test=category-error] button').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test=category-error]').exists()).toBe(false)
+    expect(w.get('button[type=submit]').attributes('disabled')).toBeUndefined()
+  })
+
+  it("예전 '전체' 챌린지를 고치면 카테고리를 고르라고 안내함", async () => {
+    route.params = { id: '31' }
+    fetchCategories.mockResolvedValue({ data: CATEGORIES })
+    fetchChallenge.mockResolvedValue({ data: {
+      id: 31, title: '옛 챌린지', category: null, what: 'x', description: '', start_on: '2026-12-01', end_on: '2026-12-14',
+      target_amount: null, target_text: '', max_members: null, is_recruiting: true, is_solo: false,
+    } })
+    const w = await render()
+    expect(w.get('[data-test=legacy-all]').text()).toContain('카테고리를 골라야 저장돼요')
+    await w.get('[data-test=category]').setValue(4)
+    expect(w.find('[data-test=legacy-all]').exists()).toBe(false)
+  })
+})

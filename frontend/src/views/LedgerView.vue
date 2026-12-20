@@ -106,7 +106,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
 
   <div v-if="categoriesError" class="alert alert-warning small">{{ categoriesError }}</div>
   <div v-else-if="categoriesLoaded && !categories.length" class="alert alert-warning small">
-    카테고리 데이터가 아직 없어요. 관리자 화면(/admin)에서 카테고리를 먼저 추가해 주세요.
+    카테고리 데이터가 아직 없어요. 잠시 후 다시 시도해 주세요.
   </div>
 
   <div class="row g-4">

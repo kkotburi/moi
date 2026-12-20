@@ -80,8 +80,8 @@ class ChallengePost(models.Model):
     RELEVANCE_UNRELATED = 'unrelated'
     RELEVANCE_UNKNOWN = 'unknown'
     RELEVANCE_CHOICES = [
-        (RELEVANCE_RELATED, '관련 있음'),
-        (RELEVANCE_UNRELATED, '관련 없음'),
+        (RELEVANCE_RELATED, '관련도 높음'),
+        (RELEVANCE_UNRELATED, '관련도 낮음'),
         (RELEVANCE_UNKNOWN, '판단 보류'),
     ]
 

@@ -61,6 +61,9 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
 | `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
+| `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
+| `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
+| `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
 
 ## 구성
 
@@ -129,7 +132,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 4 | 가계부 입력, **기간(시작일~종료일) 지정** 조회·요약 | `ledger` | `/ledger` |
 | 5 | 가계부 데이터 기반 **AI 소비 MBTI** 판단 | `surveys` | `/mbti` |
 | 6 | **간이 검사**로 MBTI 판단 | `surveys` | `/mbti/quiz` |
-| 7 | **시뮬레이션**: 지난 기간 데이터로, 금액 기준으로, 얼마를 아낄 수 있는지 | `simulations` | `/simulation` |
+| 7 | **시뮬레이션**: 카테고리 하나에 규칙 하나를 정하면, 지난 기간 가계부(또는 간편 입력)로 얼마를 아낄 수 있는지 금액으로 계산 | `challenges` | `/challenges/plan` |
 | 8 | **챌린지**: 개인 생성(제목·카테고리·무엇을·얼마동안·얼마나·모임 설정), 모임 참여, 멤버만 글쓰기, 댓글은 누구나, **AI 관련성 판단**, 기본 추천 | `challenges` | `/challenges` |
 | 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 변화, 더 싼 비슷한 상품 | `prices` | `/products` |
 | 데이터 | **착한가격 식당 찾기**: 시도(여러 개)·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
@@ -144,8 +147,9 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
   - 지금 문항은 축마다 왼쪽·오른쪽 글자 문항을 3개씩 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다. 점수가 같으면 그 축의 첫 문항 답으로 정합니다.
   - 문항을 고치면 `python manage.py test surveys`가 축마다 6문항·3:3 균형인지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
-- **시뮬레이션**: 카테고리마다 '목표 금액'(또는 줄일 비율 %)을 정하면 `지난 금액 − 목표 금액`을 계산하고, 30일·1년으로 환산합니다. 저장할 때 지난 금액을 함께 남겨, 나중에 가계부를 고쳐도 결과가 바뀌지 않습니다.
-- **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단합니다. **관련 없는 글은 저장을 막고**(400) 이유를 보여 줍니다. AI 서버를 쓸 수 없을 때는 막지 않고 `판단 보류`로 올립니다. 막지 않고 표시만 하려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=False`.
+- **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
+  - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않고, 계산 함수만 AI 코치의 `simulate_saving`이 씁니다. 앱을 정리할지는 팀 확인 중입니다.
+- **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
 - **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
 
 ## AI 소비 코치 (RAG + Agent)
@@ -165,7 +169,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | `get_my_inflation` | 소비자물가지수: 나의 물가상승률 | `stats.services.inflation` |
 | `find_cheap_restaurants` | 착한가격업소: 지역·가격·메뉴로 찾기 | `GoodPriceShop` |
 | `search_products` | 참가격: 매장 종류별 가격, 더 싼 비슷한 상품 | `prices.services` |
-| `simulate_saving` | 카테고리를 목표 금액으로 줄이면 한 달·1년 절약액 | `simulations.services.calculate` |
+| `simulate_saving` | 카테고리를 한 달 목표 금액으로 줄이면 한 달·1년 절약액 (답에는 시뮬레이션 화면 링크) | `simulations.services.calculate` |
 | `recommend_challenges` | 지금 참여할 수 있는 추천 챌린지 | `challenges.services.recommend` |
 | `search_community_tips` | **RAG 의미 검색**: 커뮤니티·챌린지 글 중 뜻이 가까운 글 | `coach/rag.py` |
 
@@ -191,7 +195,8 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | MBTI 문항·축 / 유형 | GET | `surveys/questions/` `surveys/types/` `surveys/types/{code}/` |
 | 간이 검사 제출·내 기록 | POST, GET | `surveys/results/` |
 | 가계부 AI 분석 (본문 `start`, `end`) | POST | `surveys/ledger-analysis/` |
-| 시뮬레이션 미리 계산 / 저장·목록 / 상세·삭제 | POST / GET, POST / GET, DELETE | `simulations/preview/` `simulations/` `simulations/{id}/` |
+| 시뮬레이션: 규칙 하나로 절약액 계산·규칙별 선택 범위 (본문 `category`, `start`, `end`, `rule_type`, `rule_value`, 간편 입력이면 `quick`) | POST | `challenges/rule-preview/` |
+| 예전 금액 시뮬레이션 미리 계산 / 저장·목록 / 상세·삭제 (화면에서 안 씀) | POST / GET, POST / GET, DELETE | `simulations/preview/` `simulations/` `simulations/{id}/` |
 | 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&ordering=popular` `challenges/{id}/` |
 | 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
 | 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |
@@ -223,7 +228,7 @@ python manage.py load_sample --clear  # 샘플만 지우기 (직접 가입한 �
 | 구분 | 내용 |
 |---|---|
 | 로그인 계정 | 아이디 `demo` / 비밀번호 `moi-sample-1234` (다른 샘플 사용자 `sample_*` 5명도 같은 비밀번호) |
-| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(진행 중·시작 전·종료)와 성공 캘린더가 있는 규칙 모임 3개(일일 기록은 각자의 가계부로 계산, 일부 날짜는 미기록), 모임 글·댓글, 커뮤니티 글 8개, 팔로우, 시뮬레이션 2개, 소비 MBTI 결과 |
+| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(진행 중·시작 전·종료)와 성공 캘린더가 있는 규칙 모임 3개(일일 기록은 각자의 가계부로 계산, 일부 날짜는 미기록), 모임 글·댓글, 커뮤니티 글 8개, 팔로우, 예전 금액 시뮬레이션 저장 2개(화면에는 안 보임), 소비 MBTI 결과 |
 | 공공데이터 자리 | 생필품 18개 가격(6회 조사), 착한가격 가게 40곳, 가계동향(작년, 1~3인), 물가지수 25개월 |
 
 - 날짜는 실행한 날 기준으로 만들어서 언제 실행해도 '이번 달' 화면이 채워집니다.

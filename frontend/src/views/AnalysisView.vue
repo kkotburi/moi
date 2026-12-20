@@ -50,6 +50,8 @@ const inflationSentence = computed(() => {
 })
 // 줄여 볼 만한 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 많이 쓴 순서로 3개 (홈 리포트와 같은 기준)
 const reducible = computed(() => (summary.value?.by_category || []).filter((c) => !isFixedCost(c.code) && c.code !== 'groceries').slice(0, 3))
+// 생필품은 줄이기보다 같은 물건을 싸게 사도록 가격 비교로 안내 (12/19 회의 15번)
+const groceries = computed(() => (summary.value?.by_category || []).find((c) => c.code === 'groceries' && c.amount > 0))
 // 평균보다 많이 쓰면 빨강, 적게 쓰면 초록, 같으면 회색
 const diffClass = (rate) => (rate > 0 ? 'text-negative' : rate < 0 ? 'text-positive' : 'text-secondary')
 const barWidth = (group) => `${(group.my_monthly / Math.max(group.my_monthly, group.average, 1)) * 100}%`
@@ -59,9 +61,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요">
-    <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>챌린지 시뮬레이션</RouterLink>
-  </PageHeader>
+  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
   <div class="mb-3"><PeriodPicker v-model:start="period.start" v-model:end="period.end" /></div>
 
   <LoadState :loading="loading" :error="error" @retry="load">
@@ -80,6 +80,12 @@ watch(() => [period.start, period.end], load, { immediate: true })
                             class="btn btn-sm btn-outline-success">{{ c.name }} 줄여보기 <i class="bi bi-arrow-right"></i></RouterLink>
               </div>
             </div>
+            <div v-if="groceries" class="reduce mt-2" data-test="groceries-tip">
+              <div class="small fw-semibold mb-2">{{ groceries.name }}은 줄이기보다 싸게 사기</div>
+              <RouterLink to="/products" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-basket me-1"></i>생필품 가격 비교하기 <i class="bi bi-arrow-right"></i>
+              </RouterLink>
+            </div>
           </template>
         </div></div>
       </div>
@@ -90,7 +96,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
           <template v-if="bench?.available">
             <p class="small text-secondary">
               {{ SIZE[bench.household_size] }} 가구 월평균 ({{ bench.year }}년) vs 내 지출 (30일 환산)
-              <RouterLink v-if="auth.user" to="/settings" class="ms-1">가구원 수 바꾸기</RouterLink>
+              <RouterLink v-if="auth.user" :to="{ name: 'settings', query: { next: '/analysis' } }" class="ms-1">가구원 수 바꾸기</RouterLink>
             </p>
             <div v-for="g in bench.groups" :key="g.key" class="mb-3">
               <div class="d-flex justify-content-between small">
