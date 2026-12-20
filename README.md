@@ -70,6 +70,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/accounts-availability-check` | `origin/fix/challenges-rules-validation` | 12/19 회의 유저 5: 가입 전 아이디·닉네임 중복 미리 확인 API와 가입 화면 안내 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#18](https://github.com/kkotburi/moi/pull/18) |
 | `feat/profile-challenge-lists` | `origin/fix/challenges-rules-validation` | 12/19 회의 프로필 1·2·4: 프로필에 참여한·만든·좋아요한(내 프로필만) 챌린지와 작성한 글 탭, 목록 필터 `member`·`liked`와 작성한 글 API (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#17](https://github.com/kkotburi/moi/pull/17) |
 | `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
+| `feat/accounts-profile-image` | `origin/feat/ledger-fixed-cost-categories` | 12/19 회의 프로필 6: 프로필 사진 올리기·지우기(Pillow로 256px JPEG 재저장), 아바타에 사진 표시 (마이그레이션 순서 때문에 #16 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#22](https://github.com/kkotburi/moi/pull/22) |
 | `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
 
 ## 구성
@@ -197,6 +198,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
+| 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |
 | 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
 | 게시글 좋아요 / 댓글 | POST, DELETE / GET, POST, DELETE | `posts/{id}/likes/` `posts/{id}/comments/` `…/comments/{cid}/` |
 | 카테고리 | GET | `categories/` |
@@ -335,7 +337,7 @@ python -X utf8 manage.py loaddata good_price_shops
 | `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
 | `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
 
-그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다.
+그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
 
 **2. 화면 빌드**
 

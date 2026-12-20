@@ -1,5 +1,9 @@
 from django.contrib import admin
+from django.conf import settings
+from django.conf.urls.static import static
 from django.urls import include, path
+
+from accounts.avatar import AvatarView
 
 from dj_rest_auth.registration.views import RegisterView
 from dj_rest_auth.views import LogoutView, PasswordChangeView, UserDetailsView
@@ -13,6 +17,7 @@ api_v1 = [
     path('accounts/login/', ThrottledLoginView.as_view(), name='rest_login'),
     path('accounts/logout/', LogoutView.as_view(), name='rest_logout'),
     path('accounts/user/', UserDetailsView.as_view(), name='rest_user_details'),
+    path('accounts/avatar/', AvatarView.as_view()),  # 내 프로필 사진 올리기·지우기
     path('accounts/password/change/', PasswordChangeView.as_view(), name='rest_password_change'),
     path('accounts/withdraw/', WithdrawView.as_view()),
     path('accounts/availability/', availability),  # 가입 전 아이디·닉네임 중복 확인
@@ -38,3 +43,4 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/v1/', include(api_v1)),
 ]
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)  # DEBUG 일 때만 동작
