@@ -77,6 +77,9 @@ class Command(BaseCommand):
         wanted = all_household_names()
         latest = {}
         for row in data:
+            # 가구 구분(전체가구·근로자가구·근로자외가구)이 함께 오는 표는 전체가구만 씁니다.
+            if '근로자' in (row.get('ITM_NM') or ''):
+                continue
             parsed = parse_row(row, wanted)
             if parsed is None:
                 continue

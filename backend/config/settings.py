@@ -186,7 +186,7 @@ ECOS_CPI_STAT_CODE = os.getenv('ECOS_CPI_STAT_CODE', '901Y009')
 KOSIS_API_KEY = os.getenv('KOSIS_API_KEY', '')
 KOSIS_HOUSEHOLD = {
     'orgId': os.getenv('KOSIS_HOUSEHOLD_ORG_ID', '101'),
-    'tblId': os.getenv('KOSIS_HOUSEHOLD_TBL_ID', 'DT_1L9U028'),  # 확인 필요: KOSIS에서 통계표 번호 확인 후 .env 로 바꿈
+    'tblId': os.getenv('KOSIS_HOUSEHOLD_TBL_ID', 'DT_1L9U105'),  # 가구원수별 가구당 월평균 가계수지 (전국,1인이상), 2019~
     'objL1': os.getenv('KOSIS_HOUSEHOLD_OBJ_L1', 'ALL'),
     'objL2': os.getenv('KOSIS_HOUSEHOLD_OBJ_L2', 'ALL'),
     'itmId': os.getenv('KOSIS_HOUSEHOLD_ITM_ID', 'ALL'),

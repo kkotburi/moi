@@ -2,6 +2,7 @@
 
     python manage.py load_sample          # 샘플 데이터 넣기 (이미 있으면 지우고 다시 만듦)
     python manage.py load_sample --clear  # 샘플 데이터만 지우기
+    python manage.py load_sample --clear-data  # 외부 데이터 샘플만 지우기 (샘플 사용자·글은 그대로)
 
 - 사용자·가계부·챌린지·모임 글·MBTI 결과
 - API 키가 없어도 화면을 볼 수 있도록 생필품 가격·가계동향·물가지수 예시 값
@@ -64,9 +65,16 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--clear', action='store_true', help='샘플 데이터만 지우고 끝냅니다')
+        parser.add_argument('--clear-data', action='store_true',
+                            help='가격·가게·통계 샘플만 지웁니다 (collect_data 로 실제 데이터를 받은 뒤)')
 
     @transaction.atomic
     def handle(self, *args, **options):
+        if options['clear_data']:
+            counts = self.clear_data()
+            self.stdout.write(self.style.SUCCESS(
+                '외부 데이터 샘플을 지웠어요: ' + ', '.join(f'{label} {n}건' for label, n in counts.items())))
+            return
         self.clear()
         if options['clear']:
             self.stdout.write(self.style.SUCCESS('샘플 데이터를 지웠어요.'))
@@ -97,11 +105,19 @@ class Command(BaseCommand):
     def clear(self):
         # 사용자를 지우면 가계부·챌린지·글·댓글·MBTI 결과가 함께 지워짐 (예전 버전이 만든 커뮤니티 글·시뮬레이션도)
         User.objects.filter(username__in=[u[0] for u in USERS]).delete()
-        Product.objects.filter(source_id__startswith='SAMPLE').delete()
-        Kind.objects.filter(code__startswith='SAMPLE', products__isnull=True).delete()
-        GoodPriceShop.objects.filter(name__endswith=SAMPLE_SHOP_SUFFIX).delete()
-        HouseholdSpending.objects.filter(source=SAMPLE_SOURCE).delete()
-        PriceIndex.objects.filter(item_code__startswith='SAMPLE').delete()
+        self.clear_data()
+
+    def clear_data(self):
+        """가격·가게·통계 샘플만 지웁니다. 실제 수집 데이터와 샘플 사용자는 그대로 둡니다."""
+        def deleted(queryset, model):
+            return queryset.delete()[1].get(model._meta.label, 0)
+        return {
+            '상품': deleted(Product.objects.filter(source_id__startswith='SAMPLE'), Product),  # 가격 요약도 함께 지워짐
+            '품목': deleted(Kind.objects.filter(code__startswith='SAMPLE', products__isnull=True), Kind),
+            '가게': deleted(GoodPriceShop.objects.filter(name__endswith=SAMPLE_SHOP_SUFFIX), GoodPriceShop),
+            '가계동향': deleted(HouseholdSpending.objects.filter(source=SAMPLE_SOURCE), HouseholdSpending),
+            '물가지수': deleted(PriceIndex.objects.filter(item_code__startswith='SAMPLE'), PriceIndex),
+        }
 
     # ------------------------------------------------------------------ 도우미
     def at(self, days_ago, hour=None):
