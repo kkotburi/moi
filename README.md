@@ -60,7 +60,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
-| `feat/prices-history-chart` | `origin/develop` | 12/19 유저테스트 절약 정보 1: 생필품 조사일별 가격을 선그래프로 (라이브러리 없이 SVG) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-history-chart) |
+| `feat/prices-history-chart` | `origin/develop` | 12/19 유저테스트 절약 정보 1: 생필품 조사일별 가격을 선그래프로 (라이브러리 없이 SVG) | [#26](https://github.com/kkotburi/moi/pull/26) |
 
 ## 구성
 
