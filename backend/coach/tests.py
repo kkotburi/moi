@@ -119,7 +119,7 @@ class ToolTests(Fixture):
                              json.dumps({'category': '외식', 'target_monthly_amount': 10000, 'days': 30}))
         self.assertEqual(out['my_monthly'], 30000)
         self.assertEqual(out['monthly_saving'], 20000)
-        self.assertEqual(ctx.links, [{'label': '절약 시뮬레이션 해 보기', 'to': '/simulation'}])
+        self.assertEqual(ctx.links, [{'label': '시뮬레이션 해 보기', 'to': '/challenges/plan'}])
 
     def test_find_cheap_restaurants(self):
         cheap = GoodPriceShop.objects.create(name='싼집', sido='경상북도', sigungu='구미시', business_type='한식',
