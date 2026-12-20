@@ -73,3 +73,21 @@ class FetchStatsTests(APITestCase):
             call_command('fetch_household', stdout=mock.Mock())
         self.assertEqual(HouseholdSpending.objects.count(), 2)
         self.assertEqual(HouseholdSpending.objects.get(household_size=2).monthly_amount, 250500)
+
+    def test_fetch_household_numbered_items_and_worker_split(self):
+        """실제 통계표(DT_1L9U105) 모양: 항목 앞 번호, 개편 뒤 이름, 가구 구분 3종"""
+        def row(size, code, name, itm, amount):
+            return {'C1': size, 'C1_NM': size, 'C2': code, 'C2_NM': name, 'ITM_ID': itm, 'ITM_NM': itm,
+                    'UNIT_NM': '원', 'PRD_DE': '2025', 'DT': amount}
+        rows = [
+            row('1인', 'F', '11.음식 · 숙박', '전체가구', '312736.148'),
+            row('1인', 'F', '11.음식 · 숙박', '근로자가구', '378333.725'),
+            row('1인', 'F', '11.음식 · 숙박', '근로자외가구', '213262.146'),
+            row('1인', 'T', '07.교통 · 운송', '전체가구', '200000'),
+            row('1인', 'C', '08.정보통신', '전체가구', '50000'),
+        ]
+        with mock.patch('stats.management.commands.fetch_household.get',
+                        return_value=mock.Mock(json=lambda: rows)):
+            call_command('fetch_household', stdout=mock.Mock())
+        self.assertEqual(HouseholdSpending.objects.count(), 3)
+        self.assertEqual(HouseholdSpending.objects.get(item_code='F').monthly_amount, 312736)

@@ -94,6 +94,29 @@ class SampleDataTests(APITestCase):
         self.assertFalse(Product.objects.exists())
         self.assertFalse(HouseholdSpending.objects.exists())
 
+    def test_clear_data_keeps_sample_users_and_real_data(self):
+        from django.core.management import call_command
+        from io import StringIO
+        from community.models import Post
+        from prices.models import GoodPriceShop, Product
+        import datetime
+        from stats.models import HouseholdSpending, PriceIndex
+
+        call_command('load_sample', stdout=StringIO())
+        real = Product.objects.create(source_id='1520', name='실제 상품',
+                                      kind=Product.objects.first().kind)
+        real_index = PriceIndex.objects.create(item_code='T', item_name='총지수', year_month=datetime.date(2026, 11, 1), value=100)
+        posts = Post.objects.count()
+        out = StringIO()
+        call_command('load_sample', '--clear-data', stdout=out)
+        self.assertIn('상품', out.getvalue())
+        self.assertTrue(get_user_model().objects.filter(username='demo').exists())
+        self.assertEqual(Post.objects.count(), posts)
+        self.assertEqual(list(Product.objects.values_list('pk', flat=True)), [real.pk])
+        self.assertFalse(GoodPriceShop.objects.filter(name__endswith=' (예시)').exists())
+        self.assertFalse(HouseholdSpending.objects.exists())
+        self.assertEqual(list(PriceIndex.objects.values_list('pk', flat=True)), [real_index.pk])
+
 
 class InputLimitTests(APITestCase):
     def setUp(self):

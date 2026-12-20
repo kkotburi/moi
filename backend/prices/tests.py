@@ -127,3 +127,25 @@ class BusinessGroupTests(APITestCase):
     def test_group_in_response(self):
         row = self.client.get('/api/v1/shops/', {'business_type': '세탁'}).data['results'][0]
         self.assertEqual((row['business_type'], row['business_group']), ('세탁업', '세탁'))
+
+
+EMPTY_PRICE_XML = '<response><result/><resultCode>00</resultCode><resultMsg>ok</resultMsg></response>'
+
+
+@override_settings(DATA_GO_KR_KEY='test-key')
+class FetchPricesSkipEmptyDayTests(TestCase):
+    def test_skips_day_without_prices(self):
+        calls = []
+
+        def get_by_day(url, params=None):
+            if url.endswith('getProductPriceInfoSvc'):
+                calls.append(params['goodInspectDay'])
+                body = PRICE_XML if params['goodInspectDay'] == '20261204' else EMPTY_PRICE_XML
+                return mock.Mock(status_code=200, text=body)
+            return fake_get(url, params)
+
+        with mock.patch('prices.client.get', side_effect=get_by_day):
+            call_command('fetch_prices', '--dates', '20261211,20261204', stdout=mock.Mock())
+        days = set(PriceSummary.objects.values_list('surveyed_on', flat=True))
+        self.assertEqual([d.isoformat() for d in days], ['2026-12-04'])
+        self.assertEqual(calls.count('20261211'), 1)  # 가격 없는 날은 확인 1번만

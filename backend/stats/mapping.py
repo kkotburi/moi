@@ -22,13 +22,13 @@ GROUPS = [
     {
         'key': 'transport', 'label': '교통',
         'categories': ['transport'],
-        'household': ['교통'],
+        'household': ['교통', '교통운송'],  # 2019년 개편 뒤 표는 '07.교통 · 운송'
         'price_index': ['교통'],
     },
     {
         'key': 'telecom', 'label': '통신',
         'categories': ['telecom'],
-        'household': ['통신'],
+        'household': ['통신', '정보통신'],  # 개편 뒤 '08.정보통신'
         'price_index': ['통신', '정보통신'],
     },
     {
@@ -43,7 +43,8 @@ TOTAL_INDEX_NAMES = ['총지수']
 
 
 def normalize(name):
-    return re.sub(r'[\s·ㆍ・,및]', '', name or '')
+    """공백·가운뎃점·'및'·쉼표와 앞의 번호('01.', '11.')를 지운 이름"""
+    return re.sub(r'[\s·ㆍ・,및]', '', re.sub(r'^\s*\d+\.', '', name or ''))
 
 
 def all_household_names():
