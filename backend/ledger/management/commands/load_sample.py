@@ -182,7 +182,7 @@ class Command(BaseCommand):
              '매일 카페 지출을 인증해요.\n텀블러를 쓰거나 집에서 내려 마시면 칭찬 댓글!', -6, 14, 30000, '2주 동안 3만 원 이하', 10,
              [MAIN_USER, 'sample_seoyeon', 'sample_hana', 'sample_jiwon'], 5),
             ('sample_junho', '배달앱 없이 한 달', 'delivery', '배달 주문하지 않기',
-             '배달앱을 지우고 한 달 버티기. 직접 요리한 사진으로 인증해요.', -10, 30, 0, '배달 0회', None,
+             '배달앱을 지우고 한 달 버티기. 직접 요리한 사진으로 인증해요.', -10, 30, 0, '기간 동안 0회 이하', None,
              ['sample_minho', 'sample_seoyeon'], 4),
             ('sample_seoyeon', '점심 도시락 챌린지', 'eating_out', '점심 외식 대신 도시락',
              '주 3회 이상 도시락을 싸서 인증해요. 반찬 레시피 공유 환영!', -3, 21, 60000, '3주 외식비 6만 원 이하', 8,
@@ -204,11 +204,13 @@ class Command(BaseCommand):
                 creator=u[creator], title=title, category=self.cats[cat], what=what,
                 description=desc, start_on=start_on, end_on=start_on + timedelta(days=days - 1),
                 target_amount=amount or None, target_text=text, max_members=cap,
+                **({} if amount else {'target_count': 0, 'target_count_unit': 'total'}),  # 금액 0 = 0회 목표 (배달)
             )
             self.backdate(challenge, max(-start, 0) + self.rng.randint(2, 6))
             for name in [creator, *members]:
                 Membership.objects.create(challenge=challenge, user=u[name])
             challenge.like_users.add(*self.rng.sample(list(u.values()), min(likes, len(u))))
+            self.make_logs(challenge)
             challenges.append(challenge)
 
         posts = {
@@ -246,8 +248,24 @@ class Command(BaseCommand):
                     ChallengeComment.objects.filter(pk=comment.pk).update(created_at=self.at(max(days_ago - 1, 0)))
         return challenges
 
+    def make_logs(self, challenge):
+        """멤버별 일일 기록: 시작일 ~ 오늘, 값은 각자의 가계부에서 계산하고 가끔 빠뜨림"""
+        last = min(self.today, challenge.end_on)
+        members = list(challenge.memberships.select_related('user'))
+        if last < challenge.start_on:
+            return
+        Membership.objects.filter(challenge=challenge).update(joined_at=self.at((self.today - challenge.start_on).days, 9))
+        logs = []
+        for member in members:
+            for offset in range((last - challenge.start_on).days + 1):
+                day = challenge.start_on + timedelta(days=offset)
+                if self.rng.random() >= 0.15:
+                    logs.append(ChallengeLog(challenge=challenge, user=member.user, date=day,
+                                             value=ledger_value(challenge, member.user, day)['value']))
+        ChallengeLog.objects.bulk_create(logs)
+
     def make_rule_challenges(self, users):
-        """성공 캘린더가 있는 규칙 모임 3개와 멤버별 일일 기록 (기록값은 각자의 가계부에서 계산)"""
+        """하루 규칙으로 성공을 판정하는 모임 3개와 멤버별 일일 기록"""
         u = users
         # (만든 사람, 제목, 카테고리, 규칙, 목표값, 시작(오늘 기준 일), 기간, 정원, 멤버)
         specs = [
@@ -258,7 +276,7 @@ class Command(BaseCommand):
             ('sample_seoyeon', '점심 만 원 클럽', 'eating_out', 'max_daily_amount', 10000, -12, 30, 12,
              [MAIN_USER, 'sample_hana']),
         ]
-        challenges, logs = [], []
+        challenges = []
         for creator, title, cat, rule_type, value, start, days, cap, members in specs:
             start_on = self.today + timedelta(days=start)
             text = rule_text(self.cats[cat].name, rule_type, value)
@@ -269,16 +287,10 @@ class Command(BaseCommand):
             )
             self.backdate(challenge, -start + 1)
             for name in [creator, *members]:
-                Membership.objects.create(challenge=challenge, user=u[name], joined_at=self.at(-start, 9))
-                for offset in range(-start + 1):  # 시작일 ~ 오늘, 가끔 기록을 빠뜨림
-                    day = start_on + timedelta(days=offset)
-                    if day > self.today or self.rng.random() < 0.15:
-                        continue
-                    logs.append(ChallengeLog(challenge=challenge, user=u[name], date=day,
-                                             value=ledger_value(challenge, u[name], day)['value']))
+                Membership.objects.create(challenge=challenge, user=u[name])
+            self.make_logs(challenge)
             challenge.like_users.add(*self.rng.sample(list(u.values()), 3))
             challenges.append(challenge)
-        ChallengeLog.objects.bulk_create(logs)
         return challenges
 
     # ------------------------------------------------------------------ 생필품 가격 (예시 값)
