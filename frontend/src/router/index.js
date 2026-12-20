@@ -36,10 +36,19 @@ const routes = [
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
 ]
 
+// 뒤로 갈 때 목록을 다 불러와 화면이 길어질 때까지 잠깐(최대 1.5초) 기다렸다가 보던 자리로
+async function waitForHeight(saved) {
+  for (let i = 0; i < 15 && document.documentElement.scrollHeight < saved.top + window.innerHeight; i += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 100) })
+  }
+  return saved
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  // 뒤로 가면 보던 자리로, 같은 화면에서 조건·탭만 바뀌면 그대로, 새 화면은 맨 위부터
+  scrollBehavior: (to, from, saved) => (saved?.top ? waitForHeight(saved) : null) || (to.path === from.path ? false : { top: 0 }),
 })
 
 router.beforeEach(async (to) => {

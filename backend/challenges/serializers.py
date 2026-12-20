@@ -39,6 +39,8 @@ class ChallengeSerializer(serializers.ModelSerializer):
     is_member = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
     rule_text = serializers.SerializerMethodField()
+    has_calendar = serializers.BooleanField(read_only=True)
+    has_logs = serializers.SerializerMethodField()
 
     class Meta:
         model = Challenge
@@ -47,7 +49,8 @@ class ChallengeSerializer(serializers.ModelSerializer):
             'start_on', 'end_on', 'duration_days', 'status', 'target_amount', 'target_text',
             'target_count', 'target_count_unit',
             'max_members', 'is_recruiting', 'is_solo', 'member_count', 'like_count', 'post_count',
-            'is_member', 'is_liked', 'rule_type', 'rule_value', 'rule_text', 'created_at', 'updated_at',
+            'is_member', 'is_liked', 'rule_type', 'rule_value', 'rule_text', 'has_calendar', 'has_logs',
+            'created_at', 'updated_at',
         )
         extra_kwargs = {
             'what': {'required': False},  # 규칙이 있으면 규칙 문구로 채움
@@ -93,6 +96,11 @@ class ChallengeSerializer(serializers.ModelSerializer):
             return ''
         return rule_text(obj.category.name if obj.category else '전체', obj.rule_type, obj.rule_value)
 
+    def get_has_logs(self, obj):
+        """누군가 하루라도 기록했는지 (기록이 있으면 카테고리·시작일·목표를 못 바꿈)"""
+        flag = getattr(obj, 'has_logs_flag', None)
+        return flag if flag is not None else obj.logs.exists()
+
     def _validate_rule(self, attrs):
         """규칙은 만들 때만 정합니다. (기록이 쌓인 뒤 바뀌면 성공·실패가 달라지므로)"""
         rule_type, rule_value = attrs.get('rule_type', ''), attrs.get('rule_value')
@@ -100,6 +108,9 @@ class ChallengeSerializer(serializers.ModelSerializer):
             if ('rule_type' in attrs and rule_type != self.instance.rule_type) or (
                     'rule_value' in attrs and rule_value != self.instance.rule_value):
                 raise serializers.ValidationError({'rule_type': '기록 규칙은 챌린지를 만든 뒤 바꿀 수 없어요.'})
+            # 규칙 문구에 카테고리가 들어 있어 같이 고정 (예: '카페·간식 하루 1회 이하')
+            if self.instance.rule_type and 'category' in attrs and attrs['category'] != self.instance.category:
+                raise serializers.ValidationError({'category': '규칙이 있는 챌린지는 카테고리를 바꿀 수 없어요.'})
             return
         if not rule_type and rule_value is None:
             if not attrs.get('what', '').strip():
@@ -130,6 +141,14 @@ class ChallengeSerializer(serializers.ModelSerializer):
 
         amount, count = current('target_amount'), current('target_count')
         unit = current('target_count_unit') or ''
+        if current('rule_type'):  # 규칙이 이미 목표이므로 다른 목표를 함께 두지 않음
+            if attrs.get('target_amount') is not None or attrs.get('target_count') is not None:
+                raise serializers.ValidationError({'target_amount': '규칙이 있는 챌린지에는 다른 목표를 넣을 수 없어요.'})
+            attrs.pop('target_count_unit', None)
+            return
+        had_goal = self.instance is None or self.instance.has_calendar  # 목표 없이 만든 예전 챌린지는 그대로 저장됨
+        if not amount and count is None and had_goal:
+            raise serializers.ValidationError({'target_amount': '목표 금액이나 횟수를 정해 주세요. 성공 캘린더의 기준이 돼요.'})
         if amount is not None and count is not None:
             raise serializers.ValidationError({'target_count': '목표는 금액과 횟수 중 하나만 정해 주세요.'})
         if count is None:
@@ -141,6 +160,17 @@ class ChallengeSerializer(serializers.ModelSerializer):
         if not unit:
             raise serializers.ValidationError({'target_count_unit': '횟수 기준(하루·일주일·기간 전체)을 골라 주세요.'})
         attrs['target_text'] = count_goal_text(count, unit)
+
+    def _validate_recorded(self, attrs):
+        """기록이 쌓인 뒤 기준이 바뀌면 이미 적은 성공·실패가 달라지므로 막음 (종료일은 바꿀 수 있음)"""
+        fields = ('category', 'start_on', 'target_amount', 'target_count', 'target_count_unit')
+        if not self.instance or self.instance.category is None:  # 예전 '전체' 챌린지는 카테고리를 골라야 저장되므로 둠
+            return
+        if self.instance.rule_type:  # 카테고리·목표는 규칙 검사가 이미 막음
+            fields = ('start_on',)
+        changed = [f for f in fields if f in attrs and attrs[f] != getattr(self.instance, f)]
+        if changed and self.instance.logs.exists():
+            raise serializers.ValidationError({changed[0]: '이미 기록이 있어서 카테고리·시작일·목표는 바꿀 수 없어요.'})
 
     def _validate_solo(self, attrs):
         """혼자 하기: 모집하지 않고 정원 1명. 함께 → 혼자는 다른 활동 멤버가 없을 때만"""
@@ -176,6 +206,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         self._validate_start(attrs)
         self._validate_rule(attrs)
         self._validate_goal(attrs)
+        self._validate_recorded(attrs)
         self._validate_solo(attrs)
         start = attrs.get('start_on', getattr(self.instance, 'start_on', None))
         end = attrs.get('end_on', getattr(self.instance, 'end_on', None))

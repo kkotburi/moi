@@ -14,6 +14,8 @@ import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { ruleHow, ruleWhat } from '@/utils/rules'
 import { errorMessage } from '@/utils/error'
+import { formProblem } from '@/utils/formCheck'
+import FormAlert from '@/components/FormAlert.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
 
@@ -34,10 +36,12 @@ const postFilter = reactive({ relevance: '', page: 1 })
 const newPost = reactive({ title: '', content: '' })
 const posting = ref(false)
 const notice = ref('')
+const postError = ref('')
 const notFound = ref(false)
-const acting = ref(false) // 참여·나가기·좋아요·삭제 중복 클릭 방지
+const acting = ref(false) // 참여·나가기·삭제 중복 클릭 방지
+const liking = ref(false) // 좋아요는 따로 막음 (같이 막으면 누를 때마다 삭제 버튼이 깜빡임)
 // 글 필터·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
-const { error: postsError, run: runPosts } = useLoader('모임 글을 불러오지 못했어요.')
+const { error: postsError, run: runPosts } = useLoader('게시판 글을 불러오지 못했어요.')
 
 async function loadChallenge() {
   try {
@@ -62,18 +66,21 @@ function needLogin() {
   return true
 }
 
-async function act(fn) {
-  if (needLogin() || acting.value) return
-  acting.value = true
+async function act(fn, lock = acting) {
+  if (needLogin() || lock.value) return
+  lock.value = true
   try {
     await fn(id)
     await loadChallenge()
   } catch (e) {
     alert(errorMessage(e))
   } finally {
-    acting.value = false
+    lock.value = false
   }
 }
+
+// 템플릿에서는 ref 가 값으로 풀려서 잠금(liking)을 넘길 수 없어 여기서 넘김
+const toggleLike = () => act(challenge.value.is_liked ? unlikeChallenge : likeChallenge, liking)
 
 function leave() {
   const msg = '모임을 나가면 새 기록과 글을 쓸 수 없어요. 지금까지의 기록과 글은 남고, 다시 참여할 수 있어요. 나갈까요?'
@@ -81,7 +88,7 @@ function leave() {
 }
 
 async function remove() {
-  if (acting.value || !confirm('챌린지를 삭제하면 모임 글과 댓글도 모두 지워져요. 삭제할까요?')) return
+  if (acting.value || !confirm('챌린지를 삭제하면 게시판 글과 댓글도 모두 지워져요. 삭제할까요?')) return
   acting.value = true
   try {
     await deleteChallenge(id)
@@ -93,10 +100,12 @@ async function remove() {
   }
 }
 
-async function submitPost() {
+async function submitPost(event) {
   if (posting.value) return
-  posting.value = true
   notice.value = ''
+  postError.value = formProblem(event.target)
+  if (postError.value) return
+  posting.value = true
   try {
     // 혼자 하기도 같은 게시판에 씀 (12/19 회의). 혼자 하는 동안에는 서버가 만든 사람에게만 보여 줌
     const { data } = await createChallengePost(id, { ...newPost })
@@ -107,7 +116,7 @@ async function submitPost() {
     postFilter.page = 1
     await Promise.all([loadPosts(), loadChallenge()])
   } catch (e) {
-    notice.value = errorMessage(e)
+    postError.value = errorMessage(e)
   } finally {
     posting.value = false
   }
@@ -115,11 +124,11 @@ async function submitPost() {
 
 const progress = computed(() => (challenge.value ? periodProgress(challenge.value.start_on, challenge.value.end_on) : 0))
 const isCreator = computed(() => auth.user?.id === challenge.value?.creator.id)
-// 규칙이 있는 챌린지만 '성공 캘린더' 탭이 있음 (?tab=feed | calendar)
+// 규칙이나 목표가 있는 챌린지에 '성공 캘린더' 탭이 있음 (?tab=feed | calendar)
 // 주소에 탭이 없으면 참여 중인 사람은 매일 기록하는 캘린더부터
 const tab = computed(() => {
   const c = challenge.value
-  if (!c?.rule_type) return 'feed'
+  if (!c?.has_calendar) return 'feed'
   if (route.query.tab) return route.query.tab === 'calendar' ? 'calendar' : 'feed'
   return c.is_member ? 'calendar' : 'feed'
 })
@@ -127,7 +136,7 @@ function setTab(name) {
   router.replace({ query: { ...route.query, tab: name } })
 }
 // 위쪽 '오늘 기록하기': 캘린더 탭을 열고 그 자리로 내려감 (휴대폰에서 버튼이 멀리 있음)
-const canRecordToday = computed(() => challenge.value?.rule_type && challenge.value.is_member && challenge.value.status === 'ongoing')
+const canRecordToday = computed(() => challenge.value?.has_calendar && challenge.value.is_member && challenge.value.status === 'ongoing')
 const tabsEl = ref(null)
 async function goRecord() {
   setTab('calendar')
@@ -196,7 +205,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <div v-if="challenge.status === 'ended' && challenge.is_member" class="ended-box mb-4" data-test="ended-box">
           <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요!</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
-            <button v-if="challenge.rule_type" type="button" class="btn btn-sm btn-outline-success" @click="goRecord">내 결과 보기</button>
+            <button v-if="challenge.has_calendar" type="button" class="btn btn-sm btn-outline-success" @click="goRecord">내 결과 보기</button>
             <RouterLink to="/challenges/recommend" class="btn btn-sm btn-moi">다음 챌린지 추천 받기 <i class="bi bi-arrow-right"></i></RouterLink>
           </div>
         </div>
@@ -207,7 +216,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           </button>
           <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="acting" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge)">
+          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" @click="toggleLike">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
           <template v-if="isCreator">
@@ -219,7 +228,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         </div>
       </div></div>
 
-      <ul v-if="challenge.rule_type" ref="tabsEl" class="nav nav-pills mb-3 tabs-anchor">
+      <ul v-if="challenge.has_calendar" ref="tabsEl" class="nav nav-pills mb-3 tabs-anchor">
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">게시판</button></li>
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'calendar' }" data-test="tab-calendar" @click="setTab('calendar')">성공 캘린더</button></li>
       </ul>
@@ -244,9 +253,9 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
       </div>
 
       <div v-if="challenge.is_member" class="card mb-3 composer"><div class="card-body">
-        <form @submit.prevent="submitPost">
-          <input v-model="newPost.title" class="form-control mb-2 fw-semibold" maxlength="100" placeholder="제목 (예: 3일차 인증)" required />
-          <textarea v-model="newPost.content" class="form-control mb-1" rows="3" :maxlength="MAX_POST_LENGTH" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required></textarea>
+        <form novalidate @submit.prevent="submitPost">
+          <input v-model="newPost.title" class="form-control mb-2 fw-semibold" maxlength="100" placeholder="제목 (예: 3일차 인증)" required data-label="제목" />
+          <textarea v-model="newPost.content" class="form-control mb-1" rows="3" :maxlength="MAX_POST_LENGTH" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required data-label="내용"></textarea>
           <div class="small text-secondary text-end mb-2" data-test="post-length">{{ newPost.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span v-if="challenge.is_solo" class="small text-secondary" data-test="solo-board-note"><i class="bi bi-lock me-1"></i>혼자 하는 동안에는 나만 볼 수 있어요. 함께하기로 바꾸면 공개돼요.</span>
@@ -255,6 +264,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
               <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? '저장 중' : '글 올리기' }}
             </button>
           </div>
+          <FormAlert class="mt-3 mb-0" :message="postError" />
           <p v-if="notice" class="small notice mt-3 mb-0">{{ notice }}</p>
         </form>
       </div></div>

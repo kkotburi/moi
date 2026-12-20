@@ -1,11 +1,14 @@
 <script setup>
 import { reactive, ref } from 'vue'
+import { nextPath } from '@/utils/nextPath'
 import { savePendingQuiz } from '@/utils/pendingQuiz'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { checkAvailability } from '@/api/accounts'
+import { formProblems } from '@/utils/formCheck'
 
 const auth = useAuthStore()
+const route = useRoute()
 const router = useRouter()
 const form = reactive({ username: '', nickname: '', email: '', household_size: 1, password1: '', password2: '' })
 const errors = ref({})
@@ -31,8 +34,13 @@ function onInput(key) {
   if (errors.value[key]) errors.value = { ...errors.value, [key]: undefined } // 고치기 시작하면 서버 오류 지움
 }
 
-async function submit() {
+async function submit(event) {
   if (submitting.value) return
+  const problems = formProblems(event.target)
+  if (problems.length) {
+    errors.value = Object.fromEntries(problems.map((p) => [p.name, [p.message]]))
+    return
+  }
   await Promise.all(CHECKED.map(check))
   const taken = CHECKED.filter((key) => checkFor(key)?.available === false)
   if (taken.length) {
@@ -43,9 +51,9 @@ async function submit() {
   errors.value = {}
   try {
     await auth.signup(form)
-    // 가입 전에 해 본 간이 검사가 있으면 그 결과를 저장하고 홈으로, 없으면 바로 간이 검사로
+    // 보던 화면이 있으면 그리로 돌아감. 없으면 가입 전에 해 본 간이 검사 결과를 저장하고 홈으로, 검사도 안 했으면 간이 검사로
     const saved = await savePendingQuiz(auth)
-    router.push(saved ? '/' : '/mbti/quiz')
+    router.push(nextPath(route.query.next) || (saved ? '/' : '/mbti/quiz'))
   } catch (e) {
     errors.value = e.response?.data || { non_field_errors: ['회원가입에 실패했어요.'] }
   } finally {
@@ -63,7 +71,7 @@ async function submit() {
           <h4 class="fw-bold mt-3 mb-1">모이 시작하기</h4>
           <p class="small text-secondary mb-0">1분이면 가입하고 바로 가계부를 쓸 수 있어요</p>
         </div>
-        <form @submit.prevent="submit">
+        <form novalidate @submit.prevent="submit">
           <div v-for="field in [
             { key: 'username', label: '아이디', type: 'text' },
             { key: 'nickname', label: '닉네임', type: 'text' },
@@ -72,7 +80,8 @@ async function submit() {
             { key: 'password2', label: '비밀번호 확인', type: 'password' },
           ]" :key="field.key" class="mb-3">
             <label class="form-label">{{ field.label }}</label>
-            <input v-model="form[field.key]" :type="field.type" class="form-control" :data-test="field.key"
+            <input v-model="form[field.key]" :type="field.type" :name="field.key" class="form-control" :data-test="field.key"
+                   :data-label="field.label"
                    :class="{
                      'is-invalid': errors[field.key] || checkFor(field.key)?.available === false,
                      'is-valid': !errors[field.key] && checkFor(field.key)?.available,

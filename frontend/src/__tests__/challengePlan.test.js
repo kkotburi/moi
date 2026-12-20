@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+const route = { query: {} }
+vi.mock('vue-router', () => ({ useRoute: () => route }))
 const auth = { user: null }
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/api/ledger', () => ({ fetchCategories: vi.fn() }))
@@ -45,6 +46,7 @@ async function render() {
 describe('시뮬레이션 (규칙)', () => {
   beforeEach(() => {
     auth.user = null // 고정비 기본값(통신·구독)
+    route.query = {}
     vi.clearAllMocks()
     vi.useRealTimers()
     fetchCategories.mockResolvedValue({ data: CATEGORIES })
@@ -61,6 +63,23 @@ describe('시뮬레이션 (규칙)', () => {
     expect(w.get('[data-test=saving]').text()).toBe('85,000원')
     expect(w.find('[data-test=comparison]').exists()).toBe(false) // 비교 통계가 없으면 칸을 숨김
     expect(w.get('[data-test=frequency]').text()).toBe('하루 2건')
+  })
+
+  it("AI 추천의 '시뮬레이션에서 조정'으로 오면 같은 기간·규칙·목표로 시작함", async () => {
+    route.query = { category: '4', rule_type: 'max_daily_amount', rule_value: '4200', start: '2026-12-01', end: '2026-12-17' }
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
+    await render()
+    expect(previewRule.mock.calls[1][0]).toMatchObject({
+      category: 4, start: '2026-12-01', end: '2026-12-17', rule_type: 'max_daily_amount', rule_value: 4200,
+    })
+  })
+
+  it('고를 값이 하나뿐이면 움직이지 않는 슬라이더 대신 안내를 보여 줌', async () => {
+    const ranges = { ...RANGES, max_unit_price: { available: false, reason: 'x' }, max_count: { available: true, min: 0, max: 0, step: 1 } }
+    previewRule.mockResolvedValueOnce({ data: base({ ranges }) }).mockResolvedValueOnce(withResult(0, 0))
+    const w = await render()
+    expect(w.find('input[type=range]').exists()).toBe(false)
+    expect(w.get('[data-test=single-value]').text()).toContain('이것 하나예요')
   })
 
   it('슬라이더를 움직이면 지난 결과를 지우고 잠시 뒤 한 번만 다시 계산함', async () => {

@@ -10,11 +10,31 @@ from dj_rest_auth.views import LoginView
 from allauth.account.adapter import get_adapter
 from django.core.exceptions import ValidationError as DjangoValidationError
 
-from common.throttles import AvailabilityThrottle, LoginIPThrottle, LoginThrottle
+from common.throttles import AvailabilityThrottle, LoginIPThrottle, LoginThrottle, PasswordCheckThrottle
 
 from .serializers import ProfileSerializer, UserBriefSerializer
 
 User = get_user_model()
+
+
+def _wrong_password(request):
+    """본문의 password 가 내 비밀번호와 다르면 400 응답, 맞으면 None"""
+    password = request.data.get('password', '')
+    if isinstance(password, str) and request.user.check_password(password):
+        return None
+    return Response({'password': ['비밀번호가 맞지 않아요.']}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PasswordCheckView(APIView):
+    """비밀번호가 맞는지만 확인 (12/19 유저테스트 프로필 9): 맞으면 204, 틀리면 400.
+
+    설정 화면이 이 결과로 탈퇴 버튼을 켭니다. 실제 탈퇴도 비밀번호를 다시 확인합니다.
+    """
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [PasswordCheckThrottle]
+
+    def post(self, request):
+        return _wrong_password(request) or Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class WithdrawView(APIView):
@@ -22,9 +42,9 @@ class WithdrawView(APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request):
-        password = request.data.get('password', '')
-        if not request.user.check_password(password):
-            return Response({'password': ['비밀번호가 맞지 않아요.']}, status=status.HTTP_400_BAD_REQUEST)
+        wrong = _wrong_password(request)
+        if wrong:
+            return wrong
         request.user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

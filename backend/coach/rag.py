@@ -1,4 +1,4 @@
-"""RAG: 커뮤니티 글·챌린지 모임 글을 뜻으로 검색합니다.
+"""RAG: 챌린지 모임 글을 뜻으로 검색합니다.
 
 1. 글마다 임베딩(숫자 벡터)을 만들어 Embedding 테이블에 저장 (글이 바뀌면 다시 만듦)
 2. 질문도 벡터로 바꿔 코사인 유사도가 높은 글을 고름
@@ -13,7 +13,6 @@ from array import array
 
 from challenges.models import ChallengePost
 from common.ai import call_ai
-from community.models import Post
 
 from .models import Embedding
 
@@ -25,15 +24,13 @@ SNIPPET = 160
 
 
 def _documents():
-    """검색 대상 글. 관련 없음으로 판단된 모임 글과 비공개 메모는 뺍니다."""
+    """검색 대상 글: 누구나 볼 수 있는 챌린지 게시판 글
+
+    관련도 낮음으로 판단된 글, 비공개 메모, 혼자 하기 챌린지의 글은 뺍니다.
+    커뮤니티 글은 화면이 없어져(12/19 회의) 찾지 않습니다.
+    """
     docs = {}
-    for post in Post.objects.only('id', 'title', 'content'):
-        docs[(Embedding.SOURCE_POST, post.id)] = {
-            'text': f'{post.title}\n{post.content}',
-            'title': post.title, 'content': post.content,
-            'where': '커뮤니티', 'link': f'/community/{post.id}',
-        }
-    posts = (ChallengePost.objects.exclude(relevance=ChallengePost.RELEVANCE_UNRELATED).filter(is_private=False)
+    posts = (ChallengePost.objects.exclude(relevance=ChallengePost.RELEVANCE_UNRELATED).filter(is_private=False, challenge__is_solo=False)
              .select_related('challenge').only('id', 'title', 'content', 'challenge__id', 'challenge__title'))
     for post in posts:
         docs[(Embedding.SOURCE_CHALLENGE_POST, post.id)] = {

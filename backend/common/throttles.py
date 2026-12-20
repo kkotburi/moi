@@ -41,6 +41,11 @@ class AvailabilityThrottle(SimpleRateThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
 
 
+class PasswordCheckThrottle(UserRateThrottle):
+    """탈퇴 전 비밀번호 확인: 로그인된 화면에서 비밀번호를 계속 바꿔 넣는 시도를 막음"""
+    scope = 'password_check'
+
+
 class CoachThrottle(UserRateThrottle):
     """AI 소비 코치: 질문 한 번에 AI 를 여러 번 부르므로 따로 제한"""
     scope = 'coach'

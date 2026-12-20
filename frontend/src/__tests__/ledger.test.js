@@ -79,7 +79,7 @@ describe('가계부', () => {
     expect(api.createExpense).toHaveBeenCalledTimes(1)
     fail({ response: { data: { amount: ['금액을 확인해 주세요.'] } } })
     await flushPromises()
-    expect(window.alert).toHaveBeenCalledWith('금액을 확인해 주세요.')
+    expect(w.get('[data-test=form-alert]').text()).toBe('금액을 확인해 주세요.')
     expect(form.find('input[maxlength="50"]').element.value).toBe('점심')
   })
 
@@ -104,6 +104,17 @@ describe('가계부', () => {
     await flushPromises()
     expect(api.createExpense.mock.calls[0][0].is_planned).toBe(false)
     expect(w.find('[data-test=added]').exists()).toBe(true)
+  })
+
+  it('카테고리로 거르면 그 카테고리의 기간 합계를 보여 줌', async () => {
+    api.fetchSummary.mockResolvedValue({ data: { ...SUMMARY.data, total: 40000, by_category: [
+      { category: 1, code: 'eating_out', name: '외식', amount: 10000, count: 4, ratio: 0.25 }] } })
+    api.fetchExpenses.mockResolvedValue(page([]))
+    const w = await render()
+    expect(w.find('[data-test=picked-total]').exists()).toBe(false)
+    await w.findAll('select')[1].setValue(1)
+    await flushPromises()
+    expect(w.get('[data-test=picked-total]').text()).toBe('외식 10,000원 · 4건 · 전체 지출의 25%')
   })
 
   it('고정비 합계와 배지를 보여 주고, 고정비 카테고리를 골라 저장함', async () => {

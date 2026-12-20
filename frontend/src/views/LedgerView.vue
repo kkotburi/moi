@@ -5,8 +5,10 @@ import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { firstDayOfMonth, today, won } from '@/utils/format'
+import { firstDayOfMonth, percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import { formProblem } from '@/utils/formCheck'
+import FormAlert from '@/components/FormAlert.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { MAX_AMOUNT } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
@@ -34,6 +36,12 @@ const isFixed = (categoryId) => fixedCodes.value.includes(codeOf(categoryId))
 const fixedTotal = computed(() => (summary.value?.by_category || [])
   .filter((c) => fixedCodes.value.includes(c.code)).reduce((sum, c) => sum + c.amount, 0))
 const fixedNames = computed(() => categories.value.filter((c) => fixedCodes.value.includes(c.code)).map((c) => c.name))
+// 카테고리로 거르면 그 카테고리의 기간 합계도 보여 줌
+const picked = computed(() => {
+  const category = categories.value.find((c) => c.id === period.category)
+  if (!category) return null
+  return summary.value?.by_category.find((c) => c.category === category.id) || { name: category.name, amount: 0, count: 0, ratio: 0 }
+})
 const editingFixed = ref(false)
 const fixedDraft = ref([])
 const savingFixed = ref(false)
@@ -64,6 +72,7 @@ async function saveFixed(codes) {
 
 const emptyForm = () => ({ id: null, category: '', title: '', amount: '', spent_on: today(), is_planned: true, memo: '' })
 const form = reactive(emptyForm())
+const formError = ref('')
 
 async function load() {
   const params = { start: period.start, end: period.end, page: period.page }
@@ -75,8 +84,11 @@ async function load() {
   summary.value = s.data
 }
 
-async function submit() {
+async function submit(event) {
   if (submitting.value) return
+  justAdded.value = false
+  formError.value = formProblem(event.target)
+  if (formError.value) return
   const { id, ...body } = form
   submitting.value = true
   try {
@@ -86,13 +98,14 @@ async function submit() {
     Object.assign(form, emptyForm(), { category: body.category })
     await load()
   } catch (e) {
-    alert(errorMessage(e)) // 입력한 내용은 그대로 둠
+    formError.value = errorMessage(e) // 입력한 내용은 그대로 둠
   } finally {
     submitting.value = false
   }
 }
 
 function edit(expense) {
+  formError.value = ''
   Object.assign(form, {
     id: expense.id, category: expense.category, title: expense.title, amount: expense.amount,
     spent_on: expense.spent_on, is_planned: expense.is_planned, memo: expense.memo,
@@ -152,14 +165,14 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
     <div class="col-lg-4">
       <div class="card mb-4 form-card"><div class="card-body">
         <h6 class="fw-bold mb-3">{{ form.id ? '기록 수정' : '기록 추가' }}</h6>
-        <form @submit.prevent="submit">
-          <select v-model="form.category" class="form-select mb-2" required>
+        <form novalidate @submit.prevent="submit">
+          <select v-model="form.category" class="form-select mb-2" required data-label="카테고리">
             <option value="" disabled>카테고리</option>
             <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
-          <input v-model="form.title" class="form-control mb-2" maxlength="50" placeholder="내용 (예: 점심)" required />
-          <input v-model.number="form.amount" type="number" min="1" :max="MAX_AMOUNT" class="form-control mb-2" placeholder="금액 (원)" required />
-          <input v-model="form.spent_on" type="date" :max="today()" class="form-control mb-2" required />
+          <input v-model="form.title" class="form-control mb-2" maxlength="50" placeholder="내용 (예: 점심)" required data-label="내용" />
+          <input v-model.number="form.amount" type="number" min="1" :max="MAX_AMOUNT" class="form-control mb-2" placeholder="금액 (원)" required data-label="금액" />
+          <input v-model="form.spent_on" type="date" :max="today()" class="form-control mb-2" required data-label="날짜" />
           <div class="btn-group w-100 mb-2" role="group" aria-label="소비 종류">
             <button type="button" class="btn btn-sm" :class="form.is_planned ? 'btn-moi' : 'btn-outline-secondary'"
                     :aria-pressed="form.is_planned" data-test="planned" @click="form.is_planned = true">계획한 소비</button>
@@ -167,9 +180,10 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
                     :aria-pressed="!form.is_planned" data-test="impulse" @click="form.is_planned = false">충동 소비</button>
           </div>
           <input v-model="form.memo" class="form-control mb-3" maxlength="200" placeholder="메모 (선택)" />
+          <FormAlert :message="formError" />
           <div class="d-flex gap-2">
             <button type="submit" class="btn btn-moi flex-grow-1" :disabled="submitting">{{ form.id ? '수정' : '추가' }}</button>
-            <button v-if="form.id" type="button" class="btn btn-outline-secondary" @click="Object.assign(form, emptyForm())">취소</button>
+            <button v-if="form.id" type="button" class="btn btn-outline-secondary" @click="Object.assign(form, emptyForm()); formError = ''">취소</button>
           </div>
         </form>
         <p v-if="justAdded && !form.id" class="small mb-0 mt-3 text-success" data-test="added">
@@ -197,6 +211,9 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
           </div>
           <div class="col-md-7"><CategoryBars :rows="summary.by_category" /></div>
         </div>
+        <p v-if="summary && picked" class="picked small mb-2" data-test="picked-total">
+          <strong>{{ picked.name }}</strong> {{ won(picked.amount) }} · {{ picked.count }}건 · 전체 지출의 {{ percent(picked.ratio) }}
+        </p>
         <div class="fixed-box mt-2" data-test="fixed-box">
           <div v-if="!editingFixed" class="d-flex flex-wrap align-items-center gap-2 small">
             <span class="fw-semibold"><i class="bi bi-lock me-1"></i>고정비</span>
@@ -249,5 +266,6 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
   .form-card { position: sticky; top: 84px; }
 }
 .day-head { background: #f5f7fb; padding-top: .4rem; padding-bottom: .4rem; }
+.picked { background: #f5f7fb; border-radius: 10px; padding: .5rem .75rem; }
 .fixed-box { border-top: 1px dashed var(--moi-border); padding-top: .6rem; }
 </style>

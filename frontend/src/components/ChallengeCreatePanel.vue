@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { createChallenge, previewRule } from '@/api/challenges'
 import { addDays, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import FormAlert from '@/components/FormAlert.vue'
 import { useLoader } from '@/composables/useLoader'
 
 const props = defineProps({
@@ -68,7 +69,7 @@ watch(days, loadSaving, { immediate: true })
 </script>
 
 <template>
-  <form class="create card border-success mt-3" @submit.prevent="submit">
+  <form class="create card border-success mt-3" novalidate @submit.prevent="submit">
     <div class="card-body">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h6 class="fw-bold mb-0">이 목표로 챌린지 만들기</h6>
@@ -98,7 +99,7 @@ watch(days, loadSaving, { immediate: true })
           <span class="text-secondary"> · 조회 기간의 하루 평균을 적용한 예상값</span></div>
       </div>
 
-      <p v-if="error" class="text-danger small">{{ error }}</p>
+      <FormAlert :message="error" />
       <button type="submit" class="btn btn-moi w-100" :disabled="submitting">{{ submitting ? '만드는 중...' : '챌린지 시작하기' }}</button>
     </div>
   </form>

@@ -51,6 +51,12 @@ describe('ChallengeCard', () => {
     expect(w.text().split('일주일에 3회 이하').length).toBe(2)
   })
 
+  it("규칙 챌린지는 '무엇을'과 목표 문구가 같으면 한 번만 표시", () => {
+    const text = '카페·간식 하루 1회 이하'
+    const w = render({ ...base, what: text, target_text: text, target_amount: null })
+    expect(w.text().split(text).length).toBe(2)
+  })
+
   it('정원이 차면 모집 마감', () => {
     expect(render({ ...base, member_count: 10 }).text()).toContain('모집 마감')
   })

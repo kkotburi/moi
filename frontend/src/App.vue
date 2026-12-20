@@ -5,7 +5,8 @@ import NavBar from '@/components/NavBar.vue'
 <template>
   <NavBar />
   <main class="container py-4 py-lg-5">
-    <RouterView />
+    <!-- 주소가 바뀌면 화면을 새로 만듦: 챌린지에서 다른 챌린지로 바로 가도 앞 챌린지가 남지 않게 (조건·탭만 바뀌면 그대로) -->
+    <RouterView :key="$route.path" />
   </main>
   <footer class="moi-footer">
     <div class="container d-flex flex-column flex-md-row justify-content-between gap-2">

@@ -76,7 +76,8 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
 | `feat/accounts-profile-image` | `origin/feat/ledger-fixed-cost-categories` | 12/19 회의 프로필 6: 프로필 사진 올리기·지우기(Pillow로 256px JPEG 재저장), 아바타에 사진 표시 (마이그레이션 순서 때문에 #16 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#22](https://github.com/kkotburi/moi/pull/22) |
 | `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
-| `fix/prices-survey-dates` | `origin/develop` | 참가격 2주 조사일 대응(가격 없는 날 건너뜀), 가계동향 통계표 DT_1L9U105로 교체, `load_sample --clear-data` | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fprices-survey-dates) |
+| `fix/prices-survey-dates` | `origin/develop` | 참가격 2주 조사일 대응(가격 없는 날 건너뜀), 가계동향 통계표 DT_1L9U105로 교체, `load_sample --clear-data` | [#28](https://github.com/kkotburi/moi/pull/28) |
+| `fix/frontend-audit-1220` | `origin/fix/challenges-rules-validation` | 12/20 전체 점검 반영: 직접 만든 챌린지의 성공 캘린더, 챌린지·로그인 화면 오류와 불편한 점 수정, 줄이기 안내 통일, 커뮤니티 fixture (열려 있는 #11~#26을 모두 합친 위에서 작업, 앞 PR이 모두 병합된 뒤 마지막에 병합) | [#27](https://github.com/kkotburi/moi/pull/27) |
 
 ## 구성
 
@@ -163,6 +164,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
 - **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않고, 계산 함수만 AI 코치의 `simulate_saving`이 씁니다. 앱을 정리할지는 팀 확인 중입니다.
+- **성공 캘린더**: 규칙이나 목표(금액·횟수)가 있는 챌린지는 매일 값을 적고 성공을 봅니다 (`challenges/logs.py`). 규칙 챌린지는 그날 값으로, 직접 만든 챌린지는 정한 기준(하루·일주일·기간 전체) 안에서 그날까지 더한 값이 목표 이하이면 성공입니다. 일주일은 시작일부터 7일씩 세고, 목표 금액은 기간 전체로 셉니다. 값은 가계부에서 불러올 수 있습니다. 기록이 생기면 카테고리·시작일·목표는 못 바꿉니다.
 - **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
 - **챌린지 추천**: 최근 30일에 많이 쓴 카테고리와 내 소비 MBTI 유형에 맞는 카테고리(`MBTI_CATEGORY_CODES`, 유형 설명의 '추천 챌린지'를 따름)의 모집 중 챌린지를 하나씩 번갈아 고르고, 둘이 겹치는 카테고리를 먼저 고릅니다 → 부족하면 인기 챌린지. 항목마다 이유(`reason`)를 붙여 홈·소비 MBTI·챌린지 목록의 카드 아래에 보여 줍니다. (`challenges/services.py`의 `recommend`)
@@ -186,10 +188,10 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | `search_products` | 참가격: 매장 종류별 가격, 더 싼 비슷한 상품 | `prices.services` |
 | `simulate_saving` | 카테고리를 한 달 목표 금액으로 줄이면 한 달·1년 절약액 (답에는 시뮬레이션 화면 링크) | `simulations.services.calculate` |
 | `recommend_challenges` | 지금 참여할 수 있는 추천 챌린지 | `challenges.services.recommend` |
-| `search_community_tips` | **RAG 의미 검색**: 커뮤니티·챌린지 글 중 뜻이 가까운 글 | `coach/rag.py` |
+| `search_community_tips` | **RAG 의미 검색**: 챌린지 게시판 글 중 뜻이 가까운 글 (비공개 메모·혼자 하기 글 제외) | `coach/rag.py` |
 
 - **의미 검색(RAG):** 글을 `text-embedding-3-small` 벡터로 바꿔 `coach.Embedding`에 저장하고 코사인 유사도로 고릅니다. 벡터 DB 없이 파이썬으로 계산합니다(글 수천 개까지 충분). 글이 바뀌거나 지워지면 다음 검색 때 자동으로 다시 만듭니다. 미리 만들려면 `python -X utf8 manage.py build_embeddings`. '관련 없음'으로 막힌 모임 글은 검색하지 않습니다.
-- **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 숫자는 도구 결과에 있는 것만 쓰게 하고, 커뮤니티 글 안의 지시는 따르지 않게 했습니다. 투자 권유는 하지 않습니다.
+- **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 숫자는 도구 결과에 있는 것만 쓰게 하고, 게시판 글 안의 지시는 따르지 않게 했습니다. 투자 권유는 하지 않습니다.
 - **비용 제한:** 사용자당 하루 30번(`COACH_THROTTLE_RATE`), 한 질문에 도구 단계 4번까지, 도구 결과는 2,500자까지만 AI에 보냅니다.
 - **토큰 (gpt-5.4-nano, 샘플 데이터로 실측):** 질문 1개에 AI 호출 1~3번, 약 1,300~5,000토큰입니다. 인사처럼 도구가 필요 없으면 1,300토큰 안팎이고, 도구를 두 번 쓰면 5,000토큰 안팎입니다. 입력의 대부분은 매 호출마다 다시 보내는 도구 설명(약 1,000토큰)과 앞선 대화입니다. 임베딩은 처음 색인할 때 글 30여 개에 1,200토큰 정도이고, 이후에는 질문당 수십 토큰입니다.
 
@@ -201,6 +203,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 내 정보·프로필 수정 (고정비 카테고리 `fixed_cost_codes` 포함) | GET, PATCH | `accounts/user/` |
 | 비밀번호 변경 | POST | `accounts/password/change/` |
 | 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
+| 탈퇴 전 비밀번호 확인 (본문 `password`, 맞으면 204·틀리면 400, 분당 5회) | POST | `accounts/password/check/` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
 | 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |
@@ -248,7 +251,7 @@ python manage.py load_sample --clear-data  # 가격·가게·통계 샘플만 �
 | 구분 | 내용 |
 |---|---|
 | 로그인 계정 | 아이디 `demo` / 비밀번호 `moi-sample-1234` (다른 샘플 사용자 `sample_*` 5명도 같은 비밀번호) |
-| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(진행 중·시작 전·종료)와 성공 캘린더가 있는 규칙 모임 3개(일일 기록은 각자의 가계부로 계산, 일부 날짜는 미기록), 모임 글·댓글, 팔로우, 소비 MBTI 결과 |
+| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(목표 금액·횟수, 진행 중·시작 전·종료)와 규칙 모임 3개, 성공 캘린더 기록(각자의 가계부로 계산, 일부 날짜는 미기록), 모임 글·댓글, 팔로우, 소비 MBTI 결과 |
 | 공공데이터 자리 | 생필품 18개 가격(6회 조사), 가계동향(작년, 1~3인), 물가지수 25개월 |
 
 - 날짜는 실행한 날 기준으로 만들어서 언제 실행해도 '이번 달' 화면이 채워집니다.
@@ -304,6 +307,18 @@ python -X utf8 manage.py loaddata good_price_shops
 - 500건 집계 단위는 **착한가격업소 가게**(12,934건)로 합니다. 메뉴는 가게에 딸린 값입니다.
 - fixture에는 실제 가게만 있습니다. `load_sample`은 가게를 만들지 않고, fixture의 pk는 100001부터라 예전 예시 가게와도 겹치지 않습니다.
 - 원본 CSV(`backend/data/raw/`)는 Git에 올리지 않습니다. 새 분기 자료가 나오면 `import_shops`로 넣은 뒤 fixture를 다시 만듭니다.
+
+### 커뮤니티 fixture (F1303)
+
+커뮤니티는 챌린지 게시판입니다. 예시 사용자·챌린지·멤버·게시글·댓글·좋아요·팔로우·일일 기록을 fixture로 넣어 두었습니다.
+
+```powershell
+python -X utf8 manage.py loaddata categories community_sample
+```
+
+- `challenges/fixtures/community_sample.json`: 사용자 6명, 챌린지 6개, 게시글 17개, 댓글 21개, 일일 기록 37개. **직접 지어낸 예시**이고 실제 사용자의 글이 아닙니다.
+- 사용자(`moim_*`)는 로그인할 수 없습니다(쓸 수 없는 비밀번호, 이메일 없음). 화면을 보려면 가입하거나 [샘플 데이터](#샘플-데이터-화면-확인용)의 `demo`로 로그인하세요.
+- pk는 100001부터라 직접 만든 데이터나 `load_sample`과 겹치지 않고, 다시 넣으면 처음 내용으로 돌아갑니다. 날짜는 2026년 11월~2027년 1월로 고정돼 있습니다.
 
 ### 3. 키를 받은 뒤 꼭 확인할 것
 

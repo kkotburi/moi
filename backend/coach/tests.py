@@ -9,7 +9,6 @@ from rest_framework.test import APITestCase
 
 from challenges.models import Challenge, ChallengePost
 from common.ai import AIUnavailable
-from community.models import Post
 from ledger.models import Category, Expense
 from prices.models import GoodPriceShop, ShopMenu
 
@@ -120,7 +119,7 @@ class ToolTests(Fixture):
                              json.dumps({'category': '외식', 'target_monthly_amount': 10000, 'days': 30}))
         self.assertEqual(out['my_monthly'], 30000)
         self.assertEqual(out['monthly_saving'], 20000)
-        self.assertEqual(ctx.links, [{'label': '절약 시뮬레이션 해 보기', 'to': '/simulation'}])
+        self.assertEqual(ctx.links, [{'label': '시뮬레이션 해 보기', 'to': '/challenges/plan'}])
 
     def test_find_cheap_restaurants(self):
         cheap = GoodPriceShop.objects.create(name='싼집', sido='경상북도', sigungu='구미시', business_type='한식',
@@ -137,11 +136,13 @@ class ToolTests(Fixture):
 class RagTests(Fixture):
     def setUp(self):
         super().setUp()
-        self.delivery = Post.objects.create(author=self.other, title='배달 끊는 법', content='배달 앱을 지웠어요')
-        self.hiking = Post.objects.create(author=self.other, title='주말 산행', content='등산 다녀옴')
-        challenge = Challenge.objects.create(creator=self.other, title='커피 끊기', what='커피 안 마시기',
+        challenge = self.challenge = Challenge.objects.create(creator=self.other, title='커피 끊기', what='커피 안 마시기',
                                              start_on=timezone.localdate(),
                                              end_on=timezone.localdate() + timedelta(days=10))
+        self.delivery = ChallengePost.objects.create(challenge=challenge, author=self.other, title='배달 끊는 법',
+                                                     content='배달 앱을 지웠어요')
+        self.hiking = ChallengePost.objects.create(challenge=challenge, author=self.other, title='주말 산행',
+                                                   content='등산 다녀옴')
         self.off_topic = ChallengePost.objects.create(challenge=challenge, author=self.other, title='배달 시킴',
                                                       content='배달 배달', relevance=ChallengePost.RELEVANCE_UNRELATED)
 
@@ -149,7 +150,17 @@ class RagTests(Fixture):
         call, _ = fake_ai([])
         with mock.patch('coach.rag.call_ai', call):
             found = rag.search('배달비 아끼고 싶어요')
-        self.assertEqual([f['link'] for f in found], [f'/community/{self.delivery.id}'])
+        self.assertEqual([f['link'] for f in found], [f'/challenges/{self.challenge.id}/posts/{self.delivery.id}'])
+
+    def test_private_memo_and_solo_posts_are_not_searched(self):
+        self.delivery.is_private = True
+        self.delivery.save()
+        solo = Challenge.objects.create(creator=self.other, title='혼자', what='x', is_solo=True,
+                                        start_on=timezone.localdate(), end_on=timezone.localdate())
+        ChallengePost.objects.create(challenge=solo, author=self.other, title='배달 일기', content='배달')
+        call, _ = fake_ai([])
+        with mock.patch('coach.rag.call_ai', call):
+            self.assertEqual(rag.search('배달'), [])
 
     def test_index_follows_edits_and_deletes(self):
         call, calls = fake_ai([])
@@ -160,10 +171,11 @@ class RagTests(Fixture):
             self.assertEqual(len(calls), first + 1)
             self.hiking.content = '장보기 팁'
             self.hiking.save()
+            deleted_id = self.delivery.id
             self.delivery.delete()
             found = rag.search('장보기')
-        self.assertEqual(found[0]['link'], f'/community/{self.hiking.id}')
-        self.assertFalse(Embedding.objects.filter(source_id=self.delivery.id, source_type='post').exists())
+        self.assertEqual(found[0]['link'], f'/challenges/{self.challenge.id}/posts/{self.hiking.id}')
+        self.assertFalse(Embedding.objects.filter(source_id=deleted_id, source_type='challenge_post').exists())
 
 
 class AskApiTests(Fixture):

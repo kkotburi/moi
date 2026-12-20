@@ -118,7 +118,7 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
           </div>
         </div>
       </div>
-      <p class="small text-secondary mb-0 mt-2">기준: 내 가계부 {{ data.period.start }} ~ {{ data.period.end }} · 고정비(통신·구독)는 습관 챌린지 대상에서 빼요.</p>
+      <p class="small text-secondary mb-0 mt-2">기준: 내 가계부 {{ data.period.start }} ~ {{ data.period.end }} · 내가 <RouterLink to="/ledger">고정비로 정한 카테고리</RouterLink>는 습관 챌린지 대상에서 빼요.</p>
     </div></div>
 
     <!-- 추천 카드 -->
@@ -151,7 +151,7 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
           <button v-if="creating !== r.candidate_id" type="button" class="btn btn-sm btn-moi" data-test="create" @click="creating = r.candidate_id">
             이 규칙으로 만들기
           </button>
-          <RouterLink :to="{ name: 'challenge-plan', query: { category: r.category.id } }" class="btn btn-sm btn-outline-secondary">시뮬레이션에서 조정</RouterLink>
+          <RouterLink :to="{ name: 'challenge-plan', query: { category: r.category.id, rule_type: r.rule_type, rule_value: r.rule_value, start: data.period.start, end: data.period.end } }" data-test="adjust" class="btn btn-sm btn-outline-secondary">시뮬레이션에서 조정</RouterLink>
         </div>
         <ChallengeCreatePanel v-if="creating === r.candidate_id" :request="r.request" :rule-text="r.rule_text" @close="creating = null" />
       </div>

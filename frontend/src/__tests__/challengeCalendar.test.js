@@ -47,6 +47,21 @@ describe('성공 캘린더', () => {
     expect(w.get('[data-test=counts]').text()).toBe('성공 1일 · 미달성 1일 · 미기록 3일')
   })
 
+  it('일주일·기간 전체 목표는 지금까지 더한 값과 남은 값을 보여 줌', async () => {
+    const weekly = logs([{ date: '2026-12-16', value: 2, success: true }], { usage: { span: 'week', used: 2, limit: 3 } })
+    weekly.data.rule = { type: 'max_count', value: 3, span: 'week', text: '카페·간식 일주일에 3회 이하', value_label: '그날 결제 횟수 (회)', value_max: 100 }
+    api.fetchChallengeLogs.mockResolvedValue(weekly)
+    let w = await renderCalendar()
+    expect(w.get('[data-test=usage]').text()).toContain('이번 주 목표2회 / 3회')
+    expect(w.get('[data-test=usage]').text()).toContain('1회 남았어요')
+
+    const total = logs([], { usage: { span: 'total', used: 12000, limit: 10000 } })
+    total.data.rule = { type: 'max_daily_amount', value: 10000, span: 'total', text: '카페·간식 기간 동안 10,000원 이하', value_label: '그날 지출 합계 (원)', value_max: 100000000 }
+    api.fetchChallengeLogs.mockResolvedValue(total)
+    w = await renderCalendar()
+    expect(w.get('[data-test=usage]').text()).toContain('2,000원 넘었어요')
+  })
+
   it('날짜를 눌러 값을 저장하면 다시 불러와 반영함', async () => {
     api.fetchChallengeLogs.mockResolvedValueOnce(logs([]))
       .mockResolvedValueOnce(logs([{ date: '2026-12-18', value: 0, success: true }], { success_days: 1, missing_days: 4 }))

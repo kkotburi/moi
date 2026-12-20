@@ -68,6 +68,10 @@ class SampleDataTests(APITestCase):
         for log in ChallengeLog.objects.select_related('challenge__category', 'user')[:20]:
             self.assertTrue(log.challenge.start_on <= log.date <= min(log.challenge.end_on, timezone.localdate()))
             self.assertEqual(log.value, ledger_value(log.challenge, log.user, log.date)['value'])
+        # 직접 만든(목표) 모임도 목표와 기록이 있음
+        manual = Challenge.objects.filter(rule_type='')
+        self.assertTrue(all(c.has_calendar for c in manual))
+        self.assertTrue(ChallengeLog.objects.filter(challenge__in=manual).exists())
         coffee = rule_challenges.get(title='3천 원 커피 탐험대')
         self.client.force_authenticate(demo)
         summary = self.client.get(f'/api/v1/challenges/{coffee.id}/logs/').data['summary']
@@ -138,4 +142,4 @@ class InputLimitTests(APITestCase):
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'max_members': 501}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 100_000_001}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'end_on': '2028-01-02'}).status_code, 400)  # 367일
-        self.assertEqual(self.client.post('/api/v1/challenges/', body).status_code, 201)
+        self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 30000}).status_code, 201)

@@ -12,6 +12,8 @@ import CommentSection from '@/components/CommentSection.vue'
 import RelevanceBadge from '@/components/RelevanceBadge.vue'
 import { dateTime, relativeTime } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import { formProblem } from '@/utils/formCheck'
+import FormAlert from '@/components/FormAlert.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
 
 const route = useRoute()
@@ -24,6 +26,7 @@ const form = reactive({ title: '', content: '' })
 const notFound = ref(false)
 const saving = ref(false) // 수정 저장은 AI 확인을 거쳐 오래 걸리므로 중복 제출을 막음
 const removing = ref(false)
+const formError = ref('')
 
 async function load() {
   try {
@@ -35,18 +38,21 @@ async function load() {
 
 function startEdit() {
   Object.assign(form, { title: post.value.title, content: post.value.content })
+  formError.value = ''
   editing.value = true
 }
 
-async function save() {
+async function save(event) {
   if (saving.value) return
+  formError.value = formProblem(event.target)
+  if (formError.value) return
   saving.value = true
   try {
     await updateChallengePost(id, postId, form)
     editing.value = false
     await load()
   } catch (e) {
-    alert(errorMessage(e)) // 고친 내용은 그대로 둠
+    formError.value = errorMessage(e) // 고친 내용은 그대로 둠
   } finally {
     saving.value = false
   }
@@ -139,11 +145,12 @@ onMounted(load)
             <i class="bi" :class="post.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ post.like_count }}
           </button>
         </template>
-        <form v-else @submit.prevent="save">
-          <input v-model="form.title" class="form-control form-control-lg fw-bold mb-2" maxlength="100" required />
-          <textarea v-model="form.content" class="form-control mb-1" rows="8" :maxlength="MAX_POST_LENGTH" required></textarea>
+        <form v-else novalidate @submit.prevent="save">
+          <input v-model="form.title" class="form-control form-control-lg fw-bold mb-2" maxlength="100" required data-label="제목" />
+          <textarea v-model="form.content" class="form-control mb-1" rows="8" :maxlength="MAX_POST_LENGTH" required data-label="내용"></textarea>
           <div class="small text-secondary text-end mb-2">{{ form.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
           <p v-if="!post.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 관련도를 다시 표시해요.</p>
+          <FormAlert :message="formError" />
           <div class="d-flex gap-2">
             <button type="submit" class="btn btn-moi" :disabled="saving">{{ saving ? (post.is_private ? '저장 중' : 'AI 확인 중') : '저장' }}</button>
             <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="editing = false">취소</button>

@@ -179,6 +179,21 @@ class AuthHardeningTests(APITestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password('new-pass-5678'))
 
+    def test_password_check_before_withdraw(self):
+        from django.core.cache import cache
+        url = '/api/v1/accounts/password/check/'
+        self.assertEqual(self.client.post(url, {'password': 'right-pass-123'}).status_code, 401)
+        self.client.force_authenticate(User.objects.get(username='locked'))
+        self.assertEqual(self.client.post(url, {'password': 'right-pass-123'}).status_code, 204)
+        res = self.client.post(url, {'password': 'wrong'})
+        self.assertEqual((res.status_code, str(res.data['password'][0])), (400, '비밀번호가 맞지 않아요.'))
+        self.assertEqual(self.client.post(url, {}).status_code, 400)
+        self.assertEqual(self.client.post(url, {'password': ['a']}, format='json').status_code, 400)
+        self.assertTrue(User.objects.filter(username='locked').exists())  # 확인만 하고 지우지 않음
+        cache.clear()
+        codes = [self.client.post(url, {'password': 'wrong'}).status_code for _ in range(6)]
+        self.assertEqual(codes, [400] * 5 + [429])
+
     def test_password_reset_and_email_routes_closed(self):
         for path in ['accounts/password/reset/', 'accounts/password/reset/confirm/',
                      'accounts/signup/resend-email/', 'accounts/signup/verify-email/']:

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import UserAvatar from '@/components/UserAvatar.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -69,9 +70,9 @@ async function onLogout() {
         </ul>
         <div class="d-flex align-items-center gap-2">
           <template v-if="auth.isLoggedIn">
-            <div class="dropdown">
+            <div class="dropdown hover-dropdown">
               <button class="btn btn-sm user-chip dropdown-toggle" data-bs-toggle="dropdown">
-                <span class="avatar">{{ (auth.user?.nickname || auth.user?.username || '?').slice(0, 1) }}</span>
+                <UserAvatar :user="auth.user || {}" :size="24" />
                 {{ auth.user?.nickname || auth.user?.username }}
               </button>
               <ul class="dropdown-menu dropdown-menu-end">
@@ -118,6 +119,7 @@ async function onLogout() {
 /* 넓은 화면 + 마우스: 메뉴에 올리면 열림 (좁은 화면·터치는 지금처럼 눌러서 열기) */
 @media (min-width: 992px) and (hover: hover) {
   .hover-dropdown:hover > .dropdown-menu { display: block; margin-top: 0; top: 100%; }
+  .hover-dropdown:hover > .dropdown-menu-end { right: 0; left: auto; } /* 내 이름 메뉴가 화면 오른쪽 밖으로 나가지 않게 */
   /* 메뉴 이름과 목록 사이 틈에서 마우스가 빠져 닫히지 않게 */
   .hover-dropdown > .dropdown-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
 }
@@ -132,9 +134,5 @@ async function onLogout() {
 .moi-menu .dropdown-item small { color: var(--moi-text-sub); font-size: 0.76rem; }
 .moi-menu .dropdown-item:active, .moi-menu .dropdown-item.router-link-active { background: var(--moi-primary-soft); color: var(--moi-navy); }
 .user-chip { display: inline-flex; align-items: center; gap: 0.45rem; background: #f2f4f7; border: 0; color: var(--moi-navy); }
-.avatar {
-  width: 24px; height: 24px; border-radius: 50%; background: var(--moi-navy); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem;
-}
 .dropdown-menu-end { border-radius: 12px; border-color: var(--moi-border); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
 </style>
