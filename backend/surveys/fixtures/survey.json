@@ -97,32 +97,12 @@
   },
   {
     "model": "surveys.surveyquestion",
-    "pk": 9,
-    "fields": {
-      "axis": 1,
-      "order": 7,
-      "content": "장을 보거나 쇼핑하러 갈 때 살 것을 먼저 정하고 간다",
-      "agree_letter": "P"
-    }
-  },
-  {
-    "model": "surveys.surveyquestion",
     "pk": 10,
     "fields": {
       "axis": 2,
-      "order": 8,
+      "order": 7,
       "content": "물건을 고를 때 리뷰에서 가격 대비 성능을 가장 먼저 본다",
       "agree_letter": "V"
-    }
-  },
-  {
-    "model": "surveys.surveyquestion",
-    "pk": 11,
-    "fields": {
-      "axis": 3,
-      "order": 9,
-      "content": "최근 가장 만족한 지출을 떠올리면 물건보다 경험이 먼저 생각난다",
-      "agree_letter": "X"
     }
   },
   {
@@ -130,7 +110,7 @@
     "pk": 13,
     "fields": {
       "axis": 1,
-      "order": 10,
+      "order": 8,
       "content": "구경만 하려다 사서 나오는 일이 자주 있다",
       "agree_letter": "I"
     }
@@ -140,7 +120,7 @@
     "pk": 14,
     "fields": {
       "axis": 2,
-      "order": 11,
+      "order": 9,
       "content": "매일 쓰는 물건이라면 몇천 원 더 내더라도 기분 좋은 것을 고른다",
       "agree_letter": "E"
     }
@@ -150,7 +130,7 @@
     "pk": 15,
     "fields": {
       "axis": 3,
-      "order": 12,
+      "order": 10,
       "content": "새로 나온 전자기기나 옷, 소품을 보면 갖고 싶어진다",
       "agree_letter": "O"
     }
@@ -160,7 +140,7 @@
     "pk": 17,
     "fields": {
       "axis": 1,
-      "order": 13,
+      "order": 11,
       "content": "5만 원이 넘는 물건은 하루 이상 생각해 보고 산다",
       "agree_letter": "P"
     }
@@ -170,7 +150,7 @@
     "pk": 18,
     "fields": {
       "axis": 2,
-      "order": 14,
+      "order": 12,
       "content": "쿠폰, 적립, 카드 할인을 챙기지 못하면 손해 본 기분이 든다",
       "agree_letter": "V"
     }
@@ -180,7 +160,7 @@
     "pk": 19,
     "fields": {
       "axis": 3,
-      "order": 15,
+      "order": 13,
       "content": "배우기, 운동, 취미 활동에 드는 돈은 아깝지 않다",
       "agree_letter": "X"
     }
@@ -190,19 +170,9 @@
     "pk": 21,
     "fields": {
       "axis": 1,
-      "order": 16,
+      "order": 14,
       "content": "기분이 안 좋거나 스트레스를 받으면 뭔가를 사고 싶어진다",
       "agree_letter": "I"
-    }
-  },
-  {
-    "model": "surveys.surveyquestion",
-    "pk": 22,
-    "fields": {
-      "axis": 2,
-      "order": 17,
-      "content": "가격을 보기 전에 마음에 드는지부터 확인한다",
-      "agree_letter": "E"
     }
   },
   {
@@ -210,7 +180,7 @@
     "pk": 23,
     "fields": {
       "axis": 3,
-      "order": 18,
+      "order": 15,
       "content": "돈을 쓰고 나서 눈에 보이는 무언가가 남아야 잘 쓴 것 같다",
       "agree_letter": "O"
     }

@@ -136,7 +136,7 @@ async function submit() {
   <!-- 시작 안내 -->
   <div v-else-if="loaded && !started" class="card quiz"><div class="card-body p-4">
     <h5 class="fw-bold mb-3">{{ total }}문항 · 약 {{ minutes }}분</h5>
-    <p class="text-secondary mb-3">{{ axes.length }}가지 기준으로 나의 소비 성향을 알아보고, {{ 2 ** axes.length }}가지 캐릭터 중 하나를 찾아 드려요. 기준마다 양쪽을 묻는 문항이 같은 수로 섞여 있어요.</p>
+    <p class="text-secondary mb-3">{{ axes.length }}가지 기준으로 나의 소비 성향을 알아보고, {{ 2 ** axes.length }}가지 캐릭터 중 하나를 찾아 드려요. 기준마다 양쪽을 묻는 문항이 섞여 있어요.</p>
     <ul class="axis-list mb-4">
       <li v-for="a in axes" :key="a.id">
         <span class="text-secondary">{{ a.name }}</span>
