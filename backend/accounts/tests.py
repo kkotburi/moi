@@ -36,6 +36,35 @@ class AuthFlowTests(APITestCase):
         self.assertEqual(res.status_code, 400)
 
 
+class FixedCostSettingTests(APITestCase):
+    """가계부 고정비 카테고리를 사용자가 고름 (12/20 결정). 고르기 전에는 통신·구독"""
+    URL = '/api/v1/accounts/user/'
+
+    def setUp(self):
+        from ledger.models import Category
+        for code, name in (('telecom', '통신'), ('subscription', '구독'), ('transport', '교통')):
+            Category.objects.create(code=code, name=name)
+        self.user = User.objects.create_user('fixed', password='x', nickname='고정')
+        self.client.force_authenticate(self.user)
+
+    def test_default_then_choose_and_reset(self):
+        self.assertEqual(self.client.get(self.URL).data['fixed_cost_codes'], ['subscription', 'telecom'])
+        res = self.client.patch(self.URL, {'fixed_cost_codes': ['transport', 'telecom', 'transport']}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['fixed_cost_codes'], ['telecom', 'transport'])
+        res = self.client.patch(self.URL, {'fixed_cost_codes': []}, format='json')
+        self.assertEqual(res.data['fixed_cost_codes'], [])  # 고정비 없음
+        res = self.client.patch(self.URL, {'fixed_cost_codes': None}, format='json')
+        self.assertEqual(res.data['fixed_cost_codes'], ['subscription', 'telecom'])  # 기본값으로
+
+    def test_rejects_unknown_codes(self):
+        for bad in (['nope'], 'telecom', [1]):
+            res = self.client.patch(self.URL, {'fixed_cost_codes': bad}, format='json')
+            self.assertEqual(res.status_code, 400, bad)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.fixed_cost_codes)
+
+
 class FollowTests(APITestCase):
     def setUp(self):
         self.me = User.objects.create_user('me', password='x', nickname='나')
@@ -81,6 +110,40 @@ class WithdrawHandOverTests(APITestCase):
         self.assertEqual(shared.memberships.count(), 2)
         self.assertEqual(shared.posts.count(), 1)
         self.assertFalse(Challenge.objects.filter(pk=alone.pk).exists())
+
+
+class AvailabilityTests(APITestCase):
+    """가입 전 아이디·닉네임 중복 확인 (로그인 없이)"""
+    URL = '/api/v1/accounts/availability/'
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        User.objects.create_user('taken', password='x', nickname='있는닉')
+
+    def test_username_and_nickname(self):
+        res = self.client.get(self.URL, {'username': 'TAKEN', 'nickname': '새닉'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['username']['available'], False)  # 대소문자만 달라도 사용 중
+        self.assertEqual(res.data['username']['message'], '이미 사용 중인 아이디예요.')
+        self.assertEqual(res.data['nickname'], {'available': True, 'message': '사용할 수 있는 닉네임이에요.'})
+        self.assertTrue(self.client.get(self.URL, {'username': 'fresh_1'}).data['username']['available'])
+        self.assertFalse(self.client.get(self.URL, {'username': 'a b'}).data['username']['available'])  # 형식
+        self.assertFalse(self.client.get(self.URL, {'nickname': '있는닉'}).data['nickname']['available'])
+        self.assertNotIn('nickname', self.client.get(self.URL, {'username': 'x1'}).data)
+        self.assertEqual(self.client.get(self.URL).status_code, 400)
+
+    def test_throttled_by_ip(self):
+        from unittest import mock
+
+        from common.throttles import AvailabilityThrottle
+        with mock.patch.object(AvailabilityThrottle, 'THROTTLE_RATES', {'availability': '2/hour'}):
+            self.check_throttle()
+
+    def check_throttle(self):
+        for _ in range(2):
+            self.assertEqual(self.client.get(self.URL, {'username': 'a1'}).status_code, 200)
+        self.assertEqual(self.client.get(self.URL, {'username': 'a1'}).status_code, 429)
 
 
 class AuthHardeningTests(APITestCase):
