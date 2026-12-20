@@ -10,7 +10,7 @@ const router = useRouter()
 const MONEY = [
   { to: '/ledger', icon: 'bi-journal-text', label: '가계부', desc: '기간별 지출 기록' },
   { to: '/analysis', icon: 'bi-pie-chart', label: '소비 분석', desc: '또래 비교 · 나의 물가' },
-  { to: '/simulation', icon: 'bi-calculator', label: '절약 시뮬레이션', desc: '얼마나 아낄 수 있을까' },
+  { to: '/challenges/plan', icon: 'bi-calculator', label: '시뮬레이션', desc: '규칙 하나로 얼마나 아낄까' },
   { to: '/mbti', icon: 'bi-person-badge', label: '소비 MBTI', desc: '나의 소비 성향' },
 ]
 const SAVING = [

@@ -51,7 +51,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
 <template>
   <PageHeader title="절약 챌린지" icon="bi-flag" subtitle="목표를 정하고 모임에서 함께 인증하며 아껴요">
     <RouterLink v-if="auth.isLoggedIn" to="/challenges/recommend" class="btn btn-outline-secondary"><i class="bi bi-stars me-1"></i>AI 챌린지 추천</RouterLink>
-    <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>챌린지 시뮬레이션</RouterLink>
+    <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-calculator me-1"></i>시뮬레이션</RouterLink>
     <RouterLink v-if="auth.isLoggedIn" to="/challenges/new" class="btn btn-moi"><i class="bi bi-plus-lg me-1"></i>챌린지 만들기</RouterLink>
   </PageHeader>
 

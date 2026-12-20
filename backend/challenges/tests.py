@@ -272,7 +272,7 @@ class RulePreviewTests(APITestCase):
         ranges = self.preview().data['ranges']
         self.assertEqual(ranges['max_unit_price'], {'available': True, 'min': 100, 'max': 5000, 'step': 100})
         self.assertEqual(ranges['max_count'], {'available': True, 'min': 0, 'max': 1, 'step': 1})
-        self.assertEqual(ranges['max_daily_amount'], {'available': True, 'min': 0, 'max': 6000, 'step': 1000})
+        self.assertEqual(ranges['max_daily_amount'], {'available': True, 'min': 0, 'max': 6000, 'step': 100})
         for rule_type, value in (('max_unit_price', 5100), ('max_unit_price', 3050), ('max_count', 2),
                                  ('max_daily_amount', 6500), ('max_unit_price', 0)):
             self.assertEqual(self.preview(rule_type=rule_type, rule_value=value).status_code, 400, (rule_type, value))
@@ -410,7 +410,7 @@ class RuleChallengeTests(APITestCase):
         self.assertEqual(self.make(category=None).status_code, 400)
         self.assertEqual(self.make(rule_value=3050).status_code, 400)  # 100원 단위
         self.assertEqual(self.make(rule_type='max_count', rule_value=101).status_code, 400)
-        self.assertEqual(self.make(rule_type='max_daily_amount', rule_value=1500).status_code, 400)
+        self.assertEqual(self.make(rule_type='max_daily_amount', rule_value=1550).status_code, 400)  # 100원 단위
         self.assertEqual(self.make(rule_value=None).status_code, 400)
         self.assertEqual(self.make(rule_type='weekly').status_code, 400)
         self.assertEqual(self.make(rule_type='max_count', rule_value=0).status_code, 201)
