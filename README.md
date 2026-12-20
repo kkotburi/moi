@@ -60,6 +60,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
+| `feat/prices-business-groups` | `origin/develop` | 12/19 유저테스트 절약 정보 3: 착한가격 가게 업종을 묶어서 고르기 (미용업·이용업 → 이·미용 등, 원본 업종은 그대로) | [#25](https://github.com/kkotburi/moi/pull/25) |
 | `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
@@ -313,7 +314,8 @@ python -X utf8 manage.py loaddata good_price_shops
 | 매장 종류 | 판매점 업태 코드 → 없으면 **매장 이름으로 추정** (편의점 → SSM → 대형마트 → 백화점 → 시장 순서) | `prices/services.py`의 `STORE_TYPE_CODES`, `STORE_NAME_RULES` |
 | KOSIS 가계동향 통계표 | `orgId=101`, `tblId=DT_1L9U028`, 분류·항목 `ALL`, 연간(`Y`) | `KOSIS_HOUSEHOLD_TBL_ID` 등 `KOSIS_HOUSEHOLD_*` |
 | 통계 항목 ↔ 카테고리 묶음 | 음식·숙박 ↔ 외식·배달·카페, 식료품·가정용품 ↔ 생필품, 교통, 통신, 오락·문화 (이름으로 찾음) | `stats/mapping.py` |
-| 식당으로 볼 업종 | 한식, 중식, 경양식·일식, 일식, 양식, 기타외식업, 분식 | `prices/services.py`의 `RESTAURANT_TYPES` |
+| 식당으로 볼 업종 | 한식, 중식, 경양식·일식, 일식, 양식, 기타외식업, 분식 (`기타요식업`은 대부분 카페·빵집이라 뺌) | `prices/services.py`의 `RESTAURANT_TYPES` |
+| 화면의 업종 묶음 | 원본 업종을 화면에서만 묶음: 미용업·이용업 → 이·미용, 일식·양식, 기타요식업·베이커리 → 카페·빵집·기타 음식, 기타비요식업 → 기타 서비스 등. 새 분기 자료에 모르는 업종이 있으면 원본 이름 그대로 보임 | `prices/services.py`의 `BUSINESS_GROUPS` |
 
 ### 4. 출처 표시
 

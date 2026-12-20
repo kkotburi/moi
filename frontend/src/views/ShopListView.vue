@@ -102,7 +102,7 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
         <div class="card h-100"><div class="card-body">
           <div class="d-flex justify-content-between">
             <h6 class="fw-bold mb-1">{{ shop.name }}</h6>
-            <span class="badge text-bg-light">{{ shop.business_type }}</span>
+            <span class="badge text-bg-light">{{ shop.business_group }}</span>
           </div>
           <p class="small text-secondary mb-2">{{ shop.address }}</p>
           <ul class="list-unstyled small mb-0">
