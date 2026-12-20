@@ -218,6 +218,56 @@ class CapacityTests(APITestCase):
         self.assertEqual(self.client.patch(url, {'max_members': 10}, format='json').status_code, 403)  # 방장만
 
 
+class ProfileListTests(APITestCase):
+    """프로필: 참여한 챌린지(?member=), 좋아요한 챌린지(?liked=true, 본인만), 작성한 글(challenge-posts/?author=)"""
+
+    def setUp(self):
+        from challenges.models import Challenge, ChallengePost, Membership
+        self.me = User.objects.create_user('me', password='x', nickname='나')
+        self.other = User.objects.create_user('other', password='x', nickname='남')
+        today = timezone.localdate()
+        def make(title, creator, **extra):
+            ch = Challenge.objects.create(creator=creator, title=title, what='x', start_on=today,
+                                          end_on=today + timedelta(days=6), **extra)
+            Membership.objects.create(challenge=ch, user=creator)
+            return ch
+        self.group = make('함께', self.other)
+        Membership.objects.create(challenge=self.group, user=self.me)
+        self.solo = make('혼자', self.me, is_solo=True, max_members=1, is_recruiting=False)
+        self.left = make('나간 모임', self.other)
+        Membership.objects.create(challenge=self.left, user=self.me, left_at=timezone.now())
+        self.group.like_users.add(self.me)
+        self.left.like_users.add(self.other)
+        ChallengePost.objects.create(challenge=self.group, author=self.me, title='공개 글', content='c')
+        ChallengePost.objects.create(challenge=self.solo, author=self.me, title='메모', content='c', is_private=True)
+        ChallengePost.objects.create(challenge=self.solo, author=self.me, title='혼자 글', content='c')
+
+    def titles(self, url):
+        return sorted(c['title'] for c in self.client.get(url).data['results'])
+
+    def test_member_and_liked_lists(self):
+        self.client.force_authenticate(self.me)
+        self.assertEqual(self.titles('/api/v1/challenges/?member=me'), ['함께', '혼자'])  # 나간 모임 제외
+        self.assertEqual(self.titles('/api/v1/challenges/?liked=true'), ['함께'])
+        self.assertEqual(self.client.get('/api/v1/profiles/me/').data['challenge_count'], 2)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.titles('/api/v1/challenges/?member=me'), ['함께'])  # 남의 혼자 하기는 안 보임
+        self.assertEqual(self.client.get('/api/v1/profiles/me/').data['challenge_count'], 1)
+        self.assertEqual(self.titles('/api/v1/challenges/?liked=true'), ['나간 모임'])  # 내 좋아요만
+        self.client.force_authenticate(None)
+        self.assertEqual(self.titles('/api/v1/challenges/?liked=true'), [])
+        self.assertEqual(self.titles('/api/v1/challenges/?member=nobody'), [])
+
+    def test_authored_posts(self):
+        url = '/api/v1/challenge-posts/?author=me'
+        self.client.force_authenticate(self.other)
+        rows = self.client.get(url).data['results']
+        self.assertEqual([(r['title'], r['challenge_title']) for r in rows], [('공개 글', '함께')])
+        self.client.force_authenticate(self.me)
+        self.assertEqual(sorted(r['title'] for r in self.client.get(url).data['results']), ['공개 글', '메모', '혼자 글'])
+        self.assertEqual(self.client.get('/api/v1/challenge-posts/').status_code, 400)
+
+
 class AIWriteThrottleTests(APITestCase):
     def setUp(self):
         from django.core.cache import cache
