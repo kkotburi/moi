@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import {
   createChallengePost, deleteChallenge, fetchChallenge, fetchChallengePosts, fetchMembers,
-  joinChallenge, leaveChallenge, likeChallenge, unlikeChallenge, updateChallenge,
+  joinChallenge, leaveChallenge, likeChallenge, unlikeChallenge,
 } from '@/api/challenges'
 import UserLink from '@/components/UserLink.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -14,7 +14,7 @@ import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { ruleHow, ruleWhat } from '@/utils/rules'
 import { errorMessage } from '@/utils/error'
-import { MAX_MEMBERS, MAX_POST_LENGTH } from '@/utils/limits'
+import { MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
 
 const STATUS = {
@@ -31,7 +31,7 @@ const challenge = ref(null)
 const members = ref([])
 const posts = ref({ results: [], next: null, previous: null })
 const postFilter = reactive({ relevance: '', page: 1 })
-const newPost = reactive({ title: '', content: '', is_private: false })
+const newPost = reactive({ title: '', content: '' })
 const posting = ref(false)
 const notice = ref('')
 const notFound = ref(false)
@@ -98,8 +98,9 @@ async function submitPost() {
   posting.value = true
   notice.value = ''
   try {
-    const { data } = await createChallengePost(id, { ...newPost, is_private: challenge.value.is_solo || newPost.is_private })
-    Object.assign(newPost, { title: '', content: '', is_private: false })
+    // 혼자 하기의 글은 나만 보는 메모로 저장 (모임 글의 '나만 보기'는 12/19 회의로 뺌)
+    const { data } = await createChallengePost(id, { ...newPost, is_private: challenge.value.is_solo })
+    Object.assign(newPost, { title: '', content: '' })
     notice.value = data.is_private
       ? '비공개 메모로 저장했어요. 나만 볼 수 있어요.'
       : `AI 판단: ${data.relevance_display}${data.relevance_reason ? ` - ${data.relevance_reason}` : ''}`
@@ -135,36 +136,8 @@ async function goRecord() {
 }
 const isFull = computed(() => challenge.value?.max_members && challenge.value.member_count >= challenge.value.max_members)
 
-// 정원 바로 수정 (방장만)
-const capEditing = ref(false)
-const capValue = ref('')
-const capError = ref('')
-const capSaving = ref(false)
+// 정원은 챌린지 수정 화면에서만 바꿈 (상세의 '정원 바로 수정'은 12/19 회의로 뺌)
 const seatsLeft = computed(() => (challenge.value?.max_members ? challenge.value.max_members - members.value.length : null))
-
-function startCapEdit() {
-  capValue.value = challenge.value.max_members ?? ''
-  capError.value = ''
-  capEditing.value = true
-}
-
-async function saveCap() {
-  const value = capValue.value === '' || capValue.value === null ? null : Number(capValue.value)
-  if (value !== null && (!Number.isInteger(value) || value < members.value.length)) {
-    capError.value = `현재 멤버 ${members.value.length}명보다 적게 정할 수 없어요.`
-    return
-  }
-  capSaving.value = true
-  try {
-    await updateChallenge(id, { max_members: value })
-    capEditing.value = false
-    await loadChallenge()
-  } catch (e) {
-    capError.value = errorMessage(e)
-  } finally {
-    capSaving.value = false
-  }
-}
 
 onMounted(loadChallenge)
 watch(() => postFilter.relevance, () => { postFilter.page = 1 })
@@ -205,7 +178,8 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           </div></div>
           <div class="col-6 col-md-3"><div class="info">
             <i class="bi bi-people"></i><span class="label">모임</span>
-            <strong>{{ challenge.member_count }}명<template v-if="challenge.max_members"> / {{ challenge.max_members }}</template></strong>
+            <strong v-if="challenge.is_solo">혼자</strong>
+            <strong v-else>{{ challenge.member_count }}명<template v-if="challenge.max_members"> / {{ challenge.max_members }}</template></strong>
           </div></div>
         </div>
 
@@ -246,7 +220,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
       </div></div>
 
       <ul v-if="challenge.rule_type" ref="tabsEl" class="nav nav-pills mb-3 tabs-anchor">
-        <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">{{ challenge.is_solo ? '내 메모' : '모임 게시판' }}</button></li>
+        <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">{{ challenge.is_solo ? '내 메모' : '게시판' }}</button></li>
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'calendar' }" data-test="tab-calendar" @click="setTab('calendar')">성공 캘린더</button></li>
       </ul>
 
@@ -258,9 +232,9 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
       </template>
 
       <template v-else>
-      <!-- 모임 게시판 -->
+      <!-- 게시판 -->
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0">{{ challenge.is_solo ? '내 메모' : '모임 게시판' }} <span v-if="!challenge.is_solo" class="text-moi">{{ challenge.post_count }}</span></h5>
+        <h5 class="fw-bold mb-0">{{ challenge.is_solo ? '내 메모' : '게시판' }} <span v-if="!challenge.is_solo" class="text-moi">{{ challenge.post_count }}</span></h5>
         <select v-if="!challenge.is_solo" v-model="postFilter.relevance" class="form-select form-select-sm w-auto">
           <option value="">전체 글</option>
           <option value="related">관련 있음</option>
@@ -275,15 +249,9 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           <div class="small text-secondary text-end mb-2" data-test="post-length">{{ newPost.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span v-if="challenge.is_solo" class="small text-secondary"><i class="bi bi-lock me-1"></i>혼자 하기 챌린지의 글은 나만 보는 메모로 저장돼요.</span>
-            <template v-else>
-              <div class="form-check mb-0">
-                <input id="post-private" v-model="newPost.is_private" type="checkbox" class="form-check-input" />
-                <label class="form-check-label small" for="post-private">나만 보기 (비공개 메모)</label>
-              </div>
-              <span v-if="!newPost.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 관련 있는 글인지 확인해요. 관련 없는 글은 올라가지 않아요.</span>
-            </template>
+            <span v-else class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 관련 있는 글인지 확인해요. 관련 없는 글은 올라가지 않아요.</span>
             <button type="submit" class="btn btn-moi ms-auto" :disabled="posting">
-              <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? '저장 중' : (challenge.is_solo || newPost.is_private ? '메모 저장' : '글 올리기') }}
+              <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? '저장 중' : (challenge.is_solo ? '메모 저장' : '글 올리기') }}
             </button>
           </div>
           <p v-if="notice" class="small notice mt-3 mb-0">{{ notice }}</p>
@@ -322,16 +290,14 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
     <div class="col-lg-4">
       <div class="card sticky-lg-top" style="top: 90px"><div class="card-body">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <h6 class="fw-bold mb-0">
+        <div class="mb-2">
+          <h6 v-if="challenge.is_solo" class="fw-bold mb-0" data-test="solo-label"><i class="bi bi-person me-1"></i>혼자 하는 챌린지</h6>
+          <h6 v-else class="fw-bold mb-0">
             멤버 <span class="text-moi">{{ members.length }}</span>
             <span class="text-secondary fw-normal ms-1">/ {{ challenge.max_members ? `${challenge.max_members}명` : '제한 없음' }}</span>
           </h6>
-          <button v-if="isCreator && !capEditing && !challenge.is_solo" class="btn btn-link btn-sm p-0 text-decoration-none" @click="startCapEdit">
-            <i class="bi bi-pencil me-1"></i>정원 수정
-          </button>
         </div>
-        <template v-if="seatsLeft !== null && !capEditing">
+        <template v-if="seatsLeft !== null && !challenge.is_solo">
           <div class="progress mb-1" style="height: 6px">
             <div class="progress-bar" :class="{ 'bg-danger': seatsLeft <= 0 }"
                  :style="{ width: `${Math.min(100, (members.length / challenge.max_members) * 100)}%` }"></div>
@@ -340,29 +306,11 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
             {{ seatsLeft > 0 ? `${seatsLeft}자리 남았어요` : '정원이 다 찼어요' }}
           </p>
         </template>
-
-        <form v-if="capEditing" class="cap-editor mb-3" @submit.prevent="saveCap">
-          <div class="input-group input-group-sm mb-2">
-            <input v-model="capValue" type="number" :min="members.length" :max="MAX_MEMBERS" step="1" class="form-control" placeholder="비우면 제한 없음" autofocus />
-            <span class="input-group-text">명</span>
-          </div>
-          <div class="chips mb-2">
-            <button v-for="n in [...new Set([members.length + 2, 10, 20])].filter((n) => n >= members.length)" :key="n" type="button" class="chip" :class="{ active: Number(capValue) === n }"
-                    @click="capValue = n">{{ n }}명</button>
-            <button type="button" class="chip" :class="{ active: capValue === '' || capValue === null }" @click="capValue = ''">제한 없음</button>
-          </div>
-          <p class="small text-secondary mb-2">현재 멤버 {{ members.length }}명보다 적게 정할 수 없어요.</p>
-          <p v-if="capError" class="small text-danger mb-2">{{ capError }}</p>
-          <div class="d-flex gap-2">
-            <button class="btn btn-sm btn-moi" :disabled="capSaving">저장</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="capEditing = false">취소</button>
-          </div>
-        </form>
         <ul class="list-unstyled mb-0">
           <li v-for="m in members" :key="m.id" class="d-flex align-items-center gap-2 py-2">
             <UserAvatar :user="m.user" :size="30" />
             <UserLink :user="m.user" class="text-reset fw-semibold small" />
-            <span v-if="m.user.id === challenge.creator.id" class="badge text-bg-warning ms-auto">방장</span>
+            <span v-if="!challenge.is_solo && m.user.id === challenge.creator.id" class="badge text-bg-warning ms-auto">방장</span>
           </li>
         </ul>
       </div></div>
@@ -382,7 +330,6 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 .composer { border-color: #c9d8ff; }
 .notice { background: #f5f7fb; border-radius: 10px; padding: 0.6rem 0.8rem; }
 .min-w-0 { min-width: 0; }
-.cap-editor { background: #f5f7fb; border-radius: 12px; padding: 0.8rem; }
 .progress-bar.bg-danger { background-color: var(--moi-negative) !important; }
 .ended-box { background: #f1f8f4; border: 1px solid #cfe9da; border-radius: 12px; padding: 0.85rem 1rem; }
 .tabs-anchor { scroll-margin-top: 80px; } /* 위쪽 메뉴에 가리지 않게 */

@@ -43,9 +43,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요">
-    <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-sliders me-1"></i>챌린지 시뮬레이션</RouterLink>
-  </PageHeader>
+  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
   <div class="mb-3"><PeriodPicker v-model:start="period.start" v-model:end="period.end" /></div>
 
   <LoadState :loading="loading" :error="error" @retry="load">
@@ -74,7 +72,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
           <template v-if="bench?.available">
             <p class="small text-secondary">
               {{ SIZE[bench.household_size] }} 가구 월평균 ({{ bench.year }}년) vs 내 지출 (30일 환산)
-              <RouterLink v-if="auth.user" to="/settings" class="ms-1">가구원 수 바꾸기</RouterLink>
+              <RouterLink v-if="auth.user" :to="{ name: 'settings', query: { next: '/analysis' } }" class="ms-1">가구원 수 바꾸기</RouterLink>
             </p>
             <div v-for="g in bench.groups" :key="g.key" class="mb-3">
               <div class="d-flex justify-content-between small">
