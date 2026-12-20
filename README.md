@@ -11,7 +11,7 @@
 
 ### 브랜치 생성 원칙
 
-- **기준 브랜치**는 `develop`이다. 현재 저장소에 있는 `master`의 운영 용도는 미정이며, 작업 브랜치의 시작점과 일반 PR의 대상은 `develop`으로 둔다.
+- **기준 브랜치**는 `develop`이다. 작업 브랜치의 시작점과 일반 PR의 대상은 `develop`으로 둔다. `master`는 **최종 제출 브랜치**로, 발표 전날 `develop`을 `master`에 한 번 병합한다 (12/19 회의 결정). 평소 작업이나 PR 대상으로 쓰지 않는다.
 - 작업을 시작하기 전에 담당자와 변경 범위를 공유하고, 겹치는 파일이나 API·스키마 변경이 있으면 먼저 조율한다. 브랜치는 **기능·주제 단위**로 만들고, 같은 주제의 후속 작업은 병합된 뒤에도 그 브랜치에서 이어 한다. 이어 쓸 때는 먼저 `git merge origin/develop`으로 최신화하며, 주제가 끝나면 브랜치를 삭제한다.
 - 브랜치 이름은 `<type>/<scope>-<topic>`으로 정한다. 영문 소문자와 하이픈으로 주제를 드러내며, `update`처럼 막연한 단어는 피한다. 만들기 전에 [브랜치 표](#제출-증빙과-종료-점검)에서 같은 주제의 브랜치가 있는지 확인해 있으면 이어 쓰고, 삭제한 이름은 다른 주제에 다시 쓰지 않는다. 이슈가 있으면 PR에 연결한다.
 - 작업 트리가 깨끗한 상태에서 새 주제를 시작할 때 아래 순서로 브랜치를 만든다. 기존 변경이 있으면 먼저 소속 작업을 확인하고 보존한다.
@@ -51,7 +51,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | 브랜치 | 분기 기준 | 현재 확인된 용도 | PR |
 |---|---|---|---|
 | `develop` | 기존 브랜치 | GitHub 기본 브랜치. 합의안의 통합 대상 | — |
-| `master` | 미정 | 기존 원격 추적 브랜치에서 확인. 운영 용도 미정 | — |
+| `master` | 기존 브랜치 | 최종 제출 브랜치. 발표 전날 `develop`을 병합 (12/19 회의 결정) | — |
 | `docs/git-workflow` | `origin/develop` | Git 협업 규칙과 AGENTS.md 작업 지침 문서화, 주제 단위 브랜치 규칙 정리 | [#1](https://github.com/kkotburi/moi/pull/1), [후속 PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fgit-workflow) |
 | `docs/git-branch-log` | `origin/develop` | 브랜치 표 갱신 규칙 정리와 #1 기록 추가 | [#2](https://github.com/kkotburi/moi/pull/2) |
 | `fix/simulation-list-requests` | `origin/develop` | 시뮬레이션 계산·저장 일치와 절약·증가 표시, 목록 페이지 이동, 요청 중복·실패 처리 | [#4](https://github.com/kkotburi/moi/pull/4) |
@@ -60,10 +60,14 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
+| `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
 | `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
 | `feat/accounts-availability-check` | `origin/fix/challenges-rules-validation` | 12/19 회의 유저 5: 가입 전 아이디·닉네임 중복 미리 확인 API와 가입 화면 안내 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#18](https://github.com/kkotburi/moi/pull/18) |
+| `feat/profile-challenge-lists` | `origin/fix/challenges-rules-validation` | 12/19 회의 프로필 1·2·4: 프로필에 참여한·만든·좋아요한(내 프로필만) 챌린지와 작성한 글 탭, 목록 필터 `member`·`liked`와 작성한 글 API (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#17](https://github.com/kkotburi/moi/pull/17) |
+| `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
+| `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
 
 ## 구성
 
@@ -147,7 +151,8 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
   - 지금 문항은 축마다 왼쪽·오른쪽 글자 문항을 3개씩 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다. 점수가 같으면 그 축의 첫 문항 답으로 정합니다.
   - 문항을 고치면 `python manage.py test surveys`가 축마다 6문항·3:3 균형인지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
-- **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
+- **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
+- **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않고, 계산 함수만 AI 코치의 `simulate_saving`이 씁니다. 앱을 정리할지는 팀 확인 중입니다.
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
 - **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
@@ -183,7 +188,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 기능 | 방식 | 주소 |
 |---|---|---|
 | 회원가입 / 로그인 / 로그아웃 | POST | `accounts/signup/` `accounts/login/` `accounts/logout/` |
-| 내 정보·프로필 수정 | GET, PATCH | `accounts/user/` |
+| 내 정보·프로필 수정 (고정비 카테고리 `fixed_cost_codes` 포함) | GET, PATCH | `accounts/user/` |
 | 비밀번호 변경 | POST | `accounts/password/change/` |
 | 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
@@ -198,10 +203,11 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 가계부 AI 분석 (본문 `start`, `end`) | POST | `surveys/ledger-analysis/` |
 | 시뮬레이션: 규칙 하나로 절약액 계산·규칙별 선택 범위 (본문 `category`, `start`, `end`, `rule_type`, `rule_value`, 간편 입력이면 `quick`) | POST | `challenges/rule-preview/` |
 | 예전 금액 시뮬레이션 미리 계산 / 저장·목록 / 상세·삭제 (화면에서 안 씀) | POST / GET, POST / GET, DELETE | `simulations/preview/` `simulations/` `simulations/{id}/` |
-| 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&ordering=popular` `challenges/{id}/` |
+| 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&member=아이디&liked=true&ordering=popular` `challenges/{id}/` |
 | 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
 | 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |
 | 모임 글 | GET, POST / GET, PATCH, DELETE | `challenges/{id}/posts/?relevance=` `challenges/{id}/posts/{pid}/` |
+| 한 사람이 쓴 모임 글 (프로필 '작성한 글'. 공개 글만, 본인이면 비공개 메모·혼자 하기 글도) | GET | `challenge-posts/?author=아이디` |
 | 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
 | 추천 챌린지 | GET | `recommendations/challenges/?limit=3` |
 | AI 소비 코치 (본문 `message`, `history`) | POST | `coach/` |

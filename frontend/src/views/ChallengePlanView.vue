@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { fetchCategories } from '@/api/ledger'
 import { fetchChallenges, previewRule } from '@/api/challenges'
 import PageHeader from '@/components/PageHeader.vue'
@@ -22,9 +23,10 @@ const RULES = [
 const PREVIEW_DELAY = 300
 
 const route = useRoute()
+const auth = useAuthStore()
 const period = reactive({ start: addDays(today(), -29), end: today() })
 const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
-const fixedCategories = ref([]) // 고정비(통신·구독): 칩은 보이되 누르면 안내만
+const fixedCategories = ref([]) // 내가 정한 고정비 (기본 통신·구독): 칩은 보이되 누르면 안내만
 const fixedNotice = ref('') // 누른 고정비 카테고리 이름
 const categoryId = ref(null)
 const mode = ref('ledger') // 'ledger' 내역 기반 | 'quick' 간편 입력
@@ -187,9 +189,10 @@ async function loadJoinable() {
 async function loadCategories() {
   const res = await runCategories(() => fetchCategories())
   if (!res) return
-  // 고정비(통신·구독)는 결제 습관 규칙으로 줄지 않아 고를 수 없음 (칩을 누르면 안내만, 12/19 회의 4번)
-  categories.value = res.data.filter((c) => !isFixedCost(c.code))
-  fixedCategories.value = res.data.filter((c) => isFixedCost(c.code))
+  // 고정비는 결제 습관 규칙으로 줄지 않아 고를 수 없음 (칩을 누르면 안내만, 12/19 회의 4번).
+  // 어떤 카테고리가 고정비인지는 가계부에서 내가 정함 (12/20 결정)
+  categories.value = res.data.filter((c) => !isFixedCost(c.code, auth.user))
+  fixedCategories.value = res.data.filter((c) => isFixedCost(c.code, auth.user))
   const wanted = route.query.category
   const fixedWanted = fixedCategories.value.find((c) => String(c.id) === wanted || c.code === wanted)
   if (fixedWanted) fixedNotice.value = fixedWanted.name
@@ -235,7 +238,8 @@ loadCategories()
       </button>
     </div>
     <div v-if="fixedNotice" class="alert alert-secondary small py-2 mt-2 mb-0" role="status" data-test="fixed-cost-note">
-      <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice }}</strong>은 고정비예요. 고정비는 요금제·구독을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
+      <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice }}</strong>은 고정비로 정한 카테고리예요. 고정비는 요금제·계약을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
+      <RouterLink to="/ledger" class="ms-1" data-test="fixed-setting-link">가계부에서 고정비 바꾸기</RouterLink>
     </div>
     <div v-if="mode === 'quick'" class="row g-2 mt-2">
       <div class="col-sm-6">
