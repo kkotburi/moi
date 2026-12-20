@@ -325,7 +325,7 @@ def rule_preview(request):
                                         data['quick']['unit_price'])
     else:
         baseline = rules.ledger_baseline(request.user, category, start, end)
-    ranges = rules.rule_ranges(baseline)
+    ranges = rules.rule_ranges(baseline, request.user)
     result = None
     if data.get('rule_type'):
         rules.check_value(ranges, data['rule_type'], data['rule_value'])

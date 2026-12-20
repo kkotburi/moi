@@ -122,6 +122,51 @@ class ChallengeTests(APITestCase):
         self.assertEqual(res.data[0]['id'], self.cid)
 
 
+class GoalTypeTests(APITestCase):
+    """목표는 금액과 횟수 중 하나 (12/19 회의). 횟수는 하루·일주일·기간 전체 기준"""
+    URL = '/api/v1/challenges/'
+
+    def setUp(self):
+        self.owner = User.objects.create_user('owner', password='x', nickname='방장')
+        self.client.force_authenticate(self.owner)
+
+    def post(self, **goal):
+        body = challenge_body(**{'target_amount': None, 'target_text': '', **goal})
+        return self.client.post(self.URL, body, format='json')
+
+    def test_count_goal_fills_text(self):
+        res = self.post(target_count=3, target_count_unit='week')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['target_count'], res.data['target_count_unit']), (3, 'week'))
+        self.assertIsNone(res.data['target_amount'])
+        self.assertEqual(res.data['target_text'], '일주일에 3회 이하')
+        self.assertEqual(self.post(target_count=0, target_count_unit='day').data['target_text'], '하루 0회 이하')
+        self.assertEqual(self.post(target_count=5, target_count_unit='total').data['target_text'], '기간 동안 5회 이하')
+
+    def test_only_one_goal_and_unit_required(self):
+        res = self.post(target_amount=30000, target_count=3, target_count_unit='week')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('target_count', res.data)
+        res = self.post(target_count=3)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('target_count_unit', res.data)
+        self.assertEqual(self.post(target_count=101, target_count_unit='day').status_code, 400)
+        # 금액만 고르면 횟수 기준은 비움
+        res = self.post(target_amount=30000, target_count_unit='week')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['target_count_unit'], res.data['target_text']), ('', ''))
+
+    def test_switch_count_to_amount_on_edit(self):
+        cid = self.post(target_count=2, target_count_unit='day').data['id']
+        res = self.client.patch(f'{self.URL}{cid}/', {'target_count': None, 'target_amount': 50000}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['target_amount'], res.data['target_count'], res.data['target_count_unit'],
+                          res.data['target_text']), (50000, None, '', ''))
+        # 금액이 있는데 횟수만 보내면 둘 다 있게 되므로 막음
+        res = self.client.patch(f'{self.URL}{cid}/', {'target_count': 1, 'target_count_unit': 'week'}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+
 class CapacityTests(APITestCase):
     """정원이 찬 챌린지: 참여 가능 목록·추천에서 빠지고, 정원을 넘겨 들어갈 수 없음"""
 
@@ -510,6 +555,23 @@ class RuleChallengeTests(APITestCase):
         plain = {'title': '요금제 바꾸기', 'what': '알뜰폰으로', 'category': telecom.id,
                  'start_on': self.day(0), 'end_on': self.day(6)}
         self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 201)
+
+    def test_fixed_cost_follows_my_setting(self):
+        """고정비는 사용자가 고른 카테고리 기준 (12/20 결정): 카페를 고정비로 고르면 막히고, 통신을 빼면 계산됨"""
+        from ledger.models import Category
+        telecom = Category.objects.create(code='telecom', name='통신')
+        self.owner.fixed_cost_codes = ['cafe']
+        self.owner.save(update_fields=['fixed_cost_codes'])
+        preview = {'start': self.day(-6), 'end': self.day(0), 'quick': {'daily_count': '1.0', 'unit_price': 5000}}
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cafe.id, **preview}, format='json')
+        self.assertFalse(res.data['ranges']['max_count']['available'])
+        self.assertEqual(self.make().status_code, 400)  # 카페 규칙 챌린지
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': telecom.id, **preview}, format='json')
+        self.assertTrue(res.data['ranges']['max_count']['available'])
+        self.assertEqual(self.make(category=telecom.id).status_code, 201)
+        # 다른 사람(기본값: 통신·구독)은 카페 규칙 챌린지에 그대로 참여·생성 가능
+        self.client.force_authenticate(self.friend)
+        self.assertEqual(self.make().status_code, 201)
 
     def test_create_requires_category_today_start_and_short_description(self):
         from challenges.models import Challenge

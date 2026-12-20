@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/api/ledger', () => ({
   fetchCategories: vi.fn(), fetchExpenses: vi.fn(), fetchSummary: vi.fn(),
@@ -22,6 +23,7 @@ async function render() {
 
 describe('가계부', () => {
   beforeEach(() => {
+    setActivePinia(createPinia()) // 로그인 사용자 없음 = 고정비 기본값(통신·구독)
     vi.clearAllMocks()
     api.fetchCategories.mockResolvedValue({ data: [{ id: 1, name: '외식' }] })
     api.fetchSummary.mockResolvedValue(SUMMARY)
@@ -102,5 +104,30 @@ describe('가계부', () => {
     await flushPromises()
     expect(api.createExpense.mock.calls[0][0].is_planned).toBe(false)
     expect(w.find('[data-test=added]').exists()).toBe(true)
+  })
+
+  it('고정비 합계와 배지를 보여 주고, 고정비 카테고리를 골라 저장함', async () => {
+    const { useAuthStore } = await import('@/stores/auth')
+    const auth = useAuthStore()
+    auth.user = { fixed_cost_codes: ['telecom'] }
+    const save = vi.spyOn(auth, 'updateProfile').mockImplementation(async (body) => { auth.user = { ...auth.user, ...body } })
+    api.fetchCategories.mockResolvedValue({ data: [{ id: 1, code: 'eating_out', name: '외식' }, { id: 6, code: 'telecom', name: '통신' }] })
+    api.fetchSummary.mockResolvedValue({ data: { ...SUMMARY.data, total: 80000, by_category: [
+      { category: 6, code: 'telecom', name: '통신', amount: 55000 }, { category: 1, code: 'eating_out', name: '외식', amount: 25000 }] } })
+    api.fetchExpenses.mockResolvedValue(page([{ ...expense(1), category: 6, category_name: '통신' }, expense(2)]))
+    const w = await render()
+    expect(w.get('[data-test=fixed-total]').text()).toBe('고정비 55,000원 · 그 외 25,000원')
+    expect(w.findAll('[data-test=fixed-badge]')).toHaveLength(1)
+    expect(w.get('[data-test=fixed-box]').text()).toContain('통신')
+    await w.get('[data-test=fixed-edit]').trigger('click')
+    await w.get('[data-test=fixed-eating_out]').trigger('click')
+    await w.get('[data-test=fixed-telecom]').trigger('click')
+    await w.get('[data-test=fixed-save]').trigger('click')
+    await flushPromises()
+    expect(save).toHaveBeenCalledWith({ fixed_cost_codes: ['eating_out'] })
+    expect(w.get('[data-test=fixed-total]').text()).toBe('고정비 25,000원 · 그 외 55,000원')
+    await w.get('[data-test=fixed-edit]').trigger('click')
+    await w.get('[data-test=fixed-reset]').trigger('click')
+    expect(save).toHaveBeenLastCalledWith({ fixed_cost_codes: null })
   })
 })
