@@ -83,8 +83,20 @@ class SurveyFixtureTests(TestCase):
         self.assertEqual(SurveyAxis.objects.count(), 3)
         for axis in SurveyAxis.objects.all():
             letters = list(axis.questions.values_list('agree_letter', flat=True))
-            self.assertEqual(len(letters), 6, axis.name)
-            self.assertEqual(letters.count(axis.left_letter), letters.count(axis.right_letter), axis.name)
+            # 홀수(5개 × 3점 = 15점)라 양쪽 점수가 같을 수 없음 → 50% 가 나오지 않음
+            self.assertEqual(len(letters), 5, axis.name)
+            self.assertEqual({letters.count(axis.left_letter), letters.count(axis.right_letter)}, {2, 3}, axis.name)
+        orders = list(SurveyQuestion.objects.values_list('order', flat=True))
+        self.assertEqual(orders, list(range(1, 16)))
+
+    def test_scores_never_tie(self):
+        from random import Random
+        rng = Random(1)
+        ids = list(SurveyQuestion.objects.values_list('id', flat=True))
+        for _ in range(50):
+            _, scores = score_answers({str(i): rng.randint(1, 4) for i in ids})
+            for axis in SurveyAxis.objects.all():
+                self.assertNotEqual(scores[axis.left_letter], scores[axis.right_letter])
 
     def test_every_type_is_registered(self):
         codes = {''}
@@ -101,6 +113,33 @@ class SurveyFixtureTests(TestCase):
             answers = {str(q.id): 4 if q.agree_letter in picks else 1 for q in questions}
             code, _ = score_answers(answers)
             self.assertEqual(code, ''.join(picks))
+
+
+class FifteenQuestionsMigrationTests(TestCase):
+    """18문항이 들어 있는 DB를 15문항으로 줄이는 마이그레이션(0003)"""
+    fixtures = ['survey']
+
+    def test_drop_and_reload(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.core.management import call_command
+        migration = import_module('surveys.migrations.0003_fifteen_questions')
+        expected = list(SurveyQuestion.objects.values_list('id', 'order', 'content'))
+
+        # 옛 18문항 상태로 되돌림: 7·9·17번 자리에 지운 문항을 다시 끼워 넣음
+        kept = list(SurveyQuestion.objects.order_by('order'))
+        removed = dict(zip([7, 9, 17], migration.REMOVED))
+        orders = [n for n in range(1, 19) if n not in removed]
+        for question, order in reversed(list(zip(kept, orders))):
+            SurveyQuestion.objects.filter(pk=question.pk).update(order=order)
+        for order, content in removed.items():
+            SurveyQuestion.objects.create(axis=SurveyAxis.objects.first(), order=order, content=content, agree_letter='P')
+        self.assertEqual(SurveyQuestion.objects.count(), 18)
+
+        migration.drop_questions(apps, None)
+        self.assertEqual(list(SurveyQuestion.objects.values_list('id', 'order', 'content')), expected)
+        call_command('loaddata', 'survey', verbosity=0)   # 다시 넣어도 그대로
+        self.assertEqual(SurveyQuestion.objects.count(), 15)
 
 
 class MergeSocialAxisMigrationTests(TestCase):

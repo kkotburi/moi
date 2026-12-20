@@ -64,6 +64,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
 | `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
+| `feat/surveys-15-questions` | `origin/fix/challenges-rules-validation` | 12/19 회의 MBTI 2: 간이 검사 18 → 15문항(축마다 5개라 50%가 나오지 않음), 기존 DB 전환 마이그레이션 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#23](https://github.com/kkotburi/moi/pull/23) |
 | `feat/challenges-solo-board` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 12·13: 혼자 하기도 게시판(혼자 하는 동안 만든 사람만 봄), 함께하기로 바꿀 때 글 공개 알림 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#21](https://github.com/kkotburi/moi/pull/21) |
 | `feat/challenges-mbti-recommend` | `origin/fix/challenges-rules-validation` | 12/19 회의 백엔드 2: 챌린지 추천에 소비 MBTI 반영, 추천 제목 통일과 추천 이유 표시 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#20](https://github.com/kkotburi/moi/pull/20) |
 | `feat/surveys-guest-quiz` | `origin/fix/challenges-rules-validation` | 12/19 회의 유저 2: 로그인 없이 간이 검사(결과만 계산), 가입하면 결과 저장하고 홈으로 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#19](https://github.com/kkotburi/moi/pull/19) |
@@ -150,10 +151,10 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 ### 기능별 메모
 
 - **소비 MBTI 간이 검사**: 축(`SurveyAxis`, 예: 계획 P ↔ 즉흥 I)마다 문항이 있고, 1~4로 답하면 축별로 점수가 높은 글자를 이어 붙여 유형 코드를 만듭니다. 축 개수·글자·문항 수는 데이터로 정하므로 코드를 고치지 않아도 됩니다. (`surveys/services.py`의 `score_answers`)
-  - 지금은 **3축(계획 P↔즉흥 I, 가성비 V↔가심비 E, 경험 X↔소유 O) × 6문항 = 18문항, 8유형**입니다. (12/18에 혼자↔함께 축을 빼서 16유형 → 8유형. 기존 DB는 `migrate`가 `surveys/0002`로 합쳐 줍니다.)
+  - 지금은 **3축(계획 P↔즉흥 I, 가성비 V↔가심비 E, 경험 X↔소유 O) × 5문항 = 15문항, 8유형**입니다. (12/18에 혼자↔함께 축을 빼서 16유형 → 8유형, 12/19 회의에서 18문항 → 15문항. 기존 DB는 `migrate`가 `surveys/0002`·`0003`으로 바꿔 줍니다.)
   - 유형마다 캐릭터 그림이 `frontend/public/characters/코드.svg`에 있습니다. 유형 설명(`description`)은 `강점: … / …`, `주의할 점: …`, `추천 챌린지: …` 세 줄 형식이어야 결과 화면에 칸으로 나뉘어 보입니다.
-  - 지금 문항은 축마다 왼쪽·오른쪽 글자 문항을 3개씩 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다. 점수가 같으면 그 축의 첫 문항 답으로 정합니다.
-  - 문항을 고치면 `python manage.py test surveys`가 축마다 6문항·3:3 균형인지, 모든 유형이 나올 수 있는지 확인합니다.
+  - 축마다 문항이 **5개(홀수)** 라 양쪽 점수가 같은 50%가 나오지 않습니다. 왼쪽·오른쪽 글자 문항은 축마다 2:3 또는 3:2로 엇갈려 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 크게 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다.
+  - 문항을 고치면 `python manage.py test surveys`가 축마다 5문항·2:3 배분인지, 동점이 없는지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
 - **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
 - **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
@@ -272,7 +273,7 @@ python -X utf8 manage.py collect_data
 
 | 명령어 | 하는 일 | 저장 테이블 |
 |---|---|---|
-| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 3개·문항 18개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
+| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 3개·문항 15개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
 | `import_shops [경로.csv] [--base-date 2026-09-30]` | 착한가격업소 CSV. 메뉴 가격이 범위면 낮은 값, '시가'면 제외. 다시 넣어도 중복 없음 | GoodPriceShop, ShopMenu |
 | `fetch_prices [--weeks 2] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
 | `fetch_price_index [--months 25]` | 소비자물가지수 901Y009 월별 | PriceIndex |
