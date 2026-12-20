@@ -24,15 +24,19 @@ const PREVIEW_DELAY = 300
 
 const route = useRoute()
 const auth = useAuthStore()
-const period = reactive({ start: addDays(today(), -29), end: today() })
+// AI 추천의 '시뮬레이션에서 조정'으로 오면 추천과 같은 기간·규칙·목표로 시작
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '')
+const hasPeriod = isDate(route.query.start) && isDate(route.query.end)
+const period = reactive(hasPeriod ? { start: route.query.start, end: route.query.end } : { start: addDays(today(), -29), end: today() })
 const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
 const fixedCategories = ref([]) // 내가 정한 고정비 (기본 통신·구독): 칩은 보이되 누르면 안내만
 const fixedNotice = ref('') // 누른 고정비 카테고리 이름
 const categoryId = ref(null)
 const mode = ref('ledger') // 'ledger' 내역 기반 | 'quick' 간편 입력
 const quick = reactive({ daily_count: 1, unit_price: 5000 })
-const ruleType = ref('')
-const ruleValue = ref(0)
+const presetType = RULES.some((r) => r.type === route.query.rule_type) ? route.query.rule_type : ''
+const ruleType = ref(presetType)
+const ruleValue = ref(presetType && route.query.rule_value !== undefined ? Number(route.query.rule_value) : null)
 
 const base = ref(null) // 기준 데이터·선택 범위·비교 (규칙 없이 받은 응답)
 const result = ref(null)
@@ -203,7 +207,7 @@ async function loadCategories() {
 let quickTimer = null
 watch(() => [period.start, period.end, categoryId.value, mode.value], (now, old) => {
   // 카테고리가 바뀌면 앞 카테고리에서 정한 목표 값(예: 카페 3,600원)을 쓰지 않고 새 범위의 가운데 값으로
-  if (old && now[2] !== old[2]) ruleValue.value = null
+  if (old?.[2] && now[2] !== old[2]) ruleValue.value = null
   loadBase()
 })
 watch(() => [quick.daily_count, quick.unit_price], () => {
@@ -317,6 +321,10 @@ loadCategories()
               <p class="goal-sentence mb-2">
                 {{ goalPrefix }} <strong class="text-moi" data-test="rule-value">{{ goalValueText }}</strong> {{ goalSuffix }}
               </p>
+              <p v-if="range.min === range.max" class="small text-secondary mb-0" data-test="single-value">
+                이미 적게 쓰고 있어서 더 줄일 수 있는 목표는 이것 하나예요. 다른 규칙도 골라 보세요.
+              </p>
+              <template v-else>
               <div class="d-flex align-items-center gap-2">
                 <input v-model.number="ruleValue" type="range" class="form-range flex-grow-1" :min="range.min" :max="range.max" :step="range.step"
                        :aria-label="currentRule.label" @input="onSlide" />
@@ -330,6 +338,7 @@ loadCategories()
                 <span>{{ currentRule.unit === '회' ? `${range.min}회` : won(range.min) }}</span>
                 <span>{{ currentRule.unit === '회' ? `${range.max}회` : won(range.max) }}</span>
               </div>
+              </template>
             </div>
 
             <div class="sum mt-3">
