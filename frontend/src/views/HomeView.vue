@@ -25,8 +25,8 @@ const FEATURES = [
   { to: '/shops', icon: 'bi-shop', title: '착한가격 식당', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
 ]
 
-// 줄여 보자고 할 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
-const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code) && c.code !== 'groceries'))
+// 줄여 보자고 할 카테고리: 내가 정한 고정비와 생필품은 습관으로 줄이기 어려우므로 빼고 가장 많이 쓴 곳
+const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code, auth.user) && c.code !== 'groceries'))
 // 생필품은 줄이기 대신 더 싼 가격으로 안내 (12/19 회의 15번)
 const groceries = computed(() => summary.value?.by_category?.find((c) => c.code === 'groceries' && c.amount > 0))
 const impulseRate = computed(() => (summary.value?.total ? summary.value.impulse_amount / summary.value.total : 0))
@@ -67,6 +67,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           <RouterLink :to="auth.isLoggedIn ? '/ledger' : '/signup'" class="btn btn-light btn-lg fw-bold text-primary px-4">
             {{ auth.isLoggedIn ? '가계부 쓰기' : '무료로 시작하기' }}
           </RouterLink>
+          <RouterLink v-if="!auth.isLoggedIn" to="/mbti/quiz" class="btn btn-outline-light btn-lg px-4" data-test="guest-quiz">소비 MBTI 해 보기</RouterLink>
           <RouterLink to="/challenges/plan" class="btn btn-outline-light btn-lg px-4">시뮬레이션</RouterLink>
         </div>
       </div>
@@ -164,9 +165,15 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
   </section>
 
   <section v-if="auth.isLoggedIn && recommended.length" class="mb-5">
-    <h5 class="fw-bold mb-3">나에게 맞는 추천 챌린지</h5>
+    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
+      <h5 class="fw-bold mb-0" data-test="recommended">나에게 맞는 추천 챌린지</h5>
+      <span class="small text-secondary">최근 30일 소비 기록과 소비 MBTI 기준</span>
+    </div>
     <div class="row g-3">
-      <div v-for="c in recommended" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+      <div v-for="c in recommended" :key="c.id" class="col-md-4">
+        <ChallengeCard :challenge="c" />
+        <p v-if="c.reason" class="small text-secondary mt-1 mb-0" data-test="recommend-reason"><i class="bi bi-lightbulb me-1"></i>{{ c.reason }}</p>
+      </div>
     </div>
   </section>
 

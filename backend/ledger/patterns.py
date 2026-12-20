@@ -9,11 +9,19 @@ from statistics import median
 
 from .models import Category, Expense
 
-FIXED_COST_CODES = {'telecom', 'subscription'}  # 고정비 성격: 습관 챌린지 대상에서 뺌
+# 고정비 성격: 매달 정해진 돈이 나가 결제 습관으로는 줄지 않음 → 줄이기 추천·습관 챌린지 대상에서 뺌.
+# 사용자가 가계부에서 직접 고를 수 있고(User.fixed_cost_codes), 고르기 전에는 이 기본값을 씀
+DEFAULT_FIXED_COST_CODES = frozenset({'telecom', 'subscription'})
 MIN_RECORDS = 10   # 이보다 적으면 패턴을 말하기 어려움
 TOP_FOR_FOCUS = 5  # 금액 상위 몇 개 안에서 고를지
 MAX_FOCUS = 3
 WEEKDAYS = '월화수목금토일'
+
+
+def fixed_cost_codes(user):
+    """이 사용자가 고정비로 보는 카테고리 code 집합 (로그인 안 했거나 아직 안 골랐으면 기본값)"""
+    codes = getattr(user, 'fixed_cost_codes', None)
+    return DEFAULT_FIXED_COST_CODES if codes is None else frozenset(codes)
 
 
 def _rate(part, whole):
@@ -36,6 +44,7 @@ def analyze(user, start, end):
     for row in rows:
         by_category[row[0]].append(row)
     names = Category.objects.in_bulk(by_category.keys())
+    fixed_codes = fixed_cost_codes(user)
 
     categories = []
     for category_id, items in by_category.items():
@@ -61,7 +70,7 @@ def analyze(user, start, end):
             'top_weekday': WEEKDAYS[top_day], 'top_weekday_share': _rate(top_day_amount, amount),
             'previous_amount': prev,
             'change_rate': round(amount / prev - 1, 4) if prev else None,
-            'fixed_cost': category.code in FIXED_COST_CODES,
+            'fixed_cost': category.code in fixed_codes,
         })
     categories.sort(key=lambda c: -c['amount'])
 

@@ -8,6 +8,7 @@ router.register('challenges', views.ChallengeViewSet, basename='challenge')
 
 urlpatterns = [
     path('recommendations/challenges/', views.recommendations),
+    path('challenge-posts/', views.AuthoredPostListView.as_view()),  # 프로필의 작성한 글 ?author=
     path('challenges/rule-preview/', views.rule_preview),  # 라우터의 challenges/<pk>/ 보다 먼저
     path('challenges/<int:challenge_pk>/logs/', views.challenge_logs),
     path('challenges/<int:challenge_pk>/logs/<str:day>/', views.challenge_log_detail),

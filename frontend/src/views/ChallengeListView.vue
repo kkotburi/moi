@@ -58,11 +58,14 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
   <section v-if="recommended.length" class="recommend mb-4">
     <div class="d-flex align-items-center gap-2 mb-3">
       <i class="bi bi-stars text-moi"></i>
-      <h6 class="fw-bold mb-0">나에게 추천하는 챌린지</h6>
-      <span class="small text-secondary">최근 30일 소비 기록 기준</span>
+      <h6 class="fw-bold mb-0" data-test="recommended">나에게 맞는 추천 챌린지</h6>
+      <span class="small text-secondary">최근 30일 소비 기록과 소비 MBTI 기준</span>
     </div>
     <div class="row g-3">
-      <div v-for="c in recommended" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+      <div v-for="c in recommended" :key="c.id" class="col-md-4">
+        <ChallengeCard :challenge="c" />
+        <p v-if="c.reason" class="small text-secondary mt-1 mb-0" data-test="recommend-reason"><i class="bi bi-lightbulb me-1"></i>{{ c.reason }}</p>
+      </div>
     </div>
   </section>
 

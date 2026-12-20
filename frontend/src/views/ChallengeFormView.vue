@@ -6,7 +6,7 @@ import { fetchCategories } from '@/api/ledger'
 import { addDays, daysBetween, today } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import PageHeader from '@/components/PageHeader.vue'
-import { MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_DESCRIPTION_LENGTH, MAX_MEMBERS } from '@/utils/limits'
+import { MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_DESCRIPTION_LENGTH, MAX_MEMBERS, MAX_TARGET_COUNT } from '@/utils/limits'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,12 +21,20 @@ const ready = ref(!isEdit)
 const loadError = ref('')
 const limitMembers = ref(false) // 정원: 기본은 '제한 없음', '인원 정하기'를 골라야 숫자 칸이 나옴
 const minStart = isEdit ? undefined : today() // 새로 만들 때만 시작일을 오늘 이후로 (이미 시작한 챌린지 수정은 막지 않음)
+// 목표는 금액과 횟수 중 하나 (12/19 회의). 횟수는 하루·일주일·기간 전체 기준
+const goalType = ref('amount')
+const COUNT_UNITS = [
+  { value: 'day', label: '하루', prefix: '하루' },
+  { value: 'week', label: '일주일', prefix: '일주일에' },
+  { value: 'total', label: '기간 전체', prefix: '기간 동안' },
+]
+const countPrefix = computed(() => COUNT_UNITS.find((u) => u.value === form.target_count_unit)?.prefix || '')
 
 // 양식: 제목, 카테고리, 무엇을, 얼마동안, 얼마나, 모임 설정
 const form = reactive({
   title: '', category: null, what: '', description: '',
   start_on: today(), days: 14,
-  target_amount: null, target_text: '',
+  target_amount: null, target_text: '', target_count: null, target_count_unit: 'week',
   max_members: null, is_recruiting: true, is_solo: false,
 })
 // 혼자 하던 챌린지를 함께하기로 바꾸면 그동안 쓴 게시판 글이 공개된다고 알림 (12/19 회의 만들기 13)
@@ -45,9 +53,11 @@ async function loadChallenge() {
       title: data.title, category: data.category, what: data.what, description: data.description,
       start_on: data.start_on, days: daysBetween(data.start_on, data.end_on),
       target_amount: data.target_amount, target_text: data.target_text,
+      target_count: data.target_count, target_count_unit: data.target_count_unit || 'week',
       max_members: data.max_members, is_recruiting: data.is_recruiting, is_solo: data.is_solo,
     })
     limitMembers.value = !data.is_solo && !!data.max_members
+    goalType.value = data.target_count !== null && data.target_count !== undefined ? 'count' : 'amount'
     legacyAll.value = data.category === null
     ready.value = true
   } catch (e) {
@@ -76,10 +86,14 @@ async function submit() {
     return
   }
   const { days, ...rest } = form
+  const hasCount = goalType.value === 'count' && rest.target_count !== null && rest.target_count !== ''
   const body = {
     ...rest,
     end_on: endOn.value,
-    target_amount: rest.target_amount || null,
+    // 고른 목표 하나만 보냄 (다른 쪽은 비움)
+    target_amount: goalType.value === 'amount' ? (rest.target_amount || null) : null,
+    target_count: hasCount ? rest.target_count : null,
+    target_count_unit: hasCount ? rest.target_count_unit : '',
     // 혼자 하기는 서버가 모집 안 함·정원 1명으로 저장함. 혼자 → 함께로 바꿀 때 정원 1명이 남지 않게 비움
     max_members: rest.is_solo ? 1 : (limitMembers.value && rest.max_members > 1 ? rest.max_members : null),
     is_recruiting: rest.is_solo ? false : rest.is_recruiting,
@@ -155,12 +169,32 @@ async function submit() {
             <div class="chips mb-3">
               <button v-for="d in [7, 14, 30, 60]" :key="d" type="button" class="chip" :class="{ active: form.days === d }" @click="form.days = d">{{ d }}일</button>
             </div>
-            <div class="row g-2">
+            <label class="form-label">목표 <small class="text-secondary">(금액과 횟수 중 하나)</small></label>
+            <div class="chips mb-2" data-test="goal-type">
+              <button type="button" class="chip" :class="{ active: goalType === 'amount' }" data-test="goal-amount" @click="goalType = 'amount'">금액</button>
+              <button type="button" class="chip" :class="{ active: goalType === 'count' }" data-test="goal-count" @click="goalType = 'count'">횟수</button>
+            </div>
+            <div v-if="goalType === 'amount'" class="row g-2">
               <div class="col-sm-6">
-                <label class="form-label">목표 금액</label>
                 <div class="input-group">
-                  <input v-model.number="form.target_amount" type="number" min="0" :max="MAX_AMOUNT" step="1000" class="form-control" placeholder="30000" />
+                  <span class="input-group-text">기간 동안</span>
+                  <input v-model.number="form.target_amount" type="number" min="0" :max="MAX_AMOUNT" step="1000" class="form-control" placeholder="30000" data-test="target-amount" />
                   <span class="input-group-text">원</span>
+                </div>
+              </div>
+            </div>
+            <div v-else>
+              <div class="chips mb-2" data-test="count-unit">
+                <button v-for="u in COUNT_UNITS" :key="u.value" type="button" class="chip" :class="{ active: form.target_count_unit === u.value }"
+                        :data-test="`unit-${u.value}`" @click="form.target_count_unit = u.value">{{ u.label }}</button>
+              </div>
+              <div class="row g-2">
+                <div class="col-sm-6">
+                  <div class="input-group">
+                    <span class="input-group-text">{{ countPrefix }}</span>
+                    <input v-model.number="form.target_count" type="number" min="0" :max="MAX_TARGET_COUNT" step="1" class="form-control" placeholder="3" data-test="target-count" />
+                    <span class="input-group-text">회 이하</span>
+                  </div>
                 </div>
               </div>
             </div>
