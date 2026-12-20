@@ -289,7 +289,7 @@ python -X utf8 manage.py loaddata good_price_shops
 | 참가격 응답 태그 | `goodId`, `goodName`, `goodSmlclsCode`, `goodTotalCnt`, `goodTotalDivCode`, `entpId`, `entpName`, `entpTypeCode`, `goodPrice`, `goodDcYn`, `plusoneYn` (태그 이름 후보를 여러 개 둠) | `prices/client.py`의 `pick(...)` 후보에 추가 |
 | 참가격 품목 이름 코드 | 기준정보 `classCode=AL` | `PRICE_KIND_CLASS_CODE` (못 찾으면 품목 이름이 '분류 코드'로 표시됨) |
 | 매장 종류 | 판매점 업태 코드 → 없으면 **매장 이름으로 추정** (편의점 → SSM → 대형마트 → 백화점 → 시장 순서) | `prices/services.py`의 `STORE_TYPE_CODES`, `STORE_NAME_RULES` |
-| KOSIS 가계동향 통계표 | `orgId=101`, `tblId=DT_1L9U028`, 분류·항목 `ALL`, 연간(`Y`) | `KOSIS_HOUSEHOLD_TBL_ID` 등 `KOSIS_HOUSEHOLD_*` |
+| KOSIS 가계동향 통계표 | `orgId=101`, `tblId=DT_1L9U105` (가구원수별 가구당 월평균 가계수지, 전국·1인이상), 분류·항목 `ALL`, 연간(`Y`) | `KOSIS_HOUSEHOLD_TBL_ID` 등 `KOSIS_HOUSEHOLD_*` |
 | 통계 항목 ↔ 카테고리 묶음 | 음식·숙박 ↔ 외식·배달·카페, 식료품·가정용품 ↔ 생필품, 교통, 통신, 오락·문화 (이름으로 찾음) | `stats/mapping.py` |
 | 식당으로 볼 업종 | 한식, 중식, 경양식·일식, 일식, 양식, 기타외식업, 분식 | `prices/services.py`의 `RESTAURANT_TYPES` |
 
