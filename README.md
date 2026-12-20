@@ -218,6 +218,7 @@ API 키 없이도 모든 화면을 채워 볼 수 있습니다.
 cd backend
 python manage.py load_sample          # 넣기 (다시 실행하면 지우고 새로 만듦)
 python manage.py load_sample --clear  # 샘플만 지우기 (직접 가입한 계정·실제 데이터는 그대로)
+python manage.py load_sample --clear-data  # 가격·가게·통계 샘플만 지우기 (샘플 계정·가계부·글은 그대로)
 ```
 
 | 구분 | 내용 |
@@ -331,7 +332,7 @@ python -X utf8 manage.py loaddata good_price_shops
 
 - SQLite는 사용자가 적을 때만 쓰세요. 사용자가 많아지면 PostgreSQL로 바꾸는 것을 권합니다(챌린지 정원 잠금도 그대로 동작).
 - AI 프록시는 외부에 열지 말고 백엔드 서버 안에서만(`127.0.0.1`) 접근하게 둡니다.
-- 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다.
+- 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다. 시연용 샘플 계정은 남기고 가격·통계 예시만 지우려면 `collect_data`로 실제 데이터를 받은 뒤 `load_sample --clear-data`를 씁니다.
 
 ## 추후 (기능 목록의 [추후])
 
