@@ -38,7 +38,7 @@ const notFound = ref(false)
 const acting = ref(false) // 참여·나가기·삭제 중복 클릭 방지
 const liking = ref(false) // 좋아요는 따로 막음 (같이 막으면 누를 때마다 삭제 버튼이 깜빡임)
 // 글 필터·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
-const { error: postsError, run: runPosts } = useLoader('모임 글을 불러오지 못했어요.')
+const { error: postsError, run: runPosts } = useLoader('게시판 글을 불러오지 못했어요.')
 
 async function loadChallenge() {
   try {
@@ -85,7 +85,7 @@ function leave() {
 }
 
 async function remove() {
-  if (acting.value || !confirm('챌린지를 삭제하면 모임 글과 댓글도 모두 지워져요. 삭제할까요?')) return
+  if (acting.value || !confirm('챌린지를 삭제하면 게시판 글과 댓글도 모두 지워져요. 삭제할까요?')) return
   acting.value = true
   try {
     await deleteChallenge(id)
