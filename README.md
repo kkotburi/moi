@@ -68,6 +68,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
 | `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
 | `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
+| `feat/challenges-solo-board` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 12·13: 혼자 하기도 게시판(혼자 하는 동안 만든 사람만 봄), 함께하기로 바꿀 때 글 공개 알림 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#21](https://github.com/kkotburi/moi/pull/21) |
 
 ## 구성
 
@@ -154,6 +155,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
 - **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않고, 계산 함수만 AI 코치의 `simulate_saving`이 씁니다. 앱을 정리할지는 팀 확인 중입니다.
+- **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
 - **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
 

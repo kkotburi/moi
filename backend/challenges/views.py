@@ -137,12 +137,16 @@ PRIVATE_REASON = '비공개 메모는 AI 판단을 하지 않아요.'
 
 
 def visible_posts(request, challenge_pk):
-    """보이는 모임 글: 공개 글 + 내가 쓴 비공개 메모"""
+    """보이는 모임 글: 공개 글 + 내가 쓴 비공개 메모
+
+    혼자 하기 챌린지의 게시판 글은 혼자 하는 동안 만든 사람만 봅니다. 함께하기(모집)로 바꾸면 공개됩니다.
+    """
     qs = ChallengePost.objects.filter(challenge_id=challenge_pk)
     user = request.user
     if not user.is_authenticated:
-        return qs.filter(is_private=False)
-    return qs.filter(Q(is_private=False) | Q(author=user)).annotate(
+        return qs.filter(is_private=False, challenge__is_solo=False)
+    shared = Q(is_private=False) & (Q(challenge__is_solo=False) | Q(challenge__creator=user))
+    return qs.filter(shared | Q(author=user)).annotate(
         is_liked_flag=Exists(ChallengePost.like_users.through.objects.filter(
             challengepost=OuterRef('pk'), user=user)))
 
@@ -150,7 +154,8 @@ def visible_posts(request, challenge_pk):
 class ChallengePostListCreateView(generics.ListCreateAPIView):
     """모임 게시글: 공개 글은 누구나 읽고, 비공개 메모는 쓴 사람만 봅니다. 쓰기는 활동 중인 멤버만.
 
-    공개 글은 쓸 때 AI가 챌린지 관련성을 판단합니다. 혼자 하기 챌린지의 글은 모두 비공개 메모입니다.
+    공개 글은 쓸 때 AI가 챌린지 관련성을 판단합니다. 혼자 하기 챌린지도 같은 게시판을 쓰고 (12/19 회의),
+    그 글은 혼자 하는 동안 만든 사람만 봅니다 (visible_posts).
     """
     serializer_class = ChallengePostSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
@@ -175,7 +180,7 @@ class ChallengePostListCreateView(generics.ListCreateAPIView):
         if not is_active_member(challenge, self.request.user):
             raise PermissionDenied('모임에 참여한 사람만 글을 쓸 수 있어요.')
         data = serializer.validated_data
-        private = challenge.is_solo or data.get('is_private', False)
+        private = data.get('is_private', False)
         if private:
             serializer.save(challenge=challenge, author=self.request.user, is_private=True,
                             relevance=ChallengePost.RELEVANCE_UNKNOWN, relevance_reason=PRIVATE_REASON)
