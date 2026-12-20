@@ -6,7 +6,7 @@ vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: 
 vi.mock('@/api/challenges', () => ({ createChallenge: vi.fn(), fetchChallenge: vi.fn(), updateChallenge: vi.fn() }))
 vi.mock('@/api/ledger', () => ({ fetchCategories: vi.fn() }))
 
-const { createChallenge, fetchChallenge } = await import('@/api/challenges')
+const { createChallenge, fetchChallenge, updateChallenge } = await import('@/api/challenges')
 const { fetchCategories } = await import('@/api/ledger')
 const { default: ChallengeFormView } = await import('@/views/ChallengeFormView.vue')
 
@@ -140,5 +140,50 @@ describe('챌린지 만들기: 목표는 금액과 횟수 중 하나', () => {
     expect(w.get('[data-test=goal-count]').classes()).toContain('active')
     expect(w.get('[data-test=target-count]').element.value).toBe('2')
     expect(w.get('[data-test=unit-week]').classes()).toContain('active')
+  })
+})
+
+describe('챌린지 수정: 성공 판정 기준 고정', () => {
+  const DATA = {
+    id: 9, title: '커피', category: 4, what: 'x', description: '', start_on: '2026-12-19', end_on: '2026-12-25',
+    target_amount: null, target_text: '', target_count: null, target_count_unit: '', max_members: null,
+    is_recruiting: true, is_solo: false, rule_type: '', rule_text: '', has_calendar: true, has_logs: false,
+  }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    route.params = { id: '9' }
+    fetchCategories.mockResolvedValue({ data: CATEGORIES })
+    updateChallenge.mockResolvedValue({ data: { id: 9 } })
+  })
+
+  it('규칙 챌린지는 목표 칸 대신 규칙을 보여 주고 목표를 보내지 않음', async () => {
+    fetchChallenge.mockResolvedValue({ data: { ...DATA, rule_type: 'max_count', rule_value: 1, rule_text: '카페·간식 하루 1회 이하', target_text: '카페·간식 하루 1회 이하' } })
+    const w = await render()
+    expect(w.get('[data-test=rule-goal]').text()).toContain('카페·간식 하루 1회 이하')
+    expect(w.find('[data-test=goal-type]').exists()).toBe(false)
+    expect(w.get('[data-test=category]').attributes('disabled')).toBeDefined()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    const body = updateChallenge.mock.calls[0][1]
+    expect(body).not.toHaveProperty('target_count')
+    expect(body).not.toHaveProperty('target_amount')
+  })
+
+  it('기록이 있으면 카테고리·시작일·목표를 잠그고 이유를 알림', async () => {
+    fetchChallenge.mockResolvedValue({ data: { ...DATA, target_amount: 30000, has_logs: true } })
+    const w = await render()
+    for (const name of ['category', 'start-on', 'target-amount', 'goal-count']) {
+      expect(w.get(`[data-test=${name}]`).attributes('disabled')).toBeDefined()
+    }
+    expect(w.get('[data-test=locked-note]').text()).toContain('카테고리·시작일·목표는 바꿀 수 없어요')
+  })
+
+  it('목표를 비우면 서버에 보내지 않고 알림', async () => {
+    fetchChallenge.mockResolvedValue({ data: { ...DATA, target_amount: 30000 } })
+    const w = await render()
+    await w.get('[data-test=target-amount]').setValue('')
+    await w.get('form').trigger('submit')
+    expect(updateChallenge).not.toHaveBeenCalled()
+    expect(w.text()).toContain('목표 금액을 적어 주세요.')
   })
 })

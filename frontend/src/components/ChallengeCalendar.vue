@@ -30,6 +30,9 @@ const month = ref(monthOf(todayIso < props.startOn ? props.startOn : todayIso > 
 const byDate = computed(() => Object.fromEntries((data.value?.records || []).map((r) => [r.date, r])))
 const isMoney = computed(() => data.value?.rule.type !== 'max_count')
 const show = (v) => (isMoney.value ? won(v) : `${v}회`)
+// 일주일·기간 전체 목표는 그날까지 더한 값으로 판정하므로 지금까지 얼마나 썼는지 함께 보여 줌
+const usage = computed(() => data.value?.summary.usage || null)
+const spanName = computed(() => (usage.value?.span !== 'week' ? '기간 전체' : todayIso > props.endOn ? '마지막 주' : '이번 주'))
 const canPrev = computed(() => month.value > monthOf(props.startOn))
 const canNext = computed(() => month.value < monthOf(props.endOn))
 
@@ -169,7 +172,7 @@ load()
               <li v-for="(e, i) in suggestion.expenses" :key="i">{{ e.title }} {{ won(e.amount) }}</li>
             </ul>
           </div>
-          <p class="small text-secondary mb-2">목표 {{ data.rule.text }} — 목표값 이하이면 성공이에요.</p>
+          <p class="small text-secondary mb-2">목표 {{ data.rule.text }} — {{ usage ? `${usage.span === 'week' ? '그 주' : '시작'}부터 그날까지 더한 값이 목표 이하이면 성공이에요.` : '목표값 이하이면 성공이에요.' }}</p>
           <p v-if="saveError" class="small text-danger mb-2">{{ saveError }}</p>
           <div class="d-flex gap-2">
             <button class="btn btn-sm btn-moi" :disabled="saving">저장</button>
@@ -190,11 +193,19 @@ load()
         <div class="progress my-2" style="height: 8px"><div class="progress-bar" :style="{ width: `${data.summary.progress * 100}%` }"></div></div>
         <p class="small mb-2" data-test="counts">성공 {{ data.summary.success_days }}일 · 미달성 {{ data.summary.failed_days }}일 · 미기록 {{ data.summary.missing_days }}일</p>
         <p class="small text-secondary mb-3">전체 {{ data.summary.challenge_days }}일 중 기록 가능 {{ data.summary.total_days }}일 (참여한 날부터)</p>
+        <div v-if="usage" class="usage small mb-3" data-test="usage">
+          <div class="d-flex justify-content-between">
+            <span>{{ spanName }} 목표</span><strong :class="usage.used > usage.limit ? 'text-negative' : ''">{{ show(usage.used) }} / {{ show(usage.limit) }}</strong>
+          </div>
+          <div class="text-secondary">{{ usage.used > usage.limit ? `${show(usage.used - usage.limit)} 넘었어요` : `${show(usage.limit - usage.used)} 남았어요` }}</div>
+        </div>
         <button v-if="recordable(todayIso)" type="button" class="btn btn-moi w-100" @click="open(todayIso)">
           오늘 기록{{ byDate[todayIso] ? ' 수정' : '하기' }} <i class="bi bi-plus-lg"></i>
         </button>
         <p v-if="byDate[todayIso]" class="small text-secondary mt-2 mb-0">오늘: {{ show(byDate[todayIso].value) }} ({{ byDate[todayIso].success ? '성공' : '미달성' }})</p>
-        <p class="small text-secondary mt-3 mb-0">매일 기록할 값: {{ data.rule.value_label }}. 사지 않은 날은 0으로 입력하면 성공이에요.</p>
+        <p class="small text-secondary mt-3 mb-0">매일 기록할 값: {{ data.rule.value_label }}. {{ usage
+          ? `사지 않은 날은 0으로 입력해 주세요. 목표를 넘은 날부터 ${usage.span === 'week' ? '그 주' : '기간'}이 끝날 때까지는 미달성이에요.${usage.span === 'week' ? ' 일주일은 시작일부터 7일씩 세요.' : ''}`
+          : '사지 않은 날은 0으로 입력하면 성공이에요.' }}</p>
       </div></div>
     </div>
   </div>
@@ -210,5 +221,6 @@ load()
 .day.no { background: var(--moi-negative-soft); color: var(--moi-negative); }
 .day.today { outline: 2px solid var(--moi-primary); }
 .day.picked { box-shadow: 0 0 0 3px #c9d8ff; }
+.usage { background: #f5f7fb; border-radius: 10px; padding: 0.55rem 0.75rem; }
 .editor { background: #f5f7fb; border-radius: 12px; padding: 0.85rem; }
 </style>

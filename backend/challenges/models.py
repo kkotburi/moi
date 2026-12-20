@@ -32,7 +32,7 @@ class Challenge(models.Model):
     max_members = models.PositiveSmallIntegerField(null=True, blank=True, help_text='비우면 정원 없음')
     is_recruiting = models.BooleanField(default=True)
     is_solo = models.BooleanField('혼자 하기', default=False, help_text='모집하지 않고 정원 1명, 글은 모두 비공개 메모')
-    # 일일 기록 규칙 (비우면 규칙 없는 챌린지: 성공 캘린더 없음). 값 계산·검증은 challenges/rules.py
+    # 일일 기록 규칙 (시뮬레이션·AI 추천으로 만든 챌린지). 비우면 위의 목표로 성공을 판정함. 값 계산·검증은 challenges/rules.py
     rule_type = models.CharField('기록 규칙', max_length=20, blank=True, choices=[
         ('max_unit_price', '결제 1건 가격 상한'),
         ('max_count', '하루 결제 횟수 상한'),
@@ -59,6 +59,11 @@ class Challenge(models.Model):
     @property
     def duration_days(self):
         return (self.end_on - self.start_on).days + 1
+
+    @property
+    def has_calendar(self):
+        """성공 캘린더가 있는지: 하루 규칙이나 목표(금액·횟수)가 있으면 매일 기록할 수 있음. 판정은 challenges/logs.py"""
+        return bool(self.rule_type or self.target_amount or self.target_count is not None)
 
     @property
     def status(self):
@@ -122,7 +127,8 @@ class ChallengeComment(models.Model):
 class ChallengeLog(models.Model):
     """참여자의 하루 실천 기록 (챌린지·사용자·날짜당 한 건)
 
-    값의 뜻은 챌린지 규칙에 따라 다릅니다: 결제 1건 최고가(원) / 그날 결제 횟수 / 그날 지출 합계(원).
+    값의 뜻은 챌린지 규칙·목표에 따라 다릅니다: 결제 1건 최고가(원) / 그날 결제 횟수 / 그날 지출 합계(원).
+    성공 여부는 기준(하루·일주일·기간 전체)에 따라 앞날 기록도 함께 봐야 해서 logs.judge 가 정합니다.
     모임을 나가도 기록은 남도록 멤버십과 묶지 않습니다.
     """
     challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='logs')
@@ -135,7 +141,3 @@ class ChallengeLog(models.Model):
     class Meta:
         ordering = ('date',)
         constraints = [models.UniqueConstraint(fields=['challenge', 'user', 'date'], name='unique_challenge_log')]
-
-    @property
-    def success(self):
-        return self.value <= self.challenge.rule_value

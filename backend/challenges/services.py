@@ -7,7 +7,7 @@ from django.utils import timezone
 from common.ai import AIUnavailable, call_ai
 from ledger.services import summarize
 
-from .models import Challenge, ChallengePost, Membership
+from .models import Challenge, ChallengeLog, ChallengePost, Membership
 
 RECENT_DAYS = 30
 ACTIVE = Q(memberships__left_at__isnull=True)  # 모임을 나가지 않은 멤버만
@@ -181,6 +181,7 @@ def with_counts(qs, user=None):
         member_count=active_member_count(),
         like_count=Count('like_users', distinct=True),
         post_count=public_post_count(),
+        has_logs_flag=Exists(ChallengeLog.objects.filter(challenge=OuterRef('pk'))),
     )
     return with_user_flags(qs, user)
 

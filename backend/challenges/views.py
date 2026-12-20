@@ -18,7 +18,7 @@ from . import rules
 from .models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
 from .serializers import (
     AuthoredPostSerializer, ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
-    ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer,
+    ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer, count_goal_text,
 )
 from .services import (
     active_member_exists, active_memberships, is_active_member, judge_relevance, only_joinable, recommend, search,
@@ -350,9 +350,9 @@ def rule_preview(request):
 
 # ------------------------------------------------------------------ 일일 기록 (성공 캘린더)
 def _logbook(request, challenge_pk, write=False):
-    """규칙이 있는 챌린지와 요청한 사람의 멤버십. 멤버가 아니면 403, 나간 멤버는 보기만 가능"""
+    """규칙이나 목표가 있는 챌린지와 요청한 사람의 멤버십. 멤버가 아니면 403, 나간 멤버는 보기만 가능"""
     challenge = get_object_or_404(Challenge.objects.select_related('category'), pk=challenge_pk)
-    if not challenge.rule_type:
+    if not challenge.has_calendar:
         raise NotFound('이 챌린지에는 일일 기록이 없어요.')
     membership = challenge.memberships.filter(user=request.user).first()
     if membership is None:
@@ -362,16 +362,23 @@ def _logbook(request, challenge_pk, write=False):
     return challenge, membership
 
 
-def _record(log, challenge):
-    return {'date': log.date.isoformat(), 'value': log.value, 'success': log.value <= challenge.rule_value}
+def _record(log, results):
+    return {'date': log.date.isoformat(), 'value': log.value, 'success': results[log.date]}
 
 
 def _rule(challenge):
+    """캘린더에 보여 줄 목표. span 이 day 가 아니면 묶음(일주일·기간 전체) 안에서 더해서 판정"""
+    goal = log_rules.goal(challenge)
+    name = challenge.category.name if challenge.category else '전체'
+    if challenge.rule_type:
+        text = rules.rule_text(name, challenge.rule_type, challenge.rule_value)
+    elif challenge.target_count is not None:
+        text = f'{name} {count_goal_text(challenge.target_count, goal["span"])}'
+    else:
+        text = f'{name} 기간 동안 {challenge.target_amount:,}원 이하'
     return {
-        'type': challenge.rule_type, 'value': challenge.rule_value,
-        'text': rules.rule_text(challenge.category.name, challenge.rule_type, challenge.rule_value),
-        'value_label': rules.LOG_VALUE_LABELS[challenge.rule_type],
-        'value_max': rules.LOG_VALUE_MAX[challenge.rule_type],
+        **goal, 'text': text,
+        'value_label': rules.LOG_VALUE_LABELS[goal['type']], 'value_max': rules.LOG_VALUE_MAX[goal['type']],
     }
 
 
@@ -381,6 +388,7 @@ def challenge_logs(request, challenge_pk):
     """내 일일 기록과 달성 현황. ?month=YYYY-MM 이면 그 달 기록만 (달성 현황은 항상 전체 기간)"""
     challenge, membership = _logbook(request, challenge_pk)
     records = log_rules.user_logs(challenge, request.user)
+    results = log_rules.judge(challenge, records)
     shown = records
     month = request.query_params.get('month')
     if month:
@@ -388,7 +396,7 @@ def challenge_logs(request, challenge_pk):
         shown = [log for log in records if (log.date.year, log.date.month) == (first.year, first.month)]
     return Response({
         'rule': _rule(challenge),
-        'records': [_record(log, challenge) for log in shown],
+        'records': [_record(log, results) for log in shown],
         'summary': log_rules.summary(challenge, membership, records),
     })
 
@@ -421,8 +429,9 @@ def challenge_log_detail(request, challenge_pk, day):
     form = ChallengeLogSerializer(data=request.data)
     form.is_valid(raise_exception=True)
     value = form.validated_data['value']
-    if value > rules.LOG_VALUE_MAX[challenge.rule_type]:
-        raise ValidationError({'value': f"{rules.LOG_VALUE_MAX[challenge.rule_type]:,} 이하로 입력해 주세요."})
+    value_max = rules.LOG_VALUE_MAX[log_rules.goal(challenge)['type']]
+    if value > value_max:
+        raise ValidationError({'value': f'{value_max:,} 이하로 입력해 주세요.'})
     created = log is None
     if created:
         try:
@@ -434,6 +443,7 @@ def challenge_log_detail(request, challenge_pk, day):
     if not created:
         log.value = value
         log.save(update_fields=['value', 'updated_at'])
-    body = _record(log, challenge)
-    body['summary'] = log_rules.summary(challenge, membership, log_rules.user_logs(challenge, request.user))
+    records = log_rules.user_logs(challenge, request.user)
+    body = _record(log, log_rules.judge(challenge, records))
+    body['summary'] = log_rules.summary(challenge, membership, records)
     return Response(body, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)

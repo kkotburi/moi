@@ -115,11 +115,11 @@ async function submitPost() {
 
 const progress = computed(() => (challenge.value ? periodProgress(challenge.value.start_on, challenge.value.end_on) : 0))
 const isCreator = computed(() => auth.user?.id === challenge.value?.creator.id)
-// 규칙이 있는 챌린지만 '성공 캘린더' 탭이 있음 (?tab=feed | calendar)
+// 규칙이나 목표가 있는 챌린지에 '성공 캘린더' 탭이 있음 (?tab=feed | calendar)
 // 주소에 탭이 없으면 참여 중인 사람은 매일 기록하는 캘린더부터
 const tab = computed(() => {
   const c = challenge.value
-  if (!c?.rule_type) return 'feed'
+  if (!c?.has_calendar) return 'feed'
   if (route.query.tab) return route.query.tab === 'calendar' ? 'calendar' : 'feed'
   return c.is_member ? 'calendar' : 'feed'
 })
@@ -127,7 +127,7 @@ function setTab(name) {
   router.replace({ query: { ...route.query, tab: name } })
 }
 // 위쪽 '오늘 기록하기': 캘린더 탭을 열고 그 자리로 내려감 (휴대폰에서 버튼이 멀리 있음)
-const canRecordToday = computed(() => challenge.value?.rule_type && challenge.value.is_member && challenge.value.status === 'ongoing')
+const canRecordToday = computed(() => challenge.value?.has_calendar && challenge.value.is_member && challenge.value.status === 'ongoing')
 const tabsEl = ref(null)
 async function goRecord() {
   setTab('calendar')
@@ -196,7 +196,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <div v-if="challenge.status === 'ended' && challenge.is_member" class="ended-box mb-4" data-test="ended-box">
           <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요!</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
-            <button v-if="challenge.rule_type" type="button" class="btn btn-sm btn-outline-success" @click="goRecord">내 결과 보기</button>
+            <button v-if="challenge.has_calendar" type="button" class="btn btn-sm btn-outline-success" @click="goRecord">내 결과 보기</button>
             <RouterLink to="/challenges/recommend" class="btn btn-sm btn-moi">다음 챌린지 추천 받기 <i class="bi bi-arrow-right"></i></RouterLink>
           </div>
         </div>
@@ -219,7 +219,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         </div>
       </div></div>
 
-      <ul v-if="challenge.rule_type" ref="tabsEl" class="nav nav-pills mb-3 tabs-anchor">
+      <ul v-if="challenge.has_calendar" ref="tabsEl" class="nav nav-pills mb-3 tabs-anchor">
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">게시판</button></li>
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'calendar' }" data-test="tab-calendar" @click="setTab('calendar')">성공 캘린더</button></li>
       </ul>

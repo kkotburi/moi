@@ -115,4 +115,4 @@ class InputLimitTests(APITestCase):
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'max_members': 501}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 100_000_001}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'end_on': '2028-01-02'}).status_code, 400)  # 367일
-        self.assertEqual(self.client.post('/api/v1/challenges/', body).status_code, 201)
+        self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 30000}).status_code, 201)
