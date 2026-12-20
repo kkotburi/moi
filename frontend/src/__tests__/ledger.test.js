@@ -79,7 +79,7 @@ describe('가계부', () => {
     expect(api.createExpense).toHaveBeenCalledTimes(1)
     fail({ response: { data: { amount: ['금액을 확인해 주세요.'] } } })
     await flushPromises()
-    expect(window.alert).toHaveBeenCalledWith('금액을 확인해 주세요.')
+    expect(w.get('[data-test=form-alert]').text()).toBe('금액을 확인해 주세요.')
     expect(form.find('input[maxlength="50"]').element.value).toBe('점심')
   })
 

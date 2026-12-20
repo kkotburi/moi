@@ -41,6 +41,8 @@ describe('회원가입: 아이디·닉네임 중복 미리 확인', () => {
     const w = mount(SignupView)
     await w.get('[data-test=username]').setValue('new_one')
     await w.get('[data-test=nickname]').setValue('모이데모')
+    await w.get('[data-test=password1]').setValue('test-pass-1')
+    await w.get('[data-test=password2]').setValue('test-pass-1')
     await w.get('form').trigger('submit')
     await flushPromises()
     expect(auth.signup).not.toHaveBeenCalled()
@@ -50,5 +52,18 @@ describe('회원가입: 아이디·닉네임 중복 미리 확인', () => {
     await flushPromises()
     expect(auth.signup).toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith('/mbti/quiz')
+  })
+
+  it('빈칸이 있으면 브라우저 말풍선 대신 칸마다 아래에 알리고 보내지 않음', async () => {
+    const w = mount(SignupView)
+    expect(w.get('form').attributes('novalidate')).toBeDefined()
+    await w.get('[data-test=email]').setValue('이메일아님')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(auth.signup).not.toHaveBeenCalled()
+    expect(w.findAll('.invalid-feedback').map((e) => e.text())).toEqual([
+      '아이디를 입력해 주세요.', '닉네임을 입력해 주세요.', '이메일 형식을 확인해 주세요. (예: moi@example.com)',
+      '비밀번호를 입력해 주세요.', '비밀번호 확인을 입력해 주세요.',
+    ])
   })
 })

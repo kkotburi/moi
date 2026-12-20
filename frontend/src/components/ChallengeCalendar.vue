@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { deleteChallengeLog, fetchChallengeLogs, fetchLedgerSuggestion, saveChallengeLog } from '@/api/challenges'
 import { percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import FormAlert from '@/components/FormAlert.vue'
 import { useLoader } from '@/composables/useLoader'
 
 const props = defineProps({
@@ -157,7 +158,7 @@ load()
         <p class="small mt-3 mb-1"><span class="text-positive fw-semibold">✓ 성공</span> · <span class="text-negative fw-semibold">× 미달성</span> · 빈칸 미기록 · 테두리 오늘</p>
         <p class="small text-secondary mb-0">기록할 수 있는 날: {{ data.summary.first_day }} ~ {{ data.summary.last_day || '아직 없음' }} (날짜를 눌러 기록)</p>
 
-        <form v-if="editing" class="editor mt-3" @submit.prevent="save">
+        <form v-if="editing" class="editor mt-3" novalidate @submit.prevent="save">
           <label class="form-label" for="log-value">{{ editing }} · {{ data.rule.value_label }}</label>
           <div class="input-group mb-2">
             <input id="log-value" v-model="value" type="number" min="0" :max="data.rule.value_max" step="1" class="form-control" placeholder="사지 않았다면 0" required />
@@ -173,7 +174,7 @@ load()
             </ul>
           </div>
           <p class="small text-secondary mb-2">목표 {{ data.rule.text }} — {{ usage ? `${usage.span === 'week' ? '그 주' : '시작'}부터 그날까지 더한 값이 목표 이하이면 성공이에요.` : '목표값 이하이면 성공이에요.' }}</p>
-          <p v-if="saveError" class="small text-danger mb-2">{{ saveError }}</p>
+          <FormAlert class="mb-2" :message="saveError" />
           <div class="d-flex gap-2">
             <button class="btn btn-sm btn-moi" :disabled="saving">저장</button>
             <button v-if="byDate[editing]" type="button" class="btn btn-sm btn-outline-danger" :disabled="saving" @click="remove">기록 지우기</button>

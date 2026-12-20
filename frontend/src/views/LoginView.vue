@@ -3,6 +3,8 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/utils/error'
+import { formProblem } from '@/utils/formCheck'
+import FormAlert from '@/components/FormAlert.vue'
 import { nextPath } from '@/utils/nextPath'
 import { savePendingQuiz } from '@/utils/pendingQuiz'
 
@@ -13,10 +15,11 @@ const form = reactive({ username: '', password: '' })
 const error = ref('')
 const submitting = ref(false) // 로그인은 분당 횟수 제한이 있어 중복 제출을 막음
 
-async function submit() {
+async function submit(event) {
   if (submitting.value) return
+  error.value = formProblem(event.target)
+  if (error.value) return
   submitting.value = true
-  error.value = ''
   try {
     await auth.login(form)
     // 간이 검사 결과 화면의 '로그인하고 저장하기'로 왔을 때만 그 결과를 저장
@@ -40,16 +43,16 @@ async function submit() {
           <h4 class="fw-bold mt-3 mb-1">다시 만나서 반가워요</h4>
           <p class="small text-secondary mb-0">모이에 로그인하고 내 소비 리포트를 확인하세요</p>
         </div>
-        <form @submit.prevent="submit">
+        <form novalidate @submit.prevent="submit">
           <div class="mb-3">
             <label class="form-label">아이디</label>
-            <input v-model="form.username" class="form-control" required autocomplete="username" />
+            <input v-model="form.username" class="form-control" required data-label="아이디" autocomplete="username" />
           </div>
           <div class="mb-3">
             <label class="form-label">비밀번호</label>
-            <input v-model="form.password" type="password" class="form-control" required autocomplete="current-password" />
+            <input v-model="form.password" type="password" class="form-control" required data-label="비밀번호" autocomplete="current-password" />
           </div>
-          <p v-if="error" class="text-danger small">{{ error }}</p>
+          <FormAlert :message="error" />
           <button type="submit" class="btn btn-moi w-100 py-2" :disabled="submitting">로그인</button>
         </form>
         <p v-if="route.query.quiz === 'save'" class="small text-secondary text-center mt-3 mb-0" data-test="quiz-save-note">

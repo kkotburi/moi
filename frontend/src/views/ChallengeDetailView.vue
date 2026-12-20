@@ -14,6 +14,8 @@ import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { ruleHow, ruleWhat } from '@/utils/rules'
 import { errorMessage } from '@/utils/error'
+import { formProblem } from '@/utils/formCheck'
+import FormAlert from '@/components/FormAlert.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
 
@@ -34,6 +36,7 @@ const postFilter = reactive({ relevance: '', page: 1 })
 const newPost = reactive({ title: '', content: '' })
 const posting = ref(false)
 const notice = ref('')
+const postError = ref('')
 const notFound = ref(false)
 const acting = ref(false) // 참여·나가기·삭제 중복 클릭 방지
 const liking = ref(false) // 좋아요는 따로 막음 (같이 막으면 누를 때마다 삭제 버튼이 깜빡임)
@@ -97,10 +100,12 @@ async function remove() {
   }
 }
 
-async function submitPost() {
+async function submitPost(event) {
   if (posting.value) return
-  posting.value = true
   notice.value = ''
+  postError.value = formProblem(event.target)
+  if (postError.value) return
+  posting.value = true
   try {
     // 혼자 하기도 같은 게시판에 씀 (12/19 회의). 혼자 하는 동안에는 서버가 만든 사람에게만 보여 줌
     const { data } = await createChallengePost(id, { ...newPost })
@@ -111,7 +116,7 @@ async function submitPost() {
     postFilter.page = 1
     await Promise.all([loadPosts(), loadChallenge()])
   } catch (e) {
-    notice.value = errorMessage(e)
+    postError.value = errorMessage(e)
   } finally {
     posting.value = false
   }
@@ -248,9 +253,9 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
       </div>
 
       <div v-if="challenge.is_member" class="card mb-3 composer"><div class="card-body">
-        <form @submit.prevent="submitPost">
-          <input v-model="newPost.title" class="form-control mb-2 fw-semibold" maxlength="100" placeholder="제목 (예: 3일차 인증)" required />
-          <textarea v-model="newPost.content" class="form-control mb-1" rows="3" :maxlength="MAX_POST_LENGTH" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required></textarea>
+        <form novalidate @submit.prevent="submitPost">
+          <input v-model="newPost.title" class="form-control mb-2 fw-semibold" maxlength="100" placeholder="제목 (예: 3일차 인증)" required data-label="제목" />
+          <textarea v-model="newPost.content" class="form-control mb-1" rows="3" :maxlength="MAX_POST_LENGTH" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required data-label="내용"></textarea>
           <div class="small text-secondary text-end mb-2" data-test="post-length">{{ newPost.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span v-if="challenge.is_solo" class="small text-secondary" data-test="solo-board-note"><i class="bi bi-lock me-1"></i>혼자 하는 동안에는 나만 볼 수 있어요. 함께하기로 바꾸면 공개돼요.</span>
@@ -259,6 +264,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
               <span v-if="posting" class="spinner-border spinner-border-sm me-1"></span>{{ posting ? '저장 중' : '글 올리기' }}
             </button>
           </div>
+          <FormAlert class="mt-3 mb-0" :message="postError" />
           <p v-if="notice" class="small notice mt-3 mb-0">{{ notice }}</p>
         </form>
       </div></div>

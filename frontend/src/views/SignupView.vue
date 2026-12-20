@@ -5,6 +5,7 @@ import { savePendingQuiz } from '@/utils/pendingQuiz'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { checkAvailability } from '@/api/accounts'
+import { formProblems } from '@/utils/formCheck'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -33,8 +34,13 @@ function onInput(key) {
   if (errors.value[key]) errors.value = { ...errors.value, [key]: undefined } // 고치기 시작하면 서버 오류 지움
 }
 
-async function submit() {
+async function submit(event) {
   if (submitting.value) return
+  const problems = formProblems(event.target)
+  if (problems.length) {
+    errors.value = Object.fromEntries(problems.map((p) => [p.name, [p.message]]))
+    return
+  }
   await Promise.all(CHECKED.map(check))
   const taken = CHECKED.filter((key) => checkFor(key)?.available === false)
   if (taken.length) {
@@ -65,7 +71,7 @@ async function submit() {
           <h4 class="fw-bold mt-3 mb-1">모이 시작하기</h4>
           <p class="small text-secondary mb-0">1분이면 가입하고 바로 가계부를 쓸 수 있어요</p>
         </div>
-        <form @submit.prevent="submit">
+        <form novalidate @submit.prevent="submit">
           <div v-for="field in [
             { key: 'username', label: '아이디', type: 'text' },
             { key: 'nickname', label: '닉네임', type: 'text' },
@@ -74,7 +80,8 @@ async function submit() {
             { key: 'password2', label: '비밀번호 확인', type: 'password' },
           ]" :key="field.key" class="mb-3">
             <label class="form-label">{{ field.label }}</label>
-            <input v-model="form[field.key]" :type="field.type" class="form-control" :data-test="field.key"
+            <input v-model="form[field.key]" :type="field.type" :name="field.key" class="form-control" :data-test="field.key"
+                   :data-label="field.label"
                    :class="{
                      'is-invalid': errors[field.key] || checkFor(field.key)?.available === false,
                      'is-valid': !errors[field.key] && checkFor(field.key)?.available,

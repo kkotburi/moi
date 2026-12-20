@@ -76,8 +76,11 @@ describe('챌린지 만들기: 카테고리 필수', () => {
     expect(options.map((o) => o.text())).toEqual(['카테고리를 골라 주세요', '외식', '카페·간식'])
     expect(options[0].attributes('disabled')).toBeDefined()
     await w.get('form').trigger('submit')
+    expect(w.get('[data-test=form-alert]').text()).toBe('제목을 입력해 주세요.') // 위에서부터 첫 문제 하나
+    await w.get('input[maxlength="50"]').setValue('커피 줄이기')
+    await w.get('form').trigger('submit')
     expect(createChallenge).not.toHaveBeenCalled()
-    expect(w.text()).toContain('카테고리를 골라 주세요.')
+    expect(w.get('[data-test=form-alert]').text()).toBe('카테고리를 골라 주세요.')
   })
 
   it('카테고리 목록을 못 불러오면 저장을 막고 다시 시도할 수 있음', async () => {
@@ -115,6 +118,7 @@ describe('챌린지 만들기: 목표는 금액과 횟수 중 하나', () => {
   async function fillBasics(w) {
     await w.get('[data-test=category]').setValue(4)
     await w.get('input[placeholder]').setValue('커피 줄이기') // 제목 칸 (첫 입력)
+    await w.get('input[maxlength="100"]').setValue('카페 음료')
   }
 
   it('횟수를 고르면 기준과 횟수만 보내고 금액은 비움', async () => {
@@ -198,6 +202,6 @@ describe('챌린지 수정: 성공 판정 기준 고정', () => {
     await w.get('[data-test=target-amount]').setValue('')
     await w.get('form').trigger('submit')
     expect(updateChallenge).not.toHaveBeenCalled()
-    expect(w.text()).toContain('목표 금액을 적어 주세요.')
+    expect(w.text()).toContain('목표 금액을 입력해 주세요.')
   })
 })

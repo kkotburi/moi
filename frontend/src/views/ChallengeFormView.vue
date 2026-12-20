@@ -5,6 +5,8 @@ import { createChallenge, fetchChallenge, updateChallenge } from '@/api/challeng
 import { fetchCategories } from '@/api/ledger'
 import { addDays, daysBetween, today } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import { formProblem } from '@/utils/formCheck'
+import FormAlert from '@/components/FormAlert.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_DESCRIPTION_LENGTH, MAX_MEMBERS, MAX_TARGET_COUNT } from '@/utils/limits'
 
@@ -35,7 +37,7 @@ const countPrefix = computed(() => COUNT_UNITS.find((u) => u.value === form.targ
 
 // 양식: 제목, 카테고리, 무엇을, 얼마동안, 얼마나, 모임 설정
 const form = reactive({
-  title: '', category: null, what: '', description: '',
+  title: '', category: '', what: '', description: '',
   start_on: today(), days: 14,
   target_amount: null, target_text: '', target_count: null, target_count_unit: 'week',
   max_members: null, is_recruiting: true, is_solo: false,
@@ -55,7 +57,7 @@ async function loadChallenge() {
     wasSolo.value = data.is_solo
     soloPostCount.value = data.post_count || 0
     Object.assign(form, {
-      title: data.title, category: data.category, what: data.what, description: data.description,
+      title: data.title, category: data.category ?? '', what: data.what, description: data.description,
       start_on: data.start_on, days: daysBetween(data.start_on, data.end_on),
       target_amount: data.target_amount, target_text: data.target_text,
       target_count: data.target_count, target_count_unit: data.target_count_unit || 'week',
@@ -87,8 +89,10 @@ onMounted(() => {
   loadCategories()
 })
 
-async function submit() {
+async function submit(event) {
   if (!ready.value || submitting.value) return
+  error.value = formProblem(event.target)
+  if (error.value) return
   if (!form.category) {
     error.value = '카테고리를 골라 주세요.'
     return
@@ -136,17 +140,17 @@ async function submit() {
         <button type="button" class="btn btn-sm btn-outline-secondary" @click="loadChallenge">다시 시도</button>
       </div>
       <div class="row g-4">
-        <form class="col-12" @submit.prevent="submit">
+        <form class="col-12" novalidate @submit.prevent="submit">
           <div class="card mb-3"><div class="card-body">
             <div class="section-title"><span>1</span>기본 정보</div>
             <label class="form-label">제목</label>
-            <input v-model="form.title" class="form-control mb-3" maxlength="50" placeholder="예: 한 달 카페 3만 원으로 살기" required />
+            <input v-model="form.title" class="form-control mb-3" maxlength="50" placeholder="예: 한 달 카페 3만 원으로 살기" required data-label="제목" />
             <div class="row g-2">
               <div class="col-sm-5">
                 <label class="form-label">카테고리</label>
                 <!-- 카테고리는 반드시 하나 (12/19 회의). 목록 위의 '전체' 칩은 거르기용이라 여기에는 없음 -->
-                <select v-model="form.category" class="form-select" required :disabled="!!ruleText || locked" data-test="category">
-                  <option :value="null" disabled>카테고리를 골라 주세요</option>
+                <select v-model="form.category" class="form-select" required data-label="카테고리" :disabled="!!ruleText || locked" data-test="category">
+                  <option value="" disabled>카테고리를 골라 주세요</option>
                   <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
                 </select>
                 <p v-if="categoryError" class="small text-danger mt-1 mb-0" data-test="category-error">
@@ -158,7 +162,7 @@ async function submit() {
               </div>
               <div class="col-sm-7">
                 <label class="form-label">무엇을</label>
-                <input v-model="form.what" class="form-control" maxlength="100" placeholder="예: 카페 음료 구매" required />
+                <input v-model="form.what" class="form-control" maxlength="100" placeholder="예: 카페 음료 구매" required data-label="'무엇을' 칸" />
               </div>
             </div>
             <label class="form-label mt-3">설명</label>
@@ -171,12 +175,12 @@ async function submit() {
             <div class="row g-2 mb-3">
               <div class="col-sm-6">
                 <label class="form-label">시작일</label>
-                <input v-model="form.start_on" type="date" class="form-control" :min="minStart" :disabled="locked" required data-test="start-on" />
+                <input v-model="form.start_on" type="date" class="form-control" :min="minStart" :disabled="locked" required data-label="시작일" data-test="start-on" />
               </div>
               <div class="col-sm-6">
                 <label class="form-label">기간</label>
                 <div class="input-group">
-                  <input v-model.number="form.days" type="number" min="1" :max="MAX_CHALLENGE_DAYS" class="form-control" required />
+                  <input v-model.number="form.days" type="number" min="1" :max="MAX_CHALLENGE_DAYS" class="form-control" required data-label="기간" />
                   <span class="input-group-text">일</span>
                 </div>
               </div>
@@ -198,7 +202,7 @@ async function submit() {
               <div class="col-sm-6">
                 <div class="input-group">
                   <span class="input-group-text">기간 동안</span>
-                  <input v-model.number="form.target_amount" type="number" min="100" :max="MAX_AMOUNT" step="100" class="form-control" placeholder="30000" :required="goalRequired" :disabled="locked" data-test="target-amount" />
+                  <input v-model.number="form.target_amount" type="number" min="100" :max="MAX_AMOUNT" step="100" class="form-control" placeholder="30000" :required="goalRequired" data-label="목표 금액" :disabled="locked" data-test="target-amount" />
                   <span class="input-group-text">원</span>
                 </div>
               </div>
@@ -212,7 +216,7 @@ async function submit() {
                 <div class="col-sm-6">
                   <div class="input-group">
                     <span class="input-group-text">{{ countPrefix }}</span>
-                    <input v-model.number="form.target_count" type="number" min="0" :max="MAX_TARGET_COUNT" step="1" class="form-control" placeholder="3" :required="goalRequired" :disabled="locked" data-test="target-count" />
+                    <input v-model.number="form.target_count" type="number" min="0" :max="MAX_TARGET_COUNT" step="1" class="form-control" placeholder="3" :required="goalRequired" data-label="목표 횟수" :disabled="locked" data-test="target-count" />
                     <span class="input-group-text">회 이하</span>
                   </div>
                 </div>
@@ -242,7 +246,7 @@ async function submit() {
                   <button type="button" class="chip" :class="{ active: limitMembers }" @click="limitMembers = true">인원 정하기</button>
                 </div>
                 <div v-if="limitMembers" class="input-group">
-                  <input v-model.number="form.max_members" type="number" min="2" :max="MAX_MEMBERS" class="form-control" placeholder="10" required />
+                  <input v-model.number="form.max_members" type="number" min="2" :max="MAX_MEMBERS" class="form-control" placeholder="10" required data-label="정원" />
                   <span class="input-group-text">명</span>
                 </div>
               </div>
@@ -255,7 +259,7 @@ async function submit() {
             </div>
           </div></div>
 
-          <p v-if="error" class="text-danger small">{{ error }}</p>
+          <FormAlert :message="error" />
           <div class="d-flex gap-2">
             <button type="submit" class="btn btn-moi px-4" :disabled="!ready || submitting || categoryError">{{ isEdit ? '수정하기' : '챌린지 만들기' }}</button>
             <button type="button" class="btn btn-outline-secondary" @click="router.back()">취소</button>
