@@ -3,9 +3,20 @@ from dj_rest_auth.serializers import PasswordChangeSerializer as BasePasswordCha
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from ledger.models import Category
+from ledger.patterns import fixed_cost_codes
 from surveys.serializers import SpendingTypeBriefSerializer
 
 User = get_user_model()
+
+
+class AvatarMixin(serializers.Serializer):
+    """프로필 사진 주소 (없으면 빈 문자열 → 화면은 닉네임 첫 글자 동그라미)"""
+    avatar = serializers.SerializerMethodField()
+
+    def get_avatar(self, obj):
+        from .avatar import avatar_url
+        return avatar_url(obj, self.context.get('request'))
 
 
 def validate_unique_nickname(value, instance=None):
@@ -44,42 +55,68 @@ class PasswordChangeSerializer(BasePasswordChangeSerializer):
             raise serializers.ValidationError({'new_password1': ['지금 비밀번호와 다른 비밀번호로 정해 주세요.']})
 
 
-class UserDetailsSerializer(serializers.ModelSerializer):
+class UserDetailsSerializer(AvatarMixin, serializers.ModelSerializer):
     """내 정보 조회·프로필 수정 (accounts/user/)"""
     spending_type = SpendingTypeBriefSerializer(read_only=True)
 
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'nickname', 'bio', 'household_size', 'spending_type', 'date_joined')
+        fields = ('id', 'username', 'email', 'nickname', 'bio', 'household_size', 'spending_type', 'date_joined',
+                  'fixed_cost_codes', 'avatar')
         read_only_fields = ('id', 'username', 'spending_type', 'date_joined')
         extra_kwargs = {'nickname': {'allow_null': False, 'allow_blank': False}}
 
     def validate_nickname(self, value):
         return validate_unique_nickname(value, self.instance)
 
+    def validate_fixed_cost_codes(self, value):
+        """고정비 카테고리: 있는 카테고리 code 목록 (빈 목록 = 고정비 없음, null = 기본값으로 되돌림)"""
+        if value is None:
+            return None
+        if not isinstance(value, list) or not all(isinstance(code, str) for code in value):
+            raise serializers.ValidationError('카테고리 code 목록으로 보내 주세요.')
+        codes = sorted(set(value))
+        known = set(Category.objects.filter(code__in=codes).values_list('code', flat=True))
+        if len(known) != len(codes):
+            raise serializers.ValidationError('없는 카테고리가 있어요.')
+        return codes
 
-class UserBriefSerializer(serializers.ModelSerializer):
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['fixed_cost_codes'] = sorted(fixed_cost_codes(instance))  # 아직 안 골랐으면 기본값을 보여 줌
+        return data
+
+
+class UserBriefSerializer(AvatarMixin, serializers.ModelSerializer):
     """글·댓글·멤버 목록에 붙는 짧은 사용자 정보"""
 
     class Meta:
         model = User
-        fields = ('id', 'username', 'nickname')
+        fields = ('id', 'username', 'nickname', 'avatar')
 
 
-class ProfileSerializer(serializers.ModelSerializer):
+class ProfileSerializer(AvatarMixin, serializers.ModelSerializer):
     spending_type = SpendingTypeBriefSerializer(read_only=True)
     follower_count = serializers.IntegerField(source='followers.count', read_only=True)
     following_count = serializers.IntegerField(source='followings.count', read_only=True)
     post_count = serializers.IntegerField(source='posts.count', read_only=True)
-    challenge_count = serializers.IntegerField(source='joined_challenges.count', read_only=True)
+    challenge_count = serializers.SerializerMethodField()
     is_following = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = (
-            'id', 'username', 'nickname', 'bio', 'spending_type', 'date_joined',
+            'id', 'username', 'nickname', 'avatar', 'bio', 'spending_type', 'date_joined',
             'follower_count', 'following_count', 'post_count', 'challenge_count', 'is_following',
         )
+
+    def get_challenge_count(self, obj):
+        """지금 참여 중인 챌린지 수 (나간 모임 제외). 남의 혼자 하기 챌린지는 세지 않음 — 프로필 '참여한 챌린지' 목록과 같게"""
+        qs = obj.memberships.filter(left_at__isnull=True)
+        user = self.context['request'].user
+        if not (user.is_authenticated and user.pk == obj.pk):
+            qs = qs.filter(challenge__is_solo=False)
+        return qs.count()
 
     def get_is_following(self, obj):
         user = self.context['request'].user
