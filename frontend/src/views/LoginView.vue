@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/utils/error'
+import { nextPath } from '@/utils/nextPath'
 import { savePendingQuiz } from '@/utils/pendingQuiz'
 
 const auth = useAuthStore()
@@ -20,9 +21,10 @@ async function submit() {
     await auth.login(form)
     // 간이 검사 결과 화면의 '로그인하고 저장하기'로 왔을 때만 그 결과를 저장
     if (route.query.quiz === 'save') await savePendingQuiz(auth)
-    router.push(route.query.next || '/')
+    router.push(nextPath(route.query.next) || '/')
   } catch (e) {
-    error.value = errorMessage(e, '아이디 또는 비밀번호를 확인해 주세요.')
+    // 400 은 아이디·비밀번호가 틀린 것 (서버 문구 '주어진 자격 증명으로…' 대신 쉬운 말로)
+    error.value = e.response?.status === 400 ? '아이디나 비밀번호가 맞지 않아요.' : errorMessage(e, '로그인하지 못했어요.')
   } finally {
     submitting.value = false
   }
@@ -53,7 +55,7 @@ async function submit() {
         <p v-if="route.query.quiz === 'save'" class="small text-secondary text-center mt-3 mb-0" data-test="quiz-save-note">
           로그인하면 방금 본 간이 검사 결과가 내 소비 MBTI로 저장돼요.
         </p>
-        <p class="small text-center mt-3 mb-0">처음이신가요? <RouterLink to="/signup">회원가입</RouterLink></p>
+        <p class="small text-center mt-3 mb-0">처음이신가요? <RouterLink :to="{ name: 'signup', query: nextPath(route.query.next) ? { next: route.query.next } : {} }" data-test="to-signup">회원가입</RouterLink></p>
       </div></div>
     </div>
   </div>

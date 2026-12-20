@@ -59,6 +59,32 @@ describe('로그인 전 간이 검사', () => {
     expect(push).toHaveBeenLastCalledWith('/mbti/quiz')
   })
 
+  it('로그인 화면에서 가입으로 넘어가도 보던 화면으로 돌아감, 앱 밖 주소는 쓰지 않음', async () => {
+    route.query = { next: '/challenges/7' }
+    const login = mount(LoginView, { global: { stubs } })
+    expect(login.getComponent('[data-test=to-signup]').props('to')).toEqual({ name: 'signup', query: { next: '/challenges/7' } })
+    const signup = mount(SignupView, { global: { stubs } })
+    await signup.get('form').trigger('submit')
+    await flushPromises()
+    expect(push).toHaveBeenLastCalledWith('/challenges/7')
+
+    for (const next of ['//evil.example', '/\\evil.example', 'https://evil.example']) {
+      route.query = { next }
+      const w = mount(LoginView, { global: { stubs } })
+      await w.get('form').trigger('submit')
+      await flushPromises()
+      expect(push).toHaveBeenLastCalledWith('/')
+    }
+  })
+
+  it('아이디나 비밀번호가 틀리면 쉬운 말로 알림', async () => {
+    auth.login.mockRejectedValueOnce({ response: { status: 400, data: { non_field_errors: ['주어진 자격 증명으로 로그인이 불가능합니다.'] } } })
+    const w = mount(LoginView, { global: { stubs } })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.get('.text-danger').text()).toBe('아이디나 비밀번호가 맞지 않아요.')
+  })
+
   it('로그인은 결과 화면에서 왔을 때만 저장', async () => {
     sessionStorage.setItem('moi-pending-quiz', JSON.stringify({ 7: 4 }))
     const plain = mount(LoginView, { global: { stubs } })

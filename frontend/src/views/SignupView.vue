@@ -1,11 +1,13 @@
 <script setup>
 import { reactive, ref } from 'vue'
+import { nextPath } from '@/utils/nextPath'
 import { savePendingQuiz } from '@/utils/pendingQuiz'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { checkAvailability } from '@/api/accounts'
 
 const auth = useAuthStore()
+const route = useRoute()
 const router = useRouter()
 const form = reactive({ username: '', nickname: '', email: '', household_size: 1, password1: '', password2: '' })
 const errors = ref({})
@@ -43,9 +45,9 @@ async function submit() {
   errors.value = {}
   try {
     await auth.signup(form)
-    // 가입 전에 해 본 간이 검사가 있으면 그 결과를 저장하고 홈으로, 없으면 바로 간이 검사로
+    // 보던 화면이 있으면 그리로 돌아감. 없으면 가입 전에 해 본 간이 검사 결과를 저장하고 홈으로, 검사도 안 했으면 간이 검사로
     const saved = await savePendingQuiz(auth)
-    router.push(saved ? '/' : '/mbti/quiz')
+    router.push(nextPath(route.query.next) || (saved ? '/' : '/mbti/quiz'))
   } catch (e) {
     errors.value = e.response?.data || { non_field_errors: ['회원가입에 실패했어요.'] }
   } finally {

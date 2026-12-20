@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { changePassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
 import { errorMessage } from '@/utils/error'
+import { nextPath } from '@/utils/nextPath'
 import PageHeader from '@/components/PageHeader.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 
@@ -11,7 +12,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 // 다른 화면(예: 소비 분석)에서 왔으면 저장 뒤 그 화면으로 돌아감. 앱 안 주소만 허용
-const nextPath = typeof route.query.next === 'string' && route.query.next.startsWith('/') && !route.query.next.startsWith('//') ? route.query.next : ''
+const next = nextPath(route.query.next)
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const profile = reactive({
@@ -90,7 +91,7 @@ function saveProfile() {
   if (problem) return warn('profile', problem)
   return send('profile', async () => {
     await auth.updateProfile(profile)
-    if (nextPath) return router.push(nextPath)
+    if (next) return router.push(next)
     message.value.profile = '저장했어요.'
   })
 }
@@ -168,7 +169,7 @@ async function onWithdraw() {
             </select>
           </div>
           <div v-if="message.profile" class="alert small py-2" :class="failed.profile ? 'alert-danger' : 'alert-success'" role="alert" data-test="profile-msg">{{ message.profile }}</div>
-          <button type="submit" class="btn btn-moi" :disabled="!!busy">{{ nextPath ? '저장하고 돌아가기' : '저장' }}</button>
+          <button type="submit" class="btn btn-moi" :disabled="!!busy">{{ next ? '저장하고 돌아가기' : '저장' }}</button>
         </form>
       </div></div>
 

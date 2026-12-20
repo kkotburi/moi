@@ -38,7 +38,7 @@ async function submit() {
       <button type="submit" class="btn btn-moi text-nowrap" :disabled="sending || !content.trim()">등록</button>
     </form>
     <p v-else class="small text-secondary mb-4">
-      댓글을 쓰려면 <RouterLink to="/login" class="fw-semibold">로그인</RouterLink>해 주세요.
+      댓글을 쓰려면 <RouterLink :to="{ name: 'login', query: { next: $route?.fullPath } }" class="fw-semibold">로그인</RouterLink>해 주세요.
     </p>
 
     <div v-for="c in comments" :key="c.id" class="comment">
