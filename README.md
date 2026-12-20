@@ -69,6 +69,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
 | `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
 | `feat/challenges-solo-board` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 12·13: 혼자 하기도 게시판(혼자 하는 동안 만든 사람만 봄), 함께하기로 바꿀 때 글 공개 알림 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#21](https://github.com/kkotburi/moi/pull/21) |
+| `feat/challenges-mbti-recommend` | `origin/fix/challenges-rules-validation` | 12/19 회의 백엔드 2: 챌린지 추천에 소비 MBTI 반영, 추천 제목 통일과 추천 이유 표시 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#20](https://github.com/kkotburi/moi/pull/20) |
 
 ## 구성
 
@@ -157,7 +158,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않고, 계산 함수만 AI 코치의 `simulate_saving`이 씁니다. 앱을 정리할지는 팀 확인 중입니다.
 - **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
-- **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
+- **챌린지 추천**: 최근 30일에 많이 쓴 카테고리와 내 소비 MBTI 유형에 맞는 카테고리(`MBTI_CATEGORY_CODES`, 유형 설명의 '추천 챌린지'를 따름)의 모집 중 챌린지를 하나씩 번갈아 고르고, 둘이 겹치는 카테고리를 먼저 고릅니다 → 부족하면 인기 챌린지. 항목마다 이유(`reason`)를 붙여 홈·소비 MBTI·챌린지 목록의 카드 아래에 보여 줍니다. (`challenges/services.py`의 `recommend`)
 
 ## AI 소비 코치 (RAG + Agent)
 
