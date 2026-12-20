@@ -46,7 +46,8 @@ class SampleDataTests(APITestCase):
         from django.core.management import call_command
         from io import StringIO
         from community.models import Post
-        from prices.models import Product
+        from prices.models import GoodPriceShop, Product
+        from simulations.models import Simulation
         from django.utils import timezone
         from stats.models import HouseholdSpending
 
@@ -54,10 +55,14 @@ class SampleDataTests(APITestCase):
         call_command('load_sample', stdout=StringIO())  # 다시 실행해도 겹치지 않음
         demo = get_user_model().objects.get(username='demo')
         self.assertTrue(demo.expenses.exists())
-        self.assertEqual(Post.objects.count(), 8)
+        # 화면에서 볼 수 없는 커뮤니티 글·저장한 시뮬레이션과 예시 가게는 만들지 않음
+        self.assertFalse(Post.objects.exists())
+        self.assertFalse(Simulation.objects.exists())
+        self.assertFalse(GoodPriceShop.objects.exists())
         # 규칙 모임 3개: 기록값은 각자의 가계부로 계산, 기록은 시작일 ~ 오늘 안
         from challenges.logs import ledger_value
         from challenges.models import Challenge, ChallengeLog
+        self.assertFalse(Challenge.objects.filter(category=None).exists())  # 카테고리는 필수
         rule_challenges = Challenge.objects.exclude(rule_type='')
         self.assertEqual(rule_challenges.count(), 3)
         for log in ChallengeLog.objects.select_related('challenge__category', 'user')[:20]:
@@ -79,7 +84,11 @@ class SampleDataTests(APITestCase):
         self.assertTrue(self.client.get(f'/api/v1/products/{product.id}/').data['prices'])
 
         real_user = get_user_model().objects.create_user(username='real', password='x-pass-1234')
+        shop = {'sido': '경상북도', 'sigungu': '구미시', 'business_type': '한식', 'base_date': '2026-09-30'}
+        GoodPriceShop.objects.create(name='든든 식당 (예시)', address='옛 예시', **shop)  # 예전 버전이 만든 가게
+        GoodPriceShop.objects.create(name='진짜 식당', address='실제', **shop)
         call_command('load_sample', '--clear', stdout=StringIO())
+        self.assertEqual(list(GoodPriceShop.objects.values_list('name', flat=True)), ['진짜 식당'])
         self.assertFalse(get_user_model().objects.filter(username='demo').exists())
         self.assertTrue(get_user_model().objects.filter(pk=real_user.pk).exists())
         self.assertFalse(Product.objects.exists())
@@ -102,7 +111,7 @@ class InputLimitTests(APITestCase):
         self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'amount': 100_000_001}).status_code, 400)
 
     def test_challenge_limits(self):
-        body = {'title': 'x', 'what': 'x', 'start_on': '2027-01-01', 'end_on': '2027-01-31'}
+        body = {'title': 'x', 'what': 'x', 'category': self.cat.id, 'start_on': '2027-01-01', 'end_on': '2027-01-31'}
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'max_members': 501}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 100_000_001}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'end_on': '2028-01-02'}).status_code, 400)  # 367일

@@ -143,7 +143,7 @@ onMounted(load)
           <input v-model="form.title" class="form-control form-control-lg fw-bold mb-2" maxlength="100" required />
           <textarea v-model="form.content" class="form-control mb-1" rows="8" :maxlength="MAX_POST_LENGTH" required></textarea>
           <div class="small text-secondary text-end mb-2">{{ form.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
-          <p v-if="!post.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 다시 확인해요. 챌린지와 관련 없는 내용이면 저장되지 않아요.</p>
+          <p v-if="!post.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 관련도를 다시 표시해요.</p>
           <div class="d-flex gap-2">
             <button type="submit" class="btn btn-moi" :disabled="saving">{{ saving ? (post.is_private ? '저장 중' : 'AI 확인 중') : '저장' }}</button>
             <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="editing = false">취소</button>

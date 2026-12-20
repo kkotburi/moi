@@ -10,7 +10,7 @@ const router = useRouter()
 const MONEY = [
   { to: '/ledger', icon: 'bi-journal-text', label: '가계부', desc: '기간별 지출 기록' },
   { to: '/analysis', icon: 'bi-pie-chart', label: '소비 분석', desc: '또래 비교 · 나의 물가' },
-  { to: '/simulation', icon: 'bi-calculator', label: '절약 시뮬레이션', desc: '얼마나 아낄 수 있을까' },
+  { to: '/challenges/plan', icon: 'bi-calculator', label: '시뮬레이션', desc: '규칙 하나로 얼마나 아낄까' },
   { to: '/mbti', icon: 'bi-person-badge', label: '소비 MBTI', desc: '나의 소비 성향' },
 ]
 const SAVING = [
@@ -40,7 +40,7 @@ async function onLogout() {
       </button>
       <div id="nav" class="collapse navbar-collapse">
         <ul class="navbar-nav me-auto gap-lg-1">
-          <li class="nav-item dropdown">
+          <li class="nav-item dropdown hover-dropdown">
             <a class="nav-link dropdown-toggle" :class="{ active: moneyActive }" href="#" data-bs-toggle="dropdown">내 돈 관리</a>
             <ul class="dropdown-menu moi-menu">
               <li v-for="item in MONEY" :key="item.to">
@@ -51,7 +51,7 @@ async function onLogout() {
               </li>
             </ul>
           </li>
-          <li class="nav-item dropdown">
+          <li class="nav-item dropdown hover-dropdown">
             <a class="nav-link dropdown-toggle" :class="{ active: savingActive }" href="#" data-bs-toggle="dropdown">절약 정보</a>
             <ul class="dropdown-menu moi-menu">
               <li v-for="item in SAVING" :key="item.to">
@@ -63,7 +63,6 @@ async function onLogout() {
             </ul>
           </li>
           <li class="nav-item"><RouterLink class="nav-link" to="/challenges">챌린지</RouterLink></li>
-          <li class="nav-item"><RouterLink class="nav-link" to="/community">커뮤니티</RouterLink></li>
           <li class="nav-item">
             <RouterLink class="nav-link" to="/coach"><i class="bi bi-stars me-1 text-moi"></i>AI 코치</RouterLink>
           </li>
@@ -103,6 +102,8 @@ async function onLogout() {
   backdrop-filter: saturate(180%) blur(10px);
   border-bottom: 1px solid var(--moi-border);
   padding: 0.65rem 0;
+  /* 화면 안의 sticky 카드(챌린지 멤버 목록 등, z-index 1020)보다 위에: 프로필 메뉴가 가려지지 않게 */
+  z-index: 1030;
 }
 .logo-mark {
   width: 34px; height: 34px; border-radius: 10px;
@@ -114,6 +115,12 @@ async function onLogout() {
 .nav-link { font-weight: 600; color: #4e5968; border-radius: 8px; padding: 0.45rem 0.8rem !important; }
 .nav-link:hover { color: var(--moi-navy); background: #f2f4f7; }
 .nav-link.active, .nav-link.router-link-active { color: var(--moi-primary) !important; background: var(--moi-primary-soft); }
+/* 넓은 화면 + 마우스: 메뉴에 올리면 열림 (좁은 화면·터치는 지금처럼 눌러서 열기) */
+@media (min-width: 992px) and (hover: hover) {
+  .hover-dropdown:hover > .dropdown-menu { display: block; margin-top: 0; top: 100%; }
+  /* 메뉴 이름과 목록 사이 틈에서 마우스가 빠져 닫히지 않게 */
+  .hover-dropdown > .dropdown-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
+}
 .moi-menu { border: 1px solid var(--moi-border); border-radius: 14px; padding: 0.4rem; min-width: 260px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
 .moi-menu .dropdown-item { display: flex; gap: 0.75rem; align-items: center; border-radius: 10px; padding: 0.55rem 0.7rem; }
 .moi-menu .dropdown-item i {

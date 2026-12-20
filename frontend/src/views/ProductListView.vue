@@ -64,7 +64,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
         </div>
       </RouterLink>
     </div>
-    <EmptyState v-else icon="bi-basket" message="상품 데이터가 없어요. (backend 에서 collect_data 로 참가격 데이터를 받아 주세요)" />
+    <EmptyState v-else icon="bi-basket" message="상품 데이터가 아직 없어요." />
     <Pagination :page="filters.page" :has-next="!!data.next" :has-prev="!!data.previous" @change="(p) => (filters.page = p)" />
   </LoadState>
   <DataSource :sources="['한국소비자원 참가격']" />

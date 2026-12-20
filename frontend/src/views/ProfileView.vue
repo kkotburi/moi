@@ -1,35 +1,42 @@
 <script setup>
 import UserAvatar from '@/components/UserAvatar.vue'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { fetchFollowers, fetchFollowings, fetchProfile, follow, unfollow } from '@/api/accounts'
-import { fetchPosts } from '@/api/posts'
-import { fetchChallenges } from '@/api/challenges'
+import { fetchAuthoredPosts, fetchChallenges } from '@/api/challenges'
 import UserLink from '@/components/UserLink.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import Pagination from '@/components/Pagination.vue'
 import TypeCharacter from '@/components/TypeCharacter.vue'
-import { dateTime } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
+import { relativeTime } from '@/utils/format'
 import { useLoader } from '@/composables/useLoader'
 
 const route = useRoute()
 const auth = useAuthStore()
 const profile = ref(null)
 const emptyPage = () => ({ results: [], next: null, previous: null, count: 0 })
-const posts = ref(emptyPage())
 const challenges = ref(emptyPage())
-const postPage = ref(1)
 const challengePage = ref(1)
+// 프로필 아래 목록 (12/19 회의 프로필 1·2·4): 참여한 챌린지 / 만든 챌린지 / 좋아요한 챌린지(내 프로필만) / 작성한 글
+const TABS = [
+  { key: 'joined', label: '참여한 챌린지', empty: '참여 중인 챌린지가 없어요.' },
+  { key: 'created', label: '만든 챌린지', empty: '만든 챌린지가 없어요.' },
+  { key: 'liked', label: '좋아요한 챌린지', empty: '하트를 누른 챌린지가 없어요.', mine: true },
+  { key: 'posts', label: '작성한 글', empty: '챌린지 게시판에 쓴 글이 없어요.' },
+]
+const tab = ref('joined')
+const isMe = computed(() => !!auth.user && auth.user.username === route.params.username)
+const tabs = computed(() => TABS.filter((t) => !t.mine || isMe.value))
+const currentTab = computed(() => TABS.find((t) => t.key === tab.value))
 const people = ref(null) // { title, list }
 const notFound = ref(false)
 const followBusy = ref(false)
 
 // 주소의 아이디가 빠르게 바뀌어도 마지막 사용자 정보만 반영
 const { error: profileError, run: runProfile } = useLoader()
-const { error: postsError, run: runPosts } = useLoader('작성한 글을 불러오지 못했어요.')
-const { error: challengesError, run: runChallenges } = useLoader('만든 챌린지를 불러오지 못했어요.')
+const { error: challengesError, run: runChallenges } = useLoader('목록을 불러오지 못했어요.')
 
 async function loadProfile() {
   notFound.value = false
@@ -42,15 +49,27 @@ async function loadProfile() {
   }
 }
 
-async function loadPosts() {
-  const res = await runPosts(() => fetchPosts({ author: route.params.username, page: postPage.value }))
-  if (res) posts.value = res.data
-}
-
 async function loadChallenges() {
-  const res = await runChallenges(() => fetchChallenges({ creator: route.params.username, page: challengePage.value }))
+  const username = route.params.username
+  const page = challengePage.value
+  const request = {
+    joined: () => fetchChallenges({ member: username, page }),
+    created: () => fetchChallenges({ creator: username, page }),
+    liked: () => fetchChallenges({ liked: true, page }),
+    posts: () => fetchAuthoredPosts(username, page),
+  }[tab.value]
+  const res = await runChallenges(request)
   if (res) challenges.value = res.data
 }
+
+function chooseTab(key) {
+  if (tab.value === key) return
+  tab.value = key
+  challenges.value = emptyPage()
+  resetPage(challengePage, loadChallenges)
+}
+
+const snippet = (text) => (text.length > 80 ? `${text.slice(0, 80)}…` : text)
 
 async function toggleFollow() {
   if (followBusy.value) return
@@ -77,7 +96,7 @@ async function showPeople(kind) {
   }
 }
 
-// 다른 사용자로 바뀌면 두 목록을 첫 쪽부터 (쪽 번호가 이미 1이면 직접 불러옴)
+// 다른 사용자로 바뀌면 목록을 첫 쪽부터 (쪽 번호가 이미 1이면 직접 불러옴)
 function resetPage(page, load) {
   if (page.value === 1) load()
   else page.value = 1
@@ -86,10 +105,10 @@ function resetPage(page, load) {
 watch(() => route.params.username, (username) => {
   if (!username) return // 다른 화면으로 나가는 중
   loadProfile()
-  resetPage(postPage, loadPosts)
+  tab.value = 'joined'
+  challenges.value = emptyPage()
   resetPage(challengePage, loadChallenges)
 }, { immediate: true })
-watch(postPage, loadPosts)
 watch(challengePage, loadChallenges)
 </script>
 
@@ -114,7 +133,6 @@ watch(challengePage, loadChallenges)
         <a href="#" class="text-reset text-decoration-none count-box" @click.prevent="showPeople('followings')">
           <div class="fw-bold fs-5">{{ profile.following_count }}</div><div class="small text-secondary">팔로잉</div>
         </a>
-        <div class="count-box"><div class="fw-bold fs-5">{{ profile.post_count }}</div><div class="small text-secondary">글</div></div>
         <div class="count-box"><div class="fw-bold fs-5">{{ profile.challenge_count }}</div><div class="small text-secondary">챌린지</div></div>
       </div>
       <div v-if="auth.isLoggedIn && auth.user?.username !== profile.username">
@@ -133,27 +151,41 @@ watch(challengePage, loadChallenges)
         <button class="btn-close" @click="people = null"></button>
       </div>
       <p v-if="!people.list.length" class="small text-secondary mb-0">아직 없어요.</p>
-      <span v-for="u in people.list" :key="u.id" class="me-3"><UserLink :user="u" /></span>
+      <ul v-else class="list-unstyled mb-0 people-list">
+        <li v-for="u in people.list" :key="u.id" class="d-flex align-items-center gap-2 py-2">
+          <UserAvatar :user="u" :size="32" />
+          <UserLink :user="u" />
+          <span v-if="u.nickname" class="small text-secondary">@{{ u.username }}</span>
+        </li>
+      </ul>
     </div></div>
 
-    <h6 class="fw-bold">만든 챌린지</h6>
-    <p v-if="challengesError" class="text-danger small">{{ challengesError }}</p>
-    <div class="row g-3 mb-4">
-      <div v-for="c in challenges.results" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
-      <p v-if="!challenges.results.length && !challengesError" class="small text-secondary">만든 챌린지가 없어요.</p>
-      <Pagination :page="challengePage" :has-next="!!challenges.next" :has-prev="!!challenges.previous" @change="(p) => (challengePage = p)" />
-    </div>
-
-    <h6 class="fw-bold">작성한 글</h6>
-    <p v-if="postsError" class="text-danger small">{{ postsError }}</p>
-    <ul class="list-group">
-      <RouterLink v-for="p in posts.results" :key="p.id" :to="{ name: 'post', params: { id: p.id } }"
-                  class="list-group-item list-group-item-action d-flex justify-content-between">
-        <span>{{ p.title }}</span><span class="small text-secondary">{{ dateTime(p.created_at) }}</span>
-      </RouterLink>
-      <li v-if="!posts.results.length && !postsError" class="list-group-item small text-secondary">작성한 글이 없어요.</li>
+    <ul class="nav nav-pills mb-3 profile-tabs" role="tablist" data-test="profile-tabs">
+      <li v-for="t in tabs" :key="t.key" class="nav-item">
+        <button type="button" class="nav-link" :class="{ active: tab === t.key }" role="tab" :aria-selected="tab === t.key"
+                :data-test="`tab-${t.key}`" @click="chooseTab(t.key)">
+          {{ t.label }}<i v-if="t.mine" class="bi bi-lock ms-1 small" title="나만 보여요"></i>
+        </button>
+      </li>
     </ul>
-    <Pagination :page="postPage" :has-next="!!posts.next" :has-prev="!!posts.previous" @change="(p) => (postPage = p)" />
+    <p v-if="challengesError" class="text-danger small">{{ challengesError }}</p>
+    <div v-if="tab === 'posts'" class="list-group mb-4" data-test="authored-posts">
+      <RouterLink v-for="p in challenges.results" :key="p.id" :to="{ name: 'challenge-post', params: { id: p.challenge, postId: p.id } }"
+                  class="list-group-item list-group-item-action">
+        <div class="d-flex justify-content-between gap-2">
+          <span class="fw-semibold">{{ p.title }} <span v-if="p.is_private" class="badge text-bg-light">나만 보기</span></span>
+          <span class="small text-secondary text-nowrap">{{ relativeTime(p.created_at) }}</span>
+        </div>
+        <div class="small text-secondary">{{ snippet(p.content) }}</div>
+        <div class="small mt-1"><i class="bi bi-trophy me-1"></i>{{ p.challenge_title }}
+          <span class="text-secondary ms-2"><i class="bi bi-heart me-1"></i>{{ p.like_count }} <i class="bi bi-chat ms-2 me-1"></i>{{ p.comment_count }}</span></div>
+      </RouterLink>
+    </div>
+    <div v-else class="row g-3 mb-4">
+      <div v-for="c in challenges.results" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+    </div>
+    <p v-if="!challenges.results.length && !challengesError" class="small text-secondary" data-test="tab-empty">{{ currentTab.empty }}</p>
+    <Pagination :page="challengePage" :has-next="!!challenges.next" :has-prev="!!challenges.previous" @change="(p) => (challengePage = p)" />
   </div>
 </template>
 
@@ -161,4 +193,7 @@ watch(challengePage, loadChallenges)
 .profile-card { border-top: 4px solid var(--moi-primary); }
 .count-box { background: #f5f7fb; border-radius: 12px; padding: 0.5rem 0.9rem; min-width: 72px; }
 a.count-box:hover { background: var(--moi-primary-soft); }
+.people-list li + li { border-top: 1px solid var(--moi-border); }
+.profile-tabs .nav-link { color: var(--moi-text); }
+.profile-tabs .nav-link.active { background: var(--moi-primary); color: #fff; }
 </style>

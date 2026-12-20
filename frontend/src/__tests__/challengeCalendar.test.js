@@ -111,7 +111,7 @@ describe('챌린지 만들기 패널', () => {
       title: '카페·간식 결제 없는 날', category: 4, rule_type: 'max_count', rule_value: 0,
       start_on: '2026-12-19', end_on: '2026-12-25', is_solo: true, is_recruiting: false, max_members: 1,
     })
-    expect(push).toHaveBeenCalledWith({ name: 'challenge', params: { id: 9 }, query: { tab: 'feed' } })
+    expect(push).toHaveBeenCalledWith({ name: 'challenge', params: { id: 9 }, query: { tab: 'calendar' } }) // 만든 뒤 바로 기록하러
   })
 
   it('이름이 공백뿐이면 만들지 않음', async () => {
