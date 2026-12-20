@@ -32,6 +32,34 @@ UNIT_ALIASES = {
 # 착한가격업소에서 '식당'으로 볼 업종 (데이터를 받은 뒤 필요하면 고침)
 RESTAURANT_TYPES = ['한식', '중식', '경양식·일식', '일식', '양식', '기타외식업', '기타 외식업', '분식']
 
+# 화면에서 고르는 업종 묶음 → 원본 업종 (원본은 DB에 그대로 둠, 12/19 유저테스트).
+# '기타요식업'은 대표 메뉴가 대부분 커피·빵이라 베이커리와 묶고 '식당만'에는 넣지 않음
+BUSINESS_GROUPS = {
+    '한식': ['한식'],
+    '중식': ['중식'],
+    '일식·양식': ['일식', '양식', '경양식·일식'],
+    '분식': ['분식'],
+    '카페·빵집·기타 음식': ['기타요식업', '기타외식업', '기타 외식업', '베이커리'],
+    '이·미용': ['미용업', '이용업', '이·미용', '이미용업'],
+    '세탁': ['세탁업', '세탁'],
+    '목욕': ['목욕업'],
+    '숙박': ['숙박업'],
+    '기타 서비스': ['기타비요식업'],
+}
+_GROUP_OF = {raw: group for group, raws in BUSINESS_GROUPS.items() for raw in raws}
+
+
+def business_group(business_type):
+    """원본 업종 → 화면 업종. 표에 없는 업종은 원본 이름 그대로"""
+    return _GROUP_OF.get(business_type, business_type)
+
+
+def business_group_options(business_types):
+    """DB에 있는 원본 업종들 → 화면 선택지 (묶음 순서대로, 표에 없는 업종은 뒤에)"""
+    found = {business_group(t) for t in business_types if t}
+    known = [group for group in BUSINESS_GROUPS if group in found]
+    return known + sorted(found - set(known))
+
 
 def guess_store_type(name, type_code=''):
     code = (type_code or '').strip().upper()
