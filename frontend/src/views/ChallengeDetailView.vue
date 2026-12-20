@@ -35,7 +35,8 @@ const newPost = reactive({ title: '', content: '' })
 const posting = ref(false)
 const notice = ref('')
 const notFound = ref(false)
-const acting = ref(false) // 참여·나가기·좋아요·삭제 중복 클릭 방지
+const acting = ref(false) // 참여·나가기·삭제 중복 클릭 방지
+const liking = ref(false) // 좋아요는 따로 막음 (같이 막으면 누를 때마다 삭제 버튼이 깜빡임)
 // 글 필터·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
 const { error: postsError, run: runPosts } = useLoader('모임 글을 불러오지 못했어요.')
 
@@ -62,16 +63,16 @@ function needLogin() {
   return true
 }
 
-async function act(fn) {
-  if (needLogin() || acting.value) return
-  acting.value = true
+async function act(fn, lock = acting) {
+  if (needLogin() || lock.value) return
+  lock.value = true
   try {
     await fn(id)
     await loadChallenge()
   } catch (e) {
     alert(errorMessage(e))
   } finally {
-    acting.value = false
+    lock.value = false
   }
 }
 
@@ -207,7 +208,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           </button>
           <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="acting" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge)">
+          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" @click="act(challenge.is_liked ? unlikeChallenge : likeChallenge, liking)">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
           <template v-if="isCreator">

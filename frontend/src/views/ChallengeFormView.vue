@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createChallenge, fetchChallenge, updateChallenge } from '@/api/challenges'
 import { fetchCategories } from '@/api/ledger'
@@ -44,6 +44,8 @@ const form = reactive({
 const wasSolo = ref(false)
 const soloPostCount = ref(0)
 const goingPublic = computed(() => isEdit && wasSolo.value && !form.is_solo)
+// 혼자 하기는 '모집 안 함'으로 저장돼 있으므로, 함께하기로 바꾸면 모집을 켬 (끄고 싶으면 아래 스위치로)
+watch(() => form.is_solo, (solo) => { if (!solo && goingPublic.value) form.is_recruiting = true })
 const endOn = computed(() => addDays(form.start_on, Math.max(1, Number(form.days) || 1) - 1))
 
 async function loadChallenge() {

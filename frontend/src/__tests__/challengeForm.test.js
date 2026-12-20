@@ -38,6 +38,20 @@ describe('혼자 하기 → 함께하기', () => {
     expect(w.find('[data-test=public-notice]').exists()).toBe(false)
   })
 
+  it('함께하기로 바꾸면 모집을 켜서 저장함 (끄면 끈 대로)', async () => {
+    fetchChallenge.mockResolvedValue({ data: {
+      id: 40, title: '혼자 커피', category: 4, what: 'x', description: '', start_on: '2026-12-19', end_on: '2026-12-25',
+      target_amount: 30000, target_text: '', max_members: 1, is_recruiting: false, is_solo: true, post_count: 0, has_calendar: true,
+    } })
+    updateChallenge.mockResolvedValue({ data: { id: 40 } })
+    const w = await render()
+    await w.get('#solo').setValue(false)
+    expect(w.get('#recruit').element.checked).toBe(true)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(updateChallenge.mock.calls[0][1]).toMatchObject({ is_solo: false, is_recruiting: true, max_members: null })
+  })
+
   it('글이 없으면 개수 없이 알림', async () => {
     fetchChallenge.mockResolvedValue({ data: {
       id: 40, title: '혼자 커피', category: 4, what: 'x', description: '', start_on: '2026-12-19', end_on: '2026-12-25',

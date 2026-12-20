@@ -62,10 +62,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
       <span class="small text-secondary">최근 30일 소비 기록과 소비 MBTI 기준</span>
     </div>
     <div class="row g-3">
-      <div v-for="c in recommended" :key="c.id" class="col-md-4">
-        <ChallengeCard :challenge="c" />
-        <p v-if="c.reason" class="small text-secondary mt-1 mb-0" data-test="recommend-reason"><i class="bi bi-lightbulb me-1"></i>{{ c.reason }}</p>
-      </div>
+      <div v-for="c in recommended" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
     </div>
   </section>
 

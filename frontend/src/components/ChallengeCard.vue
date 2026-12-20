@@ -11,6 +11,8 @@ const STATUS = {
 const progress = computed(() => periodProgress(props.challenge.start_on, props.challenge.end_on))
 // 목표 횟수 챌린지 (설명 줄 대신 목표 칸에 '일주일에 3회 이하'를 보여 줌)
 const hasCount = computed(() => props.challenge.target_count !== null && props.challenge.target_count !== undefined)
+// '무엇을'과 목표 문구가 같으면(규칙 챌린지) 한 번만
+const targetLine = computed(() => (!hasCount.value && props.challenge.target_text !== props.challenge.what ? props.challenge.target_text : ''))
 const full = computed(() => props.challenge.max_members && props.challenge.member_count >= props.challenge.max_members)
 </script>
 
@@ -23,7 +25,7 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
           <span class="badge" :class="STATUS[challenge.status].cls">{{ STATUS[challenge.status].label }}</span>
         </div>
         <h6 class="fw-bold mb-1 title">{{ challenge.title }}</h6>
-        <p class="small text-secondary mb-3">{{ challenge.what }}<template v-if="challenge.target_text && !hasCount"> · {{ challenge.target_text }}</template></p>
+        <p class="small text-secondary mb-3">{{ challenge.what }}<template v-if="targetLine"> · {{ targetLine }}</template></p>
 
         <div class="mt-auto">
           <div v-if="challenge.target_amount" class="target mb-3">
@@ -39,7 +41,7 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
             <span>{{ challenge.duration_days }}일</span>
           </div>
           <div class="progress" style="height: 5px"><div class="progress-bar" :style="{ width: `${progress * 100}%` }"></div></div>
-          <p v-if="challenge.reason" class="small reason mt-3 mb-0"><i class="bi bi-stars me-1"></i>{{ challenge.reason }}</p>
+          <p v-if="challenge.reason" class="small reason mt-3 mb-0" data-test="recommend-reason"><i class="bi bi-stars me-1"></i>{{ challenge.reason }}</p>
         </div>
       </div>
       <div class="card-footer small text-secondary d-flex gap-3">
