@@ -63,7 +63,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
 | `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
-| `feat/surveys-15-questions` | `origin/fix/challenges-rules-validation` | 12/19 회의 MBTI 2: 간이 검사 18 → 15문항(축마다 5개라 50%가 나오지 않음), 기존 DB 전환 마이그레이션 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsurveys-15-questions) |
+| `feat/surveys-15-questions` | `origin/fix/challenges-rules-validation` | 12/19 회의 MBTI 2: 간이 검사 18 → 15문항(축마다 5개라 50%가 나오지 않음), 기존 DB 전환 마이그레이션 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#23](https://github.com/kkotburi/moi/pull/23) |
 
 ## 구성
 
