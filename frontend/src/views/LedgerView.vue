@@ -5,7 +5,7 @@ import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { firstDayOfMonth, today, won } from '@/utils/format'
+import { firstDayOfMonth, percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import PageHeader from '@/components/PageHeader.vue'
 import { MAX_AMOUNT } from '@/utils/limits'
@@ -34,6 +34,12 @@ const isFixed = (categoryId) => fixedCodes.value.includes(codeOf(categoryId))
 const fixedTotal = computed(() => (summary.value?.by_category || [])
   .filter((c) => fixedCodes.value.includes(c.code)).reduce((sum, c) => sum + c.amount, 0))
 const fixedNames = computed(() => categories.value.filter((c) => fixedCodes.value.includes(c.code)).map((c) => c.name))
+// 카테고리로 거르면 그 카테고리의 기간 합계도 보여 줌
+const picked = computed(() => {
+  const category = categories.value.find((c) => c.id === period.category)
+  if (!category) return null
+  return summary.value?.by_category.find((c) => c.category === category.id) || { name: category.name, amount: 0, count: 0, ratio: 0 }
+})
 const editingFixed = ref(false)
 const fixedDraft = ref([])
 const savingFixed = ref(false)
@@ -197,6 +203,9 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
           </div>
           <div class="col-md-7"><CategoryBars :rows="summary.by_category" /></div>
         </div>
+        <p v-if="summary && picked" class="picked small mb-2" data-test="picked-total">
+          <strong>{{ picked.name }}</strong> {{ won(picked.amount) }} · {{ picked.count }}건 · 전체 지출의 {{ percent(picked.ratio) }}
+        </p>
         <div class="fixed-box mt-2" data-test="fixed-box">
           <div v-if="!editingFixed" class="d-flex flex-wrap align-items-center gap-2 small">
             <span class="fw-semibold"><i class="bi bi-lock me-1"></i>고정비</span>
@@ -249,5 +258,6 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
   .form-card { position: sticky; top: 84px; }
 }
 .day-head { background: #f5f7fb; padding-top: .4rem; padding-bottom: .4rem; }
+.picked { background: #f5f7fb; border-radius: 10px; padding: .5rem .75rem; }
 .fixed-box { border-top: 1px dashed var(--moi-border); padding-top: .6rem; }
 </style>
