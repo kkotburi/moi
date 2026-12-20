@@ -7,7 +7,7 @@ from rest_framework.test import APITestCase
 from common.ai import AIUnavailable
 from ledger.models import Category, Expense
 
-from .models import SpendingType, SurveyAxis, SurveyQuestion
+from .models import SpendingType, SurveyAxis, SurveyQuestion, SurveyResult
 from .services import score_answers
 
 User = get_user_model()
@@ -33,6 +33,17 @@ class SurveyTests(APITestCase):
         self.assertEqual(res.data['spending_type']['code'], 'AD')
         self.user.refresh_from_db()
         self.assertEqual(self.user.spending_type.code, 'AD')
+
+    def test_preview_without_login_saves_nothing(self):
+        self.client.force_authenticate(None)
+        res = self.client.post('/api/v1/surveys/preview/', {'answers': {str(self.q1.id): 4, str(self.q2.id): 1}},
+                               format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['spending_type']['code'], 'AD')
+        self.assertIn('axis_scores', res.data)
+        self.assertFalse(SurveyResult.objects.exists())
+        res = self.client.post('/api/v1/surveys/preview/', {'answers': {str(self.q1.id): 4}}, format='json')
+        self.assertEqual(res.status_code, 400)
 
     def test_quiz_missing_answer(self):
         res = self.client.post('/api/v1/surveys/results/', {'answers': {str(self.q1.id): 4}}, format='json')

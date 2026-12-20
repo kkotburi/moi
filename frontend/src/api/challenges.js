@@ -21,6 +21,8 @@ export const fetchLedgerSuggestion = (id, date) => client.get(`/challenges/${id}
 export const fetchRecommendations = (limit = 3) => client.get('/recommendations/challenges/', { params: { limit } })
 
 // 모임 게시글
+// 한 사람이 쓴 모임 글 (프로필): 공개 글만, 내 프로필이면 비공개 메모도
+export const fetchAuthoredPosts = (username, page = 1) => client.get('/challenge-posts/', { params: { author: username, page } })
 export const fetchChallengePosts = (id, params) => client.get(`/challenges/${id}/posts/`, { params })
 export const fetchChallengePost = (id, postId) => client.get(`/challenges/${id}/posts/${postId}/`)
 export const createChallengePost = (id, data) => client.post(`/challenges/${id}/posts/`, data)

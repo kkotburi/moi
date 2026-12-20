@@ -10,6 +10,10 @@ import { errorMessage } from '@/utils/error'
 import PageHeader from '@/components/PageHeader.vue'
 import { MAX_AMOUNT } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
+import { useAuthStore } from '@/stores/auth'
+import { fixedCodesOf } from '@/utils/categories'
+
+const auth = useAuthStore()
 
 const categories = ref([])
 const categoriesLoaded = ref(false)
@@ -22,6 +26,41 @@ const removingId = ref(null)
 const justAdded = ref(false) // 새 기록을 추가한 직후 '분석 보기' 안내
 // 기간·카테고리·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
 const { error, run } = useLoader('가계부를 불러오지 못했어요.')
+
+// 고정비 (12/20 결정): 내가 고정비로 보는 카테고리를 고름. 고른 카테고리는 줄이기 추천·시뮬레이션·규칙 챌린지에서 빠짐
+const fixedCodes = computed(() => fixedCodesOf(auth.user))
+const codeOf = (categoryId) => categories.value.find((c) => c.id === categoryId)?.code
+const isFixed = (categoryId) => fixedCodes.value.includes(codeOf(categoryId))
+const fixedTotal = computed(() => (summary.value?.by_category || [])
+  .filter((c) => fixedCodes.value.includes(c.code)).reduce((sum, c) => sum + c.amount, 0))
+const fixedNames = computed(() => categories.value.filter((c) => fixedCodes.value.includes(c.code)).map((c) => c.name))
+const editingFixed = ref(false)
+const fixedDraft = ref([])
+const savingFixed = ref(false)
+
+function startFixedEdit() {
+  fixedDraft.value = [...fixedCodes.value]
+  editingFixed.value = true
+}
+
+function toggleFixed(code) {
+  const i = fixedDraft.value.indexOf(code)
+  if (i >= 0) fixedDraft.value.splice(i, 1)
+  else fixedDraft.value.push(code)
+}
+
+async function saveFixed(codes) {
+  if (savingFixed.value) return
+  savingFixed.value = true
+  try {
+    await auth.updateProfile({ fixed_cost_codes: codes }) // null = 기본값(통신·구독)으로
+    editingFixed.value = false
+  } catch (e) {
+    alert(errorMessage(e, '고정비를 저장하지 못했어요.'))
+  } finally {
+    savingFixed.value = false
+  }
+}
 
 const emptyForm = () => ({ id: null, category: '', title: '', amount: '', spent_on: today(), is_planned: true, memo: '' })
 const form = reactive(emptyForm())
@@ -154,8 +193,29 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
             <div class="text-secondary small">기간 총지출 ({{ summary.days }}일)</div>
             <div class="stat-value">{{ won(summary.total) }}</div>
             <div class="small text-secondary">계획 {{ won(summary.planned_amount) }} · 충동 {{ won(summary.impulse_amount) }}</div>
+            <div class="small text-secondary" data-test="fixed-total">고정비 {{ won(fixedTotal) }} · 그 외 {{ won(summary.total - fixedTotal) }}</div>
           </div>
           <div class="col-md-7"><CategoryBars :rows="summary.by_category" /></div>
+        </div>
+        <div class="fixed-box mt-2" data-test="fixed-box">
+          <div v-if="!editingFixed" class="d-flex flex-wrap align-items-center gap-2 small">
+            <span class="fw-semibold"><i class="bi bi-lock me-1"></i>고정비</span>
+            <span class="text-secondary">{{ fixedNames.length ? fixedNames.join(' · ') : '없음' }}</span>
+            <button type="button" class="btn btn-sm btn-link p-0 ms-auto" data-test="fixed-edit" @click="startFixedEdit">고정비 정하기</button>
+          </div>
+          <template v-else>
+            <div class="small fw-semibold mb-1">고정비로 볼 카테고리를 골라 주세요</div>
+            <p class="small text-secondary mb-2">매달 정해진 돈이 나가는 카테고리예요. 고른 카테고리는 줄이기 추천·시뮬레이션·규칙 챌린지에서 빠져요.</p>
+            <div class="chips mb-2">
+              <button v-for="c in categories" :key="c.id" type="button" class="chip" :class="{ active: fixedDraft.includes(c.code) }"
+                      :data-test="`fixed-${c.code}`" @click="toggleFixed(c.code)">{{ c.name }}</button>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-moi" :disabled="savingFixed" data-test="fixed-save" @click="saveFixed([...fixedDraft])">저장</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="savingFixed" @click="editingFixed = false">취소</button>
+              <button type="button" class="btn btn-sm btn-link ms-auto" :disabled="savingFixed" data-test="fixed-reset" @click="saveFixed(null)">기본값(통신·구독)으로</button>
+            </div>
+          </template>
         </div>
       </div></div>
 
@@ -167,7 +227,8 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
         <div v-for="e in d.items" :key="e.id" class="list-group-item d-flex align-items-center gap-3">
           <span class="badge" :style="{ background: e.category_color }">{{ e.category_name }}</span>
           <div class="flex-grow-1">
-            <div>{{ e.title }} <span v-if="!e.is_planned" class="badge text-bg-warning">충동</span></div>
+            <div>{{ e.title }} <span v-if="!e.is_planned" class="badge text-bg-warning">충동</span>
+              <span v-if="isFixed(e.category)" class="badge text-bg-light" data-test="fixed-badge">고정비</span></div>
             <div v-if="e.memo" class="small text-secondary">{{ e.memo }}</div>
           </div>
           <span class="fw-semibold">{{ won(e.amount) }}</span>
@@ -188,4 +249,5 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
   .form-card { position: sticky; top: 84px; }
 }
 .day-head { background: #f5f7fb; padding-top: .4rem; padding-bottom: .4rem; }
+.fixed-box { border-top: 1px dashed var(--moi-border); padding-top: .6rem; }
 </style>
