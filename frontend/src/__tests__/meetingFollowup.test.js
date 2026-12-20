@@ -43,6 +43,16 @@ describe('소비 분석', () => {
     )
   })
 
+  it('고정비만 빼고 생필품도 똑같이 줄여보기로 안내함', async () => {
+    fetchInflation.mockResolvedValue({ data: { available: false, message: '' } })
+    const row = (category, code, name, amount) => ({ category, code, name, amount, ratio: 0.2, color: '#000' })
+    fetchSummary.mockResolvedValue({ data: { total: 100000, days: 20, count: 5, impulse_amount: 0, by_category: [
+      row(6, 'telecom', '통신', 50000), row(3, 'groceries', '생필품', 30000), row(1, 'eating_out', '외식', 20000)] } })
+    const w = mount(AnalysisView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-test=reduce]').findAll('a').map((a) => a.text())).toEqual(['생필품 줄여보기', '외식 줄여보기'])
+  })
+
   it('기록이 없어 내 물가가 없으면 문장을 보이지 않음', async () => {
     fetchInflation.mockResolvedValue({ data: { available: true, base_month: '2026-11', overall_rate: 0.018, my_rate: null, groups: [] } })
     const w = mount(AnalysisView, { global: { stubs } })
