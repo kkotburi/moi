@@ -58,3 +58,56 @@ describe('챌린지 만들기: 카테고리 필수', () => {
     expect(w.find('[data-test=legacy-all]').exists()).toBe(false)
   })
 })
+
+describe('챌린지 만들기: 목표는 금액과 횟수 중 하나', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    route.params = {}
+    fetchCategories.mockResolvedValue({ data: CATEGORIES })
+    createChallenge.mockResolvedValue({ data: { id: 50 } })
+  })
+
+  async function fillBasics(w) {
+    await w.get('[data-test=category]').setValue(4)
+    await w.get('input[placeholder]').setValue('커피 줄이기') // 제목 칸 (첫 입력)
+  }
+
+  it('횟수를 고르면 기준과 횟수만 보내고 금액은 비움', async () => {
+    const w = await render()
+    await fillBasics(w)
+    await w.get('[data-test=target-amount]').setValue(30000)
+    await w.get('[data-test=goal-count]').trigger('click')
+    expect(w.find('[data-test=target-amount]').exists()).toBe(false)
+    await w.get('[data-test=unit-day]').trigger('click')
+    expect(w.text()).toContain('하루')
+    await w.get('[data-test=target-count]').setValue(1)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(createChallenge.mock.calls[0][0]).toMatchObject({ target_amount: null, target_count: 1, target_count_unit: 'day' })
+  })
+
+  it('금액을 고르면 횟수와 기준을 비워 보냄', async () => {
+    const w = await render()
+    await fillBasics(w)
+    await w.get('[data-test=goal-count]').trigger('click')
+    await w.get('[data-test=target-count]').setValue(3)
+    await w.get('[data-test=goal-amount]').trigger('click')
+    await w.get('[data-test=target-amount]').setValue(30000)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(createChallenge.mock.calls[0][0]).toMatchObject({ target_amount: 30000, target_count: null, target_count_unit: '' })
+  })
+
+  it('횟수 목표 챌린지를 고치면 횟수 쪽이 골라져 있음', async () => {
+    route.params = { id: '7' }
+    fetchChallenge.mockResolvedValue({ data: {
+      id: 7, title: '배달', category: 4, what: 'x', description: '', start_on: '2026-12-01', end_on: '2026-12-14',
+      target_amount: null, target_text: '일주일에 2회 이하', target_count: 2, target_count_unit: 'week',
+      max_members: null, is_recruiting: true, is_solo: false,
+    } })
+    const w = await render()
+    expect(w.get('[data-test=goal-count]').classes()).toContain('active')
+    expect(w.get('[data-test=target-count]').element.value).toBe('2')
+    expect(w.get('[data-test=unit-week]').classes()).toContain('active')
+  })
+})
