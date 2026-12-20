@@ -66,6 +66,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/prices-business-groups` | `origin/develop` | 12/19 유저테스트 절약 정보 3: 착한가격 가게 업종을 묶어서 고르기 (미용업·이용업 → 이·미용 등, 원본 업종은 그대로) | [#25](https://github.com/kkotburi/moi/pull/25) |
 | `feat/prices-history-chart` | `origin/develop` | 12/19 유저테스트 절약 정보 1: 생필품 조사일별 가격을 선그래프로 (라이브러리 없이 SVG) | [#26](https://github.com/kkotburi/moi/pull/26) |
 | `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
+| `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
 
 ## 구성
 
@@ -149,7 +150,8 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
   - 지금 문항은 축마다 왼쪽·오른쪽 글자 문항을 3개씩 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다. 점수가 같으면 그 축의 첫 문항 답으로 정합니다.
   - 문항을 고치면 `python manage.py test surveys`가 축마다 6문항·3:3 균형인지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
-- **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
+- **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
+- **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않고, 계산 함수만 AI 코치의 `simulate_saving`이 씁니다. 앱을 정리할지는 팀 확인 중입니다.
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
 - **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
@@ -185,7 +187,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 기능 | 방식 | 주소 |
 |---|---|---|
 | 회원가입 / 로그인 / 로그아웃 | POST | `accounts/signup/` `accounts/login/` `accounts/logout/` |
-| 내 정보·프로필 수정 | GET, PATCH | `accounts/user/` |
+| 내 정보·프로필 수정 (고정비 카테고리 `fixed_cost_codes` 포함) | GET, PATCH | `accounts/user/` |
 | 비밀번호 변경 | POST | `accounts/password/change/` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
