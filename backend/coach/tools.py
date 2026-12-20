@@ -250,7 +250,7 @@ def simulate_challenge_rule(user, ctx, category, rule_type, rule_value, days=30)
         raise ToolError('rule_value 는 정수여야 해요.')
     start, end = _period(days)
     baseline = rules.ledger_baseline(user, found, start, end)
-    ranges = rules.rule_ranges(baseline)
+    ranges = rules.rule_ranges(baseline, user)
     r = ranges[rule_type]
     if not r['available']:
         raise ToolError(r['reason'])

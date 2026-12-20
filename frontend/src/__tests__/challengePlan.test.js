@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+const auth = { user: null }
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/api/ledger', () => ({ fetchCategories: vi.fn() }))
 vi.mock('@/api/challenges', () => ({ previewRule: vi.fn(), fetchChallenges: vi.fn() }))
 
@@ -42,6 +44,7 @@ async function render() {
 
 describe('시뮬레이션 (규칙)', () => {
   beforeEach(() => {
+    auth.user = null // 고정비 기본값(통신·구독)
     vi.clearAllMocks()
     vi.useRealTimers()
     fetchCategories.mockResolvedValue({ data: CATEGORIES })
@@ -104,10 +107,20 @@ describe('시뮬레이션 (규칙)', () => {
     expect(w.find('[data-test=fixed-cost-note]').exists()).toBe(false)
     await w.get('[data-test=fixed-telecom]').trigger('click')
     await flushPromises()
-    expect(w.get('[data-test=fixed-cost-note]').text()).toContain('요금제·구독을 바꿔야')
+    expect(w.get('[data-test=fixed-cost-note]').text()).toContain('요금제·계약을 바꿔야')
+    expect(w.find('[data-test=fixed-setting-link]').exists()).toBe(true) // 가계부에서 바꾸기
     expect(previewRule).toHaveBeenCalledTimes(2) // 통신으로 계산 요청을 보내지 않음
     await w.findAll('.chip').find((c) => c.text() === '외식').trigger('click')
     expect(w.find('[data-test=fixed-cost-note]').exists()).toBe(false)
+  })
+
+  it('내가 고정비로 고른 카테고리만 잠금 칩이 됨 (가계부 설정)', async () => {
+    auth.user = { fixed_cost_codes: ['eating_out'] }
+    previewRule.mockResolvedValue({ data: base() })
+    const w = await render()
+    expect(w.find('[data-test=fixed-eating_out]').exists()).toBe(true)
+    expect(w.find('[data-test=fixed-telecom]').exists()).toBe(false)
+    expect(w.findAll('.chip:not(.chip-fixed)').map((c) => c.text())).toEqual(['카페·간식', '통신'])
   })
 
   it('목표 옆에 지금 수준을 보여 주고, 숫자 칸에 쓴 값은 범위·단위에 맞춰 계산함', async () => {
