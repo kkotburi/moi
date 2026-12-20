@@ -11,7 +11,7 @@
 
 ### 브랜치 생성 원칙
 
-- **기준 브랜치**는 `develop`이다. 현재 저장소에 있는 `master`의 운영 용도는 미정이며, 작업 브랜치의 시작점과 일반 PR의 대상은 `develop`으로 둔다.
+- **기준 브랜치**는 `develop`이다. 작업 브랜치의 시작점과 일반 PR의 대상은 `develop`으로 둔다. `master`는 **최종 제출 브랜치**로, 발표 전날 `develop`을 `master`에 한 번 병합한다 (12/19 회의 결정). 평소 작업이나 PR 대상으로 쓰지 않는다.
 - 작업을 시작하기 전에 담당자와 변경 범위를 공유하고, 겹치는 파일이나 API·스키마 변경이 있으면 먼저 조율한다. 브랜치는 **기능·주제 단위**로 만들고, 같은 주제의 후속 작업은 병합된 뒤에도 그 브랜치에서 이어 한다. 이어 쓸 때는 먼저 `git merge origin/develop`으로 최신화하며, 주제가 끝나면 브랜치를 삭제한다.
 - 브랜치 이름은 `<type>/<scope>-<topic>`으로 정한다. 영문 소문자와 하이픈으로 주제를 드러내며, `update`처럼 막연한 단어는 피한다. 만들기 전에 [브랜치 표](#제출-증빙과-종료-점검)에서 같은 주제의 브랜치가 있는지 확인해 있으면 이어 쓰고, 삭제한 이름은 다른 주제에 다시 쓰지 않는다. 이슈가 있으면 PR에 연결한다.
 - 작업 트리가 깨끗한 상태에서 새 주제를 시작할 때 아래 순서로 브랜치를 만든다. 기존 변경이 있으면 먼저 소속 작업을 확인하고 보존한다.
@@ -51,7 +51,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | 브랜치 | 분기 기준 | 현재 확인된 용도 | PR |
 |---|---|---|---|
 | `develop` | 기존 브랜치 | GitHub 기본 브랜치. 합의안의 통합 대상 | — |
-| `master` | 미정 | 기존 원격 추적 브랜치에서 확인. 운영 용도 미정 | — |
+| `master` | 기존 브랜치 | 최종 제출 브랜치. 발표 전날 `develop`을 병합 (12/19 회의 결정) | — |
 | `docs/git-workflow` | `origin/develop` | Git 협업 규칙과 AGENTS.md 작업 지침 문서화, 주제 단위 브랜치 규칙 정리 | [#1](https://github.com/kkotburi/moi/pull/1), [후속 PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fgit-workflow) |
 | `docs/git-branch-log` | `origin/develop` | 브랜치 표 갱신 규칙 정리와 #1 기록 추가 | [#2](https://github.com/kkotburi/moi/pull/2) |
 | `fix/simulation-list-requests` | `origin/develop` | 시뮬레이션 계산·저장 일치와 절약·증가 표시, 목록 페이지 이동, 요청 중복·실패 처리 | [#4](https://github.com/kkotburi/moi/pull/4) |
@@ -60,10 +60,12 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
+| `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
 | `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
 | `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
+| `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
 
 ## 구성
 

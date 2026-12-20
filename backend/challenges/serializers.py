@@ -3,7 +3,9 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
-from common.limits import MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_DESCRIPTION_LENGTH, MAX_MEMBERS, MAX_POST_LENGTH
+from common.limits import (
+    MAX_AMOUNT, MAX_CHALLENGE_DAYS, MAX_DESCRIPTION_LENGTH, MAX_MEMBERS, MAX_POST_LENGTH, MAX_TARGET_COUNT,
+)
 
 from accounts.serializers import UserBriefSerializer
 from ledger.models import Category
@@ -11,6 +13,14 @@ from ledger.models import Category
 from .models import Challenge, ChallengeComment, ChallengePost, Membership
 from .rules import CHALLENGE_DAYS, RULE_TYPES, fixed_cost_error, rule_text, rule_value_error
 from .services import active_memberships, is_active_member
+
+
+COUNT_UNIT_TEXT = {'day': '하루', 'week': '일주일에', 'total': '기간 동안'}
+
+
+def count_goal_text(count, unit):
+    """'일주일에 3회 이하'처럼 목표 횟수를 문장으로"""
+    return f'{COUNT_UNIT_TEXT[unit]} {count}회 이하'
 
 
 def _count(obj, annotated, related):
@@ -35,6 +45,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'creator', 'title', 'category', 'category_name', 'what', 'description',
             'start_on', 'end_on', 'duration_days', 'status', 'target_amount', 'target_text',
+            'target_count', 'target_count_unit',
             'max_members', 'is_recruiting', 'is_solo', 'member_count', 'like_count', 'post_count',
             'is_member', 'is_liked', 'rule_type', 'rule_value', 'rule_text', 'created_at', 'updated_at',
         )
@@ -43,6 +54,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
             'description': {'max_length': MAX_DESCRIPTION_LENGTH},
             'max_members': {'min_value': 1, 'max_value': MAX_MEMBERS},
             'target_amount': {'max_value': MAX_AMOUNT},
+            'target_count': {'max_value': MAX_TARGET_COUNT},
         }
 
     def get_category_name(self, obj):
@@ -110,6 +122,26 @@ class ChallengeSerializer(serializers.ModelSerializer):
         if not attrs.get('target_text', '').strip():
             attrs['target_text'] = text[:100]
 
+    def _validate_goal(self, attrs):
+        """목표는 금액과 횟수 중 하나만 (12/19 회의). 횟수는 기준(하루·일주일·기간 전체)과 함께.
+        목표 횟수가 있으면 '일주일에 3회 이하' 같은 설명을 target_text에 채워 카드·상세·AI가 그대로 씀"""
+        def current(field):
+            return attrs[field] if field in attrs else getattr(self.instance, field, None)
+
+        amount, count = current('target_amount'), current('target_count')
+        unit = current('target_count_unit') or ''
+        if amount is not None and count is not None:
+            raise serializers.ValidationError({'target_count': '목표는 금액과 횟수 중 하나만 정해 주세요.'})
+        if count is None:
+            if unit:
+                attrs['target_count_unit'] = ''
+            if self.instance and self.instance.target_count is not None and 'target_count' in attrs:
+                attrs['target_text'] = ''  # 횟수 목표를 지우면 자동으로 채웠던 설명도 지움
+            return
+        if not unit:
+            raise serializers.ValidationError({'target_count_unit': '횟수 기준(하루·일주일·기간 전체)을 골라 주세요.'})
+        attrs['target_text'] = count_goal_text(count, unit)
+
     def _validate_solo(self, attrs):
         """혼자 하기: 모집하지 않고 정원 1명. 함께 → 혼자는 다른 활동 멤버가 없을 때만"""
         was_solo = bool(self.instance and self.instance.is_solo)
@@ -143,6 +175,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         self._validate_category(attrs)
         self._validate_start(attrs)
         self._validate_rule(attrs)
+        self._validate_goal(attrs)
         self._validate_solo(attrs)
         start = attrs.get('start_on', getattr(self.instance, 'start_on', None))
         end = attrs.get('end_on', getattr(self.instance, 'end_on', None))
