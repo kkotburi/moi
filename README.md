@@ -60,6 +60,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
+| `fix/prices-survey-dates` | `origin/develop` | 참가격 2주 조사일 대응(가격 없는 날 건너뜀), 가계동향 통계표 DT_1L9U105로 교체, `load_sample --clear-data` | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fprices-survey-dates) |
 
 ## 구성
 
@@ -254,7 +255,7 @@ python -X utf8 manage.py collect_data
 |---|---|---|
 | `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 3개·문항 18개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
 | `import_shops [경로.csv] [--base-date 2026-09-30]` | 착한가격업소 CSV. 메뉴 가격이 범위면 낮은 값, '시가'면 제외. 다시 넣어도 중복 없음 | GoodPriceShop, ShopMenu |
-| `fetch_prices [--weeks 2] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
+| `fetch_prices [--weeks 4] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
 | `fetch_price_index [--months 25]` | 소비자물가지수 901Y009 월별 | PriceIndex |
 | `fetch_household [--check]` | 가구원수별 월평균 지출 (1·2·3인, 묶음표에 있는 항목만) | HouseholdSpending |
 
