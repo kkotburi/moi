@@ -202,6 +202,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 내 정보·프로필 수정 (고정비 카테고리 `fixed_cost_codes` 포함) | GET, PATCH | `accounts/user/` |
 | 비밀번호 변경 | POST | `accounts/password/change/` |
 | 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
+| 탈퇴 전 비밀번호 확인 (본문 `password`, 맞으면 204·틀리면 400, 분당 5회) | POST | `accounts/password/check/` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
 | 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |

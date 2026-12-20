@@ -1,8 +1,8 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { changePassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
+import { changePassword, checkPassword as verifyPassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
 import { errorMessage } from '@/utils/error'
 import { nextPath } from '@/utils/nextPath'
 import PageHeader from '@/components/PageHeader.vue'
@@ -23,6 +23,7 @@ const profile = reactive({
 })
 const passwords = reactive({ old_password: '', new_password1: '', new_password2: '' })
 const withdrawPassword = ref('')
+const withdrawReady = ref(false) // 비밀번호가 맞는 것을 확인해야 탈퇴 버튼이 켜짐 (12/19 유저테스트 프로필 9)
 const message = ref({ avatar: '', profile: '', password: '', withdraw: '' })
 const failed = ref({ avatar: false, profile: false, password: false, withdraw: false }) // 알림을 빨간색(오류)으로 보일지
 const busy = ref('') // 보내는 중인 양식 ('avatar' | 'profile' | 'password' | 'withdraw'), 중복 제출 방지
@@ -108,14 +109,27 @@ const doSavePassword = () => send('password', async () => {
   Object.assign(passwords, { old_password: '', new_password1: '', new_password2: '' })
 })
 
+watch(withdrawPassword, () => {
+  withdrawReady.value = false
+  message.value.withdraw = ''
+})
+
+function confirmPassword() {
+  if (!withdrawPassword.value) return warn('withdraw', '비밀번호를 입력해 주세요.')
+  const typed = withdrawPassword.value
+  return send('withdraw', async () => {
+    await verifyPassword(typed)
+    if (withdrawPassword.value === typed) withdrawReady.value = true // 확인하는 사이 고쳤으면 다시 확인
+  })
+}
+
 async function onWithdraw() {
   const notice = [
     '탈퇴하면 가계부·글·댓글이 모두 지워지고 되돌릴 수 없어요.',
     '내가 만든 챌린지는 가장 먼저 들어온 멤버에게 방장이 넘어가요. (멤버가 없으면 삭제)',
     '탈퇴할까요?',
   ].join('\n')
-  if (!withdrawPassword.value) return warn('withdraw', '비밀번호를 입력해 주세요.')
-  if (busy.value || !confirm(notice)) return
+  if (!withdrawReady.value || busy.value || !confirm(notice)) return
   await send('withdraw', async () => {
     await auth.withdraw(withdrawPassword.value)
     alert('탈퇴했어요. 그동안 이용해 주셔서 감사합니다.')
@@ -186,9 +200,11 @@ async function onWithdraw() {
 
       <div class="card border-danger"><div class="card-body">
         <h6 class="fw-bold text-danger mb-3">회원탈퇴</h6>
-        <form class="d-flex gap-2" novalidate @submit.prevent="onWithdraw">
-          <input v-model="withdrawPassword" type="password" class="form-control" placeholder="비밀번호 확인" />
-          <button type="submit" class="btn btn-outline-danger text-nowrap" :disabled="!!busy || !withdrawPassword">탈퇴</button>
+        <p class="small text-secondary mb-2">비밀번호를 확인하면 탈퇴 버튼을 누를 수 있어요.</p>
+        <form class="d-flex gap-2" novalidate @submit.prevent="confirmPassword">
+          <input v-model="withdrawPassword" type="password" class="form-control" placeholder="현재 비밀번호" autocomplete="current-password" data-test="withdraw-password" />
+          <button type="submit" class="btn btn-outline-secondary text-nowrap" :disabled="!!busy || withdrawReady" data-test="withdraw-check">{{ withdrawReady ? '확인됨' : '확인' }}</button>
+          <button type="button" class="btn btn-outline-danger text-nowrap" :disabled="!!busy || !withdrawReady" data-test="withdraw" @click="onWithdraw">탈퇴</button>
         </form>
         <div v-if="message.withdraw" class="alert alert-danger small py-2 mt-2 mb-0" role="alert">{{ message.withdraw }}</div>
       </div></div>

@@ -8,6 +8,8 @@ export const logout = () => client.post('/accounts/logout/')
 export const fetchMe = () => client.get('/accounts/user/')
 export const updateMe = (data) => client.patch('/accounts/user/', data)
 export const changePassword = (data) => client.post('/accounts/password/change/', data)
+// 탈퇴 전 비밀번호 확인: 맞으면 204, 틀리면 400
+export const checkPassword = (password) => client.post('/accounts/password/check/', { password })
 export const withdraw = (password) => client.delete('/accounts/withdraw/', { data: { password } })
 // 프로필 사진: 서버가 256px JPEG로 다시 저장해서 { avatar: 주소 } 를 돌려줌
 export function uploadAvatar(file) {
