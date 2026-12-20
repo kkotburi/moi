@@ -75,6 +75,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/surveys-guest-quiz` | `origin/fix/challenges-rules-validation` | 12/19 회의 유저 2: 로그인 없이 간이 검사(결과만 계산), 가입하면 결과 저장하고 홈으로 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#19](https://github.com/kkotburi/moi/pull/19) |
 | `feat/surveys-15-questions` | `origin/fix/challenges-rules-validation` | 12/19 회의 MBTI 2: 간이 검사 18 → 15문항(축마다 5개라 50%가 나오지 않음), 기존 DB 전환 마이그레이션 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#23](https://github.com/kkotburi/moi/pull/23) |
 | `refactor/ledger-sample-data` | `origin/fix/challenges-rules-validation` | 12/19 회의 반영: `load_sample`에서 예시 가게·커뮤니티 글·저장한 시뮬레이션을 빼고 카테고리 없는 챌린지를 바꿈 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#24](https://github.com/kkotburi/moi/pull/24) |
+| `feat/accounts-profile-image` | `origin/feat/ledger-fixed-cost-categories` | 12/19 회의 프로필 6: 프로필 사진 올리기·지우기(Pillow로 256px JPEG 재저장), 아바타에 사진 표시 (마이그레이션 순서 때문에 #16 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#22](https://github.com/kkotburi/moi/pull/22) |
 
 ## 구성
 
@@ -201,6 +202,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
+| 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |
 | 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
 | 게시글 좋아요 / 댓글 | POST, DELETE / GET, POST, DELETE | `posts/{id}/likes/` `posts/{id}/comments/` `…/comments/{cid}/` |
 | 카테고리 | GET | `categories/` |
@@ -341,7 +343,7 @@ python -X utf8 manage.py loaddata good_price_shops
 | `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
 | `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
 
-그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다.
+그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
 
 **2. 화면 빌드**
 

@@ -9,6 +9,13 @@ export const fetchMe = () => client.get('/accounts/user/')
 export const updateMe = (data) => client.patch('/accounts/user/', data)
 export const changePassword = (data) => client.post('/accounts/password/change/', data)
 export const withdraw = (password) => client.delete('/accounts/withdraw/', { data: { password } })
+// 프로필 사진: 서버가 256px JPEG로 다시 저장해서 { avatar: 주소 } 를 돌려줌
+export function uploadAvatar(file) {
+  const body = new FormData()
+  body.append('avatar', file)
+  return client.put('/accounts/avatar/', body)
+}
+export const deleteAvatar = () => client.delete('/accounts/avatar/')
 
 export const fetchProfile = (username) => client.get(`/profiles/${username}/`)
 export const follow = (username) => client.post(`/profiles/${username}/follow/`)

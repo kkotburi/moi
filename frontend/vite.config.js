@@ -11,6 +11,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://127.0.0.1:8000',
+      '/media': 'http://127.0.0.1:8000', // 프로필 사진
     },
   },
   // npm test (Vitest): 브라우저 없이 화면 부품·도우미 함수를 확인

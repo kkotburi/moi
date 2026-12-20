@@ -111,6 +111,9 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+# 올린 파일(프로필 사진). 개발 서버(DEBUG)에서만 Django가 내줌 — 배포할 때는 웹 서버가 MEDIA_ROOT 를 /media/ 로 내줘야 함
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 # ---- 배포
 # 화면(Vue 빌드)을 API와 다른 주소에서 띄울 때 그 주소를 허용 (예: https://moi.example.com)
