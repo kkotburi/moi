@@ -67,6 +67,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/prices-history-chart` | `origin/develop` | 12/19 유저테스트 절약 정보 1: 생필품 조사일별 가격을 선그래프로 (라이브러리 없이 SVG) | [#26](https://github.com/kkotburi/moi/pull/26) |
 | `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
 | `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
+| `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
 
 ## 구성
 

@@ -7,7 +7,7 @@ from django.utils import timezone
 class Challenge(models.Model):
     """사용자가 만드는 절약 챌린지 = 모임
 
-    양식: 제목, 카테고리, 무엇을, 얼마동안(시작일~종료일), 얼마나(목표 금액·설명), 모임 설정(정원·모집 여부)
+    양식: 제목, 카테고리, 무엇을, 얼마동안(시작일~종료일), 얼마나(목표 금액 또는 목표 횟수 중 하나), 모임 설정(정원·모집 여부)
     """
     creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='created_challenges')
     title = models.CharField(max_length=50)
@@ -21,6 +21,13 @@ class Challenge(models.Model):
     end_on = models.DateField('종료일')
     target_amount = models.PositiveIntegerField('얼마나 (원)', null=True, blank=True)
     target_text = models.CharField('얼마나 (설명)', max_length=100, blank=True, help_text='예: 주 3회 이하')
+    # 목표 횟수 (12/19 회의: 금액과 횟수 중 하나를 고름). 기준은 하루·일주일·기간 전체
+    target_count = models.PositiveSmallIntegerField('얼마나 (횟수)', null=True, blank=True)
+    target_count_unit = models.CharField('횟수 기준', max_length=10, blank=True, choices=[
+        ('day', '하루'),
+        ('week', '일주일'),
+        ('total', '기간 전체'),
+    ])
     # 모임 설정
     max_members = models.PositiveSmallIntegerField(null=True, blank=True, help_text='비우면 정원 없음')
     is_recruiting = models.BooleanField(default=True)
