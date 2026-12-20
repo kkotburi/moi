@@ -64,6 +64,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
 | `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
 | `feat/prices-business-groups` | `origin/develop` | 12/19 유저테스트 절약 정보 3: 착한가격 가게 업종을 묶어서 고르기 (미용업·이용업 → 이·미용 등, 원본 업종은 그대로) | [#25](https://github.com/kkotburi/moi/pull/25) |
+| `feat/prices-history-chart` | `origin/develop` | 12/19 유저테스트 절약 정보 1: 생필품 조사일별 가격을 선그래프로 (라이브러리 없이 SVG) | [#26](https://github.com/kkotburi/moi/pull/26) |
 
 ## 구성
 
@@ -134,7 +135,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 6 | **간이 검사**로 MBTI 판단 | `surveys` | `/mbti/quiz` |
 | 7 | **시뮬레이션**: 카테고리 하나에 규칙 하나를 정하면, 지난 기간 가계부(또는 간편 입력)로 얼마를 아낄 수 있는지 금액으로 계산 | `challenges` | `/challenges/plan` |
 | 8 | **챌린지**: 개인 생성(제목·카테고리·무엇을·얼마동안·얼마나·모임 설정), 모임 참여, 멤버만 글쓰기, 댓글은 누구나, **AI 관련성 판단**, 기본 추천 | `challenges` | `/challenges` |
-| 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 변화, 더 싼 비슷한 상품 | `prices` | `/products` |
+| 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 가격 선그래프, 더 싼 비슷한 상품 | `prices` | `/products` |
 | 데이터 | **착한가격 식당 찾기**: 시도(여러 개)·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
 | 데이터 | **또래 소비 비교**(같은 가구원 수 평균), **나의 물가상승률** | `stats` | `/analysis` |
 | AI | **AI 소비 코치**: 질문하면 AI가 필요한 데이터를 골라 찾아보고 답함 (RAG + Agent) | `coach` | `/coach` |
