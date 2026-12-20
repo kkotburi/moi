@@ -76,7 +76,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/surveys-15-questions` | `origin/fix/challenges-rules-validation` | 12/19 회의 MBTI 2: 간이 검사 18 → 15문항(축마다 5개라 50%가 나오지 않음), 기존 DB 전환 마이그레이션 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#23](https://github.com/kkotburi/moi/pull/23) |
 | `refactor/ledger-sample-data` | `origin/fix/challenges-rules-validation` | 12/19 회의 반영: `load_sample`에서 예시 가게·커뮤니티 글·저장한 시뮬레이션을 빼고 카테고리 없는 챌린지를 바꿈 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#24](https://github.com/kkotburi/moi/pull/24) |
 | `feat/accounts-profile-image` | `origin/feat/ledger-fixed-cost-categories` | 12/19 회의 프로필 6: 프로필 사진 올리기·지우기(Pillow로 256px JPEG 재저장), 아바타에 사진 표시 (마이그레이션 순서 때문에 #16 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#22](https://github.com/kkotburi/moi/pull/22) |
-| `fix/frontend-audit-1220` | `origin/fix/challenges-rules-validation` | 12/20 전체 점검 반영: 직접 만든 챌린지의 성공 캘린더, 챌린지·로그인 화면 오류와 불편한 점 수정, 줄이기 안내 통일, 커뮤니티 fixture (열려 있는 #11~#26을 모두 합친 위에서 작업, 앞 PR이 모두 병합된 뒤 마지막에 병합) | [PR 검색](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-audit-1220) |
+| `fix/frontend-audit-1220` | `origin/fix/challenges-rules-validation` | 12/20 전체 점검 반영: 직접 만든 챌린지의 성공 캘린더, 챌린지·로그인 화면 오류와 불편한 점 수정, 줄이기 안내 통일, 커뮤니티 fixture (열려 있는 #11~#26을 모두 합친 위에서 작업, 앞 PR이 모두 병합된 뒤 마지막에 병합) | [#27](https://github.com/kkotburi/moi/pull/27) |
 
 ## 구성
 
