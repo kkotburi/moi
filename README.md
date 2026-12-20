@@ -60,6 +60,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
 | `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
 | `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
+| `feat/prices-history-chart` | `origin/develop` | 12/19 유저테스트 절약 정보 1: 생필품 조사일별 가격을 선그래프로 (라이브러리 없이 SVG) | [#26](https://github.com/kkotburi/moi/pull/26) |
 | `feat/prices-business-groups` | `origin/develop` | 12/19 유저테스트 절약 정보 3: 착한가격 가게 업종을 묶어서 고르기 (미용업·이용업 → 이·미용 등, 원본 업종은 그대로) | [#25](https://github.com/kkotburi/moi/pull/25) |
 | `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
@@ -145,7 +146,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 6 | **간이 검사**로 MBTI 판단 (로그인 없이도 해 보고, 가입하면 결과 저장) | `surveys` | `/mbti/quiz` |
 | 7 | **시뮬레이션**: 카테고리 하나에 규칙 하나를 정하면, 지난 기간 가계부(또는 간편 입력)로 얼마를 아낄 수 있는지 금액으로 계산 | `challenges` | `/challenges/plan` |
 | 8 | **챌린지**: 개인 생성(제목·카테고리·무엇을·얼마동안·얼마나·모임 설정), 모임 참여, 멤버만 글쓰기, 댓글은 누구나, **AI 관련성 판단**, 기본 추천 | `challenges` | `/challenges` |
-| 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 변화, 더 싼 비슷한 상품 | `prices` | `/products` |
+| 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 가격 선그래프, 더 싼 비슷한 상품 | `prices` | `/products` |
 | 데이터 | **착한가격 식당 찾기**: 시도(여러 개)·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
 | 데이터 | **또래 소비 비교**(같은 가구원 수 평균), **나의 물가상승률** | `stats` | `/analysis` |
 | AI | **AI 소비 코치**: 질문하면 AI가 필요한 데이터를 골라 찾아보고 답함 (RAG + Agent) | `coach` | `/coach` |

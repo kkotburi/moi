@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchProduct } from '@/api/prices'
 import DataSource from '@/components/DataSource.vue'
+import PriceLineChart from '@/components/PriceLineChart.vue'
 import { won } from '@/utils/format'
 import { useLoader } from '@/composables/useLoader'
 
@@ -21,7 +22,6 @@ watch(() => route.params.id, async (id) => {
 }, { immediate: true })
 
 const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${product.unit}당`)
-const maxHistory = () => Math.max(...data.value.history.map((h) => h.price), 1)
 </script>
 
 <template>
@@ -63,14 +63,8 @@ const maxHistory = () => Math.max(...data.value.history.map((h) => h.price), 1)
         </div></div>
 
         <div class="card"><div class="card-body">
-          <h6 class="fw-bold">조사일별 가격 (매장 종류별 중간 가격 중 최저)</h6>
-          <div v-for="h in data.history" :key="h.surveyed_on" class="d-flex align-items-center gap-2 small mb-1">
-            <span style="width: 90px">{{ h.surveyed_on }}</span>
-            <div class="progress flex-grow-1" style="height: 8px">
-              <div class="progress-bar bg-success" :style="{ width: `${(h.price / maxHistory()) * 100}%` }"></div>
-            </div>
-            <span style="width: 80px" class="text-end">{{ won(h.price) }}</span>
-          </div>
+          <h6 class="fw-bold">조사일별 가격 <span class="small text-secondary fw-normal">매장 종류별 중간 가격 중 가장 싼 값</span></h6>
+          <PriceLineChart :points="data.history" />
           <p v-if="!data.history.length" class="small text-secondary mb-0">기록이 없어요.</p>
         </div></div>
       </div>
