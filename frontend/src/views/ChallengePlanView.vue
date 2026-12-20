@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { fetchCategories } from '@/api/ledger'
 import { fetchChallenges, previewRule } from '@/api/challenges'
 import PageHeader from '@/components/PageHeader.vue'
@@ -10,6 +11,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import DataSource from '@/components/DataSource.vue'
 import ChallengeCreatePanel from '@/components/ChallengeCreatePanel.vue'
 import { addDays, percent, today, won } from '@/utils/format'
+import { isFixedCost } from '@/utils/categories'
 import { useLoader } from '@/composables/useLoader'
 
 // 카테고리 하나에 규칙 하나를 정하면 예상 절약액을 서버가 계산합니다. (금액 계산은 화면에서 하지 않음)
@@ -21,8 +23,11 @@ const RULES = [
 const PREVIEW_DELAY = 300
 
 const route = useRoute()
+const auth = useAuthStore()
 const period = reactive({ start: addDays(today(), -29), end: today() })
-const categories = ref([])
+const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
+const fixedCategories = ref([]) // 내가 정한 고정비 (기본 통신·구독): 칩은 보이되 누르면 안내만
+const fixedNotice = ref('') // 누른 고정비 카테고리 이름
 const categoryId = ref(null)
 const mode = ref('ledger') // 'ledger' 내역 기반 | 'quick' 간편 입력
 const quick = reactive({ daily_count: 1, unit_price: 5000 })
@@ -31,7 +36,7 @@ const ruleValue = ref(0)
 
 const base = ref(null) // 기준 데이터·선택 범위·비교 (규칙 없이 받은 응답)
 const result = ref(null)
-const joinable = ref([])
+const joinableAll = ref([]) // 이 카테고리의 모집 중 챌린지 (멤버 많은 순)
 const creating = ref(null) // 챌린지 만들기를 연 때의 요청 본문 (규칙이 바뀌면 닫음)
 
 const { error: categoryError, run: runCategories } = useLoader('카테고리를 불러오지 못했어요.')
@@ -42,13 +47,50 @@ const { run: runJoinable } = useLoader()
 const category = computed(() => categories.value.find((c) => c.id === categoryId.value))
 const ranges = computed(() => base.value?.ranges || {})
 const range = computed(() => ranges.value[ruleType.value])
-const observedLabel = computed(() => (base.value?.baseline.source === 'quick' ? '입력값' : '관측'))
+const observedLabel = computed(() => (base.value?.baseline.source === 'quick' ? '입력값' : '내 기록'))
+// 하루 1건이 안 되면 '하루 0.77건'보다 '주 5.4건'이 와닿음
+const frequencyText = computed(() => {
+  const daily = Number(base.value?.baseline.daily_count) || 0
+  if (daily > 0 && daily < 1) return `주 ${Math.round(daily * 7 * 10) / 10}건`
+  return `하루 ${daily}건`
+})
+const showMonthly = computed(() => base.value?.days !== 30) // 30일이면 '30일 환산'이 같은 숫자
 const currentRule = computed(() => RULES.find((r) => r.type === ruleType.value))
 const valueText = computed(() =>
   currentRule.value?.unit === '회'
     ? (ruleValue.value === 0 ? '결제 없는 날' : `하루 ${ruleValue.value}회`)
     : won(ruleValue.value),
 )
+// 목표 옆에 '지금은 얼마인지'를 같은 단위로 보여 줌
+const currentLevelText = computed(() => {
+  const b = base.value?.baseline
+  if (!b) return ''
+  if (ruleType.value === 'max_unit_price') return b.unit_price === null ? '' : `결제 1건 평균 ${won(b.unit_price)}`
+  if (ruleType.value === 'max_count') return frequencyText.value
+  // 하루 지출 상한은 쓴 날에 적용되므로 '결제한 날' 평균으로 (안 쓴 날까지 나누면 목표보다 작게 보임)
+  if (ruleType.value === 'max_daily_amount') return `결제한 날 평균 ${won(Math.round(b.base_cost / Math.max(1, b.active_days || base.value.days) / 100) * 100)}`
+  return ''
+})
+// 목표 문장: '결제 1건 3,000원 이하', '하루 결제 1회 이하', '매일 결제 없는 날'
+const noPayment = computed(() => ruleType.value === 'max_count' && ruleValue.value === 0)
+const goalPrefix = computed(() => (noPayment.value ? '매일' : {
+  max_unit_price: '결제 1건', max_count: '하루 결제', max_daily_amount: '하루 지출',
+}[ruleType.value] || ''))
+const goalValueText = computed(() => (ruleType.value === 'max_count' && !noPayment.value ? `${ruleValue.value}회` : valueText.value))
+const goalSuffix = computed(() => (noPayment.value ? '' : '이하'))
+
+// 시뮬레이션한 목표와 비슷한 챌린지부터: 같은 규칙 → 목표 값이 가까운 순 → 멤버 많은 순 (이미 참여한 것은 뺌)
+const joinable = computed(() => {
+  const target = Number(ruleValue.value) || 0
+  const score = (c) => (c.rule_type === ruleType.value ? Math.abs((c.rule_value ?? 0) - target) : Infinity)
+  return joinableAll.value
+    .filter((c) => !c.is_member)
+    .map((c, i) => ({ c, i, s: score(c) }))
+    .sort((a, b) => (a.s === b.s ? a.i - b.i : a.s - b.s))
+    .slice(0, 3)
+    .map(({ c, s }) => ({ challenge: c, sameRule: s !== Infinity }))
+})
+const sameRuleCount = computed(() => joinable.value.filter((j) => j.sameRule).length)
 
 function requestBody(withRule) {
   const body = { category: categoryId.value, start: period.start, end: period.end }
@@ -86,7 +128,7 @@ function pickRule() {
   if (!usable(ruleType.value)) ruleType.value = RULES.find((r) => usable(r.type))?.type || ''
   if (!ruleType.value) return
   const r = range.value
-  const fits = ruleValue.value >= r.min && ruleValue.value <= r.max && (ruleValue.value - r.min) % r.step === 0
+  const fits = ruleValue.value !== null && ruleValue.value >= r.min && ruleValue.value <= r.max && (ruleValue.value - r.min) % r.step === 0
   if (!fits) ruleValue.value = middle(r)
   loadResult()
 }
@@ -123,22 +165,47 @@ function onSlide() {
   schedule()
 }
 
+// 숫자 칸에 직접 쓴 값은 범위 안, 단위(step)에 맞게 고친 뒤 계산
+function onTyped(event) {
+  const r = range.value
+  if (!r) return
+  const n = event.target.value === '' ? NaN : Number(event.target.value)
+  const snapped = Number.isFinite(n) ? r.min + Math.round((n - r.min) / r.step) * r.step : middle(r)
+  ruleValue.value = Math.min(r.max, Math.max(r.min, snapped))
+  event.target.value = ruleValue.value // 고친 값이 같아도 칸에 보이게
+  onSlide()
+}
+
+function chooseCategory(c) {
+  fixedNotice.value = ''
+  categoryId.value = c.id
+}
+
 async function loadJoinable() {
   const res = await runJoinable(() => fetchChallenges({ category: categoryId.value, recruiting: true, ordering: 'members' }))
-  joinable.value = res ? res.data.results.slice(0, 3) : []
+  joinableAll.value = res ? res.data.results : []
 }
 
 async function loadCategories() {
   const res = await runCategories(() => fetchCategories())
   if (!res) return
-  categories.value = res.data
+  // 고정비는 결제 습관 규칙으로 줄지 않아 고를 수 없음 (칩을 누르면 안내만, 12/19 회의 4번).
+  // 어떤 카테고리가 고정비인지는 가계부에서 내가 정함 (12/20 결정)
+  categories.value = res.data.filter((c) => !isFixedCost(c.code, auth.user))
+  fixedCategories.value = res.data.filter((c) => isFixedCost(c.code, auth.user))
   const wanted = route.query.category
-  const found = res.data.find((c) => String(c.id) === wanted || c.code === wanted) || res.data.find((c) => c.code === 'cafe')
-  categoryId.value = (found || res.data[0])?.id ?? null
+  const fixedWanted = fixedCategories.value.find((c) => String(c.id) === wanted || c.code === wanted)
+  if (fixedWanted) fixedNotice.value = fixedWanted.name
+  const found = categories.value.find((c) => String(c.id) === wanted || c.code === wanted) || categories.value.find((c) => c.code === 'cafe')
+  categoryId.value = (found || categories.value[0])?.id ?? null
 }
 
 let quickTimer = null
-watch(() => [period.start, period.end, categoryId.value, mode.value], loadBase)
+watch(() => [period.start, period.end, categoryId.value, mode.value], (now, old) => {
+  // 카테고리가 바뀌면 앞 카테고리에서 정한 목표 값(예: 카페 3,600원)을 쓰지 않고 새 범위의 가운데 값으로
+  if (old && now[2] !== old[2]) ruleValue.value = null
+  loadBase()
+})
 watch(() => [quick.daily_count, quick.unit_price], () => {
   if (mode.value !== 'quick') return
   clearTimeout(quickTimer)
@@ -149,10 +216,8 @@ loadCategories()
 </script>
 
 <template>
-  <PageHeader title="챌린지 시뮬레이션" icon="bi-sliders"
-              subtitle="카테고리와 규칙을 정하면 지난 기간 지출을 기준으로 얼마를 아낄 수 있는지 계산해요">
-    <RouterLink to="/challenges/recommend" class="btn btn-outline-secondary"><i class="bi bi-stars me-1"></i>AI 챌린지 추천</RouterLink>
-  </PageHeader>
+  <PageHeader title="시뮬레이션" icon="bi-calculator"
+              subtitle="규칙 하나를 정하면 얼마를 아낄 수 있는지 계산해요" />
 
   <p v-if="categoryError" class="text-danger small">{{ categoryError }}</p>
 
@@ -166,7 +231,15 @@ loadCategories()
     </div>
     <div class="chips">
       <button v-for="c in categories" :key="c.id" type="button" class="chip" :class="{ active: categoryId === c.id }"
-              @click="categoryId = c.id">{{ c.name }}</button>
+              @click="chooseCategory(c)">{{ c.name }}</button>
+      <button v-for="c in fixedCategories" :key="c.id" type="button" class="chip chip-fixed" :class="{ active: fixedNotice === c.name }"
+              :data-test="`fixed-${c.code}`" @click="fixedNotice = c.name">
+        <i class="bi bi-lock me-1"></i>{{ c.name }}
+      </button>
+    </div>
+    <div v-if="fixedNotice" class="alert alert-secondary small py-2 mt-2 mb-0" role="status" data-test="fixed-cost-note">
+      <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice }}</strong>은 고정비로 정한 카테고리예요. 고정비는 요금제·계약을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
+      <RouterLink to="/ledger" class="ms-1" data-test="fixed-setting-link">가계부에서 고정비 바꾸기</RouterLink>
     </div>
     <div v-if="mode === 'quick'" class="row g-2 mt-2">
       <div class="col-sm-6">
@@ -198,24 +271,24 @@ loadCategories()
             <span class="badge text-bg-light">{{ observedLabel }} · {{ base.days }}일</span>
           </div>
           <p class="small text-secondary mb-3">{{ base.start }} ~ {{ base.end }} · {{ base.baseline.basis_label }}</p>
-          <div class="stat-label">기준 지출</div>
+          <div class="stat-label">이 기간 지출</div>
           <div class="stat-value mb-3" data-test="base-cost">{{ won(base.baseline.base_cost) }}</div>
           <dl class="row small mb-0">
             <dt class="col-6 text-secondary fw-normal">결제 건수</dt><dd class="col-6 text-end">{{ base.baseline.count }}건</dd>
-            <dt class="col-6 text-secondary fw-normal">하루 평균</dt><dd class="col-6 text-end">{{ base.baseline.daily_count }}건</dd>
+            <dt class="col-6 text-secondary fw-normal">결제 빈도</dt><dd class="col-6 text-end" data-test="frequency">{{ frequencyText }}</dd>
             <dt class="col-6 text-secondary fw-normal">결제 1건 평균</dt>
             <dd class="col-6 text-end">{{ base.baseline.unit_price === null ? '계산 불가' : won(base.baseline.unit_price) }}</dd>
           </dl>
-          <hr />
-          <div class="small">
-            <div class="fw-semibold mb-1">비슷한 가구와 비교</div>
-            <template v-if="base.comparison.available">
+          <!-- 비교할 통계가 있을 때만 -->
+          <template v-if="base.comparison.available">
+            <hr />
+            <div class="small" data-test="comparison">
+              <div class="fw-semibold mb-1">비슷한 가구와 비교</div>
               <div class="d-flex justify-content-between"><span>나 (30일 환산)</span><span>{{ won(base.comparison.my_monthly) }}</span></div>
               <div class="d-flex justify-content-between"><span>{{ base.comparison.household_size }}인 가구 월평균</span><span>{{ won(base.comparison.average) }}</span></div>
-              <p class="text-secondary mb-0 mt-1">{{ base.comparison.source }} {{ base.comparison.year }}년 · '{{ base.comparison.label }}' 항목 · 평균은 개인값이 아니에요</p>
-            </template>
-            <p v-else class="text-secondary mb-0" data-test="no-comparison">{{ base.comparison.message }}</p>
-          </div>
+              <p class="text-secondary mb-0 mt-1">{{ base.comparison.source }} {{ base.comparison.year }}년 · 평균은 개인값이 아니에요</p>
+            </div>
+          </template>
         </div></div>
       </div>
 
@@ -236,15 +309,27 @@ loadCategories()
           </EmptyState>
 
           <template v-else>
-            <div class="d-flex justify-content-between align-items-center">
-              <span class="fw-semibold">목표</span>
-              <span class="fs-5 fw-bold text-moi" data-test="rule-value">{{ valueText }}</span>
-            </div>
-            <input v-model.number="ruleValue" type="range" class="form-range" :min="range.min" :max="range.max" :step="range.step"
-                   :aria-label="currentRule.label" @input="onSlide" />
-            <div class="d-flex justify-content-between small text-secondary">
-              <span>{{ currentRule.unit === '회' ? `${range.min}회` : won(range.min) }}</span>
-              <span>{{ currentRule.unit === '회' ? `${range.max}회` : won(range.max) }}</span>
+            <div class="goal">
+              <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 mb-1">
+                <span class="fw-semibold">목표</span>
+                <span v-if="currentLevelText" class="small text-secondary" data-test="current-level">지금 {{ currentLevelText }}</span>
+              </div>
+              <p class="goal-sentence mb-2">
+                {{ goalPrefix }} <strong class="text-moi" data-test="rule-value">{{ goalValueText }}</strong> {{ goalSuffix }}
+              </p>
+              <div class="d-flex align-items-center gap-2">
+                <input v-model.number="ruleValue" type="range" class="form-range flex-grow-1" :min="range.min" :max="range.max" :step="range.step"
+                       :aria-label="currentRule.label" @input="onSlide" />
+                <div class="input-group input-group-sm goal-input">
+                  <input :value="ruleValue" type="number" class="form-control text-end" :min="range.min" :max="range.max" :step="range.step"
+                         :aria-label="`${currentRule.label} 직접 입력`" data-test="rule-input" @change="onTyped" />
+                  <span class="input-group-text">{{ currentRule.unit }}</span>
+                </div>
+              </div>
+              <div class="d-flex justify-content-between small text-secondary">
+                <span>{{ currentRule.unit === '회' ? `${range.min}회` : won(range.min) }}</span>
+                <span>{{ currentRule.unit === '회' ? `${range.max}회` : won(range.max) }}</span>
+              </div>
             </div>
 
             <div class="sum mt-3">
@@ -256,35 +341,43 @@ loadCategories()
                   <span class="fs-4 fw-bold text-positive" data-test="saving">{{ won(result.saving) }}</span>
                 </div>
                 <p class="small mb-2">
-                  <span class="badge text-bg-light">{{ observedLabel }}</span> {{ won(result.base_cost) }}
-                  → <span class="badge badge-primary-soft">예상</span> {{ won(result.expected_cost) }}
+                  지금 {{ won(result.base_cost) }} → 목표대로면 <strong>{{ won(result.expected_cost) }}</strong>
                   <template v-if="result.saving"> ({{ percent(result.saving_rate) }} 감소)</template>
                 </p>
                 <div class="d-flex gap-3 small">
-                  <span>30일 환산 <strong>{{ won(result.monthly_saving) }}</strong></span>
+                  <span v-if="showMonthly" data-test="monthly">30일 환산 <strong>{{ won(result.monthly_saving) }}</strong></span>
                   <span>1년 환산 <strong>{{ won(result.yearly_saving) }}</strong></span>
                 </div>
-                <p class="small text-secondary mb-0 mt-2"><i class="bi bi-info-circle me-1"></i>{{ result.rule_text }} · {{ result.assumption }} 환산 금액도 예상값이에요.</p>
+                <details class="small text-secondary mt-2">
+                  <summary>어떻게 계산했나요?</summary>
+                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} 환산 금액도 예상값이에요.</p>
+                </details>
               </template>
             </div>
             <button v-if="result && !creating" type="button" class="btn btn-moi w-100 mt-3" data-test="open-create" @click="openCreate">
               이 목표로 챌린지 만들기 <i class="bi bi-arrow-right"></i>
             </button>
             <ChallengeCreatePanel v-if="creating" :request="creating" :rule-text="result?.rule_text || ''" @close="creating = null" />
+            <p class="small text-center mt-2 mb-0">
+              <RouterLink to="/challenges/recommend" class="link-secondary"><i class="bi bi-stars me-1"></i>다른 규칙도 AI에게 추천받기</RouterLink>
+            </p>
           </template>
         </div></div>
       </div>
     </div>
 
-    <h6 class="fw-bold mt-4 mb-2">{{ category?.name }} 챌린지에 함께하기</h6>
+    <h6 class="fw-bold mt-4 mb-2" data-test="joinable-title">
+      {{ sameRuleCount ? '내 목표와 비슷한 챌린지' : `${category?.name} 챌린지에 함께하기` }}
+    </h6>
     <div v-if="joinable.length" class="row g-3">
-      <div v-for="c in joinable" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+      <div v-for="j in joinable" :key="j.challenge.id" class="col-md-4"><ChallengeCard :challenge="j.challenge" /></div>
     </div>
     <EmptyState v-else icon="bi-flag" message="지금 참여할 수 있는 이 카테고리 챌린지가 없어요.">
       <RouterLink to="/challenges/new" class="btn btn-sm btn-moi">직접 만들어 보기</RouterLink>
     </EmptyState>
-    <DataSource :sources="[base.baseline.source === 'quick' ? '직접 입력한 값' : '내 가계부',
-                           ...(base.comparison.available ? [base.comparison.source] : [])]" />
+    <!-- 공공 통계를 함께 쓸 때만 출처를 밝힘 -->
+    <DataSource v-if="base.comparison.available"
+                :sources="[base.baseline.source === 'quick' ? '직접 입력한 값' : '내 가계부', base.comparison.source]" />
   </template>
 </template>
 
@@ -292,4 +385,10 @@ loadCategories()
 .sum { background: #f5f7fa; border-radius: 12px; padding: 1rem; }
 .rules .btn { white-space: normal; }
 .active-rule { background: var(--moi-primary-soft); }
+.goal { background: #fff; border: 1px solid var(--moi-border); border-radius: 12px; padding: 0.9rem 1rem; }
+.goal-sentence { font-size: 1.05rem; }
+.goal-sentence strong { font-size: 1.35rem; }
+.goal-input { width: 9.5rem; flex-shrink: 0; }
+.chip-fixed { color: var(--moi-text-sub); border-style: dashed; }
+details summary { cursor: pointer; }
 </style>

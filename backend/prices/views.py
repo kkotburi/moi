@@ -7,7 +7,7 @@ from rest_framework.response import Response
 
 from .models import GoodPriceShop, Kind, PriceSummary, Product
 from .serializers import KindSerializer, PriceSummarySerializer, ProductSerializer, ShopSerializer
-from .services import RESTAURANT_TYPES, alternatives, price_table
+from .services import BUSINESS_GROUPS, RESTAURANT_TYPES, alternatives, business_group_options, price_table
 
 
 class KindListView(generics.ListAPIView):
@@ -63,6 +63,7 @@ def product_detail(request, pk):
 class ShopListView(generics.ListAPIView):
     """착한가격업소 ?sido=경상북도,대구광역시&sigungu=구미시&business_type=한식&max_price=8000&q=&restaurant=true
 
+    business_type 은 화면 업종 묶음('이·미용')이나 원본 업종('미용업')을 받습니다.
     max_price 는 대표 메뉴(1번) 가격 기준입니다.
     """
     serializer_class = ShopSerializer
@@ -76,7 +77,8 @@ class ShopListView(generics.ListAPIView):
         if params.get('sigungu'):
             qs = qs.filter(sigungu=params['sigungu'])
         if params.get('business_type'):
-            qs = qs.filter(business_type=params['business_type'])
+            picked = params['business_type']
+            qs = qs.filter(business_type__in=BUSINESS_GROUPS.get(picked, [picked]))
         elif params.get('restaurant') == 'true':
             qs = qs.filter(business_type__in=RESTAURANT_TYPES)
         if params.get('q'):
@@ -95,7 +97,7 @@ class ShopDetailView(generics.RetrieveAPIView):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def shop_filters(request):
-    """식당 찾기 화면의 선택지: 시도, (시도를 주면) 시군구, 업종"""
+    """식당 찾기 화면의 선택지: 시도, (시도를 주면) 시군구, 업종 묶음"""
     sido = request.query_params.get('sido')
     sigungu = []
     if sido:
@@ -104,7 +106,7 @@ def shop_filters(request):
     return Response({
         'sido': list(GoodPriceShop.objects.values_list('sido', flat=True).distinct().order_by('sido')),
         'sigungu': sigungu,
-        'business_type': list(GoodPriceShop.objects.values_list('business_type', flat=True)
-                              .distinct().order_by('business_type')),
+        'business_type': business_group_options(
+            GoodPriceShop.objects.order_by().values_list('business_type', flat=True).distinct()),
         'restaurant_types': RESTAURANT_TYPES,
     })

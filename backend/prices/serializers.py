@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from .models import GoodPriceShop, Kind, PriceSummary, Product, ShopMenu
-from .services import latest_date, representative_price, unit_price
+from .services import business_group, latest_date, representative_price, unit_price
 
 
 class KindSerializer(serializers.ModelSerializer):
@@ -44,7 +44,11 @@ class ShopMenuSerializer(serializers.ModelSerializer):
 
 class ShopSerializer(serializers.ModelSerializer):
     menus = ShopMenuSerializer(many=True, read_only=True)
+    business_group = serializers.SerializerMethodField()
 
     class Meta:
         model = GoodPriceShop
-        fields = ('id', 'name', 'sido', 'sigungu', 'business_type', 'address', 'base_date', 'menus')
+        fields = ('id', 'name', 'sido', 'sigungu', 'business_type', 'business_group', 'address', 'base_date', 'menus')
+
+    def get_business_group(self, obj):
+        return business_group(obj.business_type)

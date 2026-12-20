@@ -36,6 +36,35 @@ class AuthFlowTests(APITestCase):
         self.assertEqual(res.status_code, 400)
 
 
+class FixedCostSettingTests(APITestCase):
+    """가계부 고정비 카테고리를 사용자가 고름 (12/20 결정). 고르기 전에는 통신·구독"""
+    URL = '/api/v1/accounts/user/'
+
+    def setUp(self):
+        from ledger.models import Category
+        for code, name in (('telecom', '통신'), ('subscription', '구독'), ('transport', '교통')):
+            Category.objects.create(code=code, name=name)
+        self.user = User.objects.create_user('fixed', password='x', nickname='고정')
+        self.client.force_authenticate(self.user)
+
+    def test_default_then_choose_and_reset(self):
+        self.assertEqual(self.client.get(self.URL).data['fixed_cost_codes'], ['subscription', 'telecom'])
+        res = self.client.patch(self.URL, {'fixed_cost_codes': ['transport', 'telecom', 'transport']}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['fixed_cost_codes'], ['telecom', 'transport'])
+        res = self.client.patch(self.URL, {'fixed_cost_codes': []}, format='json')
+        self.assertEqual(res.data['fixed_cost_codes'], [])  # 고정비 없음
+        res = self.client.patch(self.URL, {'fixed_cost_codes': None}, format='json')
+        self.assertEqual(res.data['fixed_cost_codes'], ['subscription', 'telecom'])  # 기본값으로
+
+    def test_rejects_unknown_codes(self):
+        for bad in (['nope'], 'telecom', [1]):
+            res = self.client.patch(self.URL, {'fixed_cost_codes': bad}, format='json')
+            self.assertEqual(res.status_code, 400, bad)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.fixed_cost_codes)
+
+
 class FollowTests(APITestCase):
     def setUp(self):
         self.me = User.objects.create_user('me', password='x', nickname='나')
@@ -83,6 +112,40 @@ class WithdrawHandOverTests(APITestCase):
         self.assertFalse(Challenge.objects.filter(pk=alone.pk).exists())
 
 
+class AvailabilityTests(APITestCase):
+    """가입 전 아이디·닉네임 중복 확인 (로그인 없이)"""
+    URL = '/api/v1/accounts/availability/'
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        User.objects.create_user('taken', password='x', nickname='있는닉')
+
+    def test_username_and_nickname(self):
+        res = self.client.get(self.URL, {'username': 'TAKEN', 'nickname': '새닉'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['username']['available'], False)  # 대소문자만 달라도 사용 중
+        self.assertEqual(res.data['username']['message'], '이미 사용 중인 아이디예요.')
+        self.assertEqual(res.data['nickname'], {'available': True, 'message': '사용할 수 있는 닉네임이에요.'})
+        self.assertTrue(self.client.get(self.URL, {'username': 'fresh_1'}).data['username']['available'])
+        self.assertFalse(self.client.get(self.URL, {'username': 'a b'}).data['username']['available'])  # 형식
+        self.assertFalse(self.client.get(self.URL, {'nickname': '있는닉'}).data['nickname']['available'])
+        self.assertNotIn('nickname', self.client.get(self.URL, {'username': 'x1'}).data)
+        self.assertEqual(self.client.get(self.URL).status_code, 400)
+
+    def test_throttled_by_ip(self):
+        from unittest import mock
+
+        from common.throttles import AvailabilityThrottle
+        with mock.patch.object(AvailabilityThrottle, 'THROTTLE_RATES', {'availability': '2/hour'}):
+            self.check_throttle()
+
+    def check_throttle(self):
+        for _ in range(2):
+            self.assertEqual(self.client.get(self.URL, {'username': 'a1'}).status_code, 200)
+        self.assertEqual(self.client.get(self.URL, {'username': 'a1'}).status_code, 429)
+
+
 class AuthHardeningTests(APITestCase):
     def setUp(self):
         from django.core.cache import cache
@@ -97,8 +160,94 @@ class AuthHardeningTests(APITestCase):
         # 다른 아이디는 아직 시도 가능
         self.assertEqual(self.client.post(url, {'username': 'other', 'password': 'x'}).status_code, 400)
 
+    def test_password_change_rejects_same_password(self):
+        user = User.objects.create_user('pw', password='old-pass-1234', nickname='비번')
+        self.client.force_authenticate(user)
+        url = '/api/v1/accounts/password/change/'
+        same = {'old_password': 'old-pass-1234', 'new_password1': 'old-pass-1234', 'new_password2': 'old-pass-1234'}
+        res = self.client.post(url, same)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(str(res.data['new_password1'][0]), '지금 비밀번호와 다른 비밀번호로 정해 주세요.')
+        new = {'old_password': 'old-pass-1234', 'new_password1': 'new-pass-5678', 'new_password2': 'new-pass-5678'}
+        # 현재 비밀번호가 틀리거나 없으면 바꾸지 않음 (로그인 토큰만으로는 바꿀 수 없게)
+        res = self.client.post(url, {**new, 'old_password': 'wrong-pass'})
+        self.assertEqual((res.status_code, str(res.data['old_password'][0])), (400, '현재 비밀번호가 맞지 않아요.'))
+        self.assertEqual(self.client.post(url, {k: v for k, v in new.items() if k != 'old_password'}).status_code, 400)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('old-pass-1234'))
+        self.assertEqual(self.client.post(url, new).status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('new-pass-5678'))
+
     def test_password_reset_and_email_routes_closed(self):
         for path in ['accounts/password/reset/', 'accounts/password/reset/confirm/',
                      'accounts/signup/resend-email/', 'accounts/signup/verify-email/']:
             res = self.client.post(f'/api/v1/{path}', {'email': 'l@example.com'})
             self.assertEqual(res.status_code, 404, path)
+
+
+class AvatarTests(APITestCase):
+    """프로필 사진: 256px JPEG로 다시 저장, 바꾸면 옛 파일 삭제, 지우기·탈퇴하면 파일 삭제"""
+    URL = '/api/v1/accounts/avatar/'
+
+    def setUp(self):
+        import shutil
+        import tempfile
+
+        from django.test import override_settings
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=self.media)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.user = User.objects.create_user('pic', password='x', nickname='사진')
+        self.client.force_authenticate(self.user)
+
+    def image(self, fmt='PNG', size=(600, 300), name='a.png'):
+        import io
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', size, (200, 30, 30)).save(buf, fmt)
+        return SimpleUploadedFile(name, buf.getvalue())
+
+    def stored(self):
+        import os
+        folder = os.path.join(self.media, 'avatars')
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    def test_upload_replace_delete(self):
+        from PIL import Image
+        res = self.client.put(self.URL, {'avatar': self.image()}, format='multipart')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(res.data['avatar'].startswith('http://testserver/media/avatars/'))
+        self.user.refresh_from_db()
+        with Image.open(self.user.avatar.path) as saved:
+            self.assertEqual((saved.format, saved.size), ('JPEG', (256, 256)))
+        first = self.stored()
+        self.assertEqual(len(first), 1)
+        # 다른 사람 화면에서도 보임
+        self.assertTrue(self.client.get('/api/v1/profiles/pic/').data['avatar'].endswith(first[0]))
+        self.client.put(self.URL, {'avatar': self.image('JPEG', name='b.jpg')}, format='multipart')
+        self.assertEqual(len(self.stored()), 1)
+        self.assertNotEqual(self.stored(), first)  # 옛 파일은 지움
+        self.assertEqual(self.client.delete(self.URL).status_code, 204)
+        self.assertEqual(self.stored(), [])
+        self.assertEqual(self.client.get('/api/v1/accounts/user/').data['avatar'], '')
+
+    def test_rejects_non_images_and_other_formats(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        bad = SimpleUploadedFile('x.png', b'not an image')
+        self.assertEqual(self.client.put(self.URL, {'avatar': bad}, format='multipart').status_code, 400)
+        gif = self.client.put(self.URL, {'avatar': self.image('GIF', name='x.gif')}, format='multipart')
+        self.assertEqual(gif.data['avatar'], ['JPG, PNG, WEBP 사진만 올릴 수 있어요.'])
+        self.assertEqual(self.client.put(self.URL, {}, format='multipart').status_code, 400)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.put(self.URL, {'avatar': self.image()}, format='multipart').status_code, 401)
+
+    def test_withdraw_deletes_file(self):
+        self.client.put(self.URL, {'avatar': self.image()}, format='multipart')
+        self.assertEqual(len(self.stored()), 1)
+        self.assertEqual(self.client.delete('/api/v1/accounts/withdraw/', {'password': 'x'}).status_code, 204)
+        self.assertEqual(self.stored(), [])

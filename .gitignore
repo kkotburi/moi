@@ -5,6 +5,7 @@ __pycache__/
 db.sqlite3
 db.sqlite3-journal
 staticfiles/
+media/
 
 # 비밀 값
 .env

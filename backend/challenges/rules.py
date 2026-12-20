@@ -20,6 +20,7 @@ from rest_framework.exceptions import ValidationError
 from common.limits import MAX_AMOUNT
 
 from ledger.models import Category, Expense
+from ledger.patterns import fixed_cost_codes
 from stats.mapping import GROUPS
 from stats.services import benchmark
 
@@ -32,7 +33,7 @@ RULE_LABELS = {
     MAX_COUNT: '하루 결제 횟수 상한',
     MAX_DAILY_AMOUNT: '하루 지출 상한',
 }
-STEPS = {MAX_UNIT_PRICE: 100, MAX_COUNT: 1, MAX_DAILY_AMOUNT: 1000}
+STEPS = {MAX_UNIT_PRICE: 100, MAX_COUNT: 1, MAX_DAILY_AMOUNT: 100}  # 금액 규칙은 100원 단위로 통일 (12/19 유저테스트)
 MIN_VALUES = {MAX_UNIT_PRICE: 100, MAX_COUNT: 0, MAX_DAILY_AMOUNT: 0}
 ASSUMPTIONS = {
     MAX_UNIT_PRICE: '상한을 넘는 결제를 상한 가격의 대안으로 바꾼다고 가정해요.',
@@ -47,7 +48,7 @@ CHALLENGE_DAYS = (7, 14, 30)  # 챌린지 만들기에서 고르는 기간
 RULE_VALUE_LIMITS = {
     MAX_UNIT_PRICE: (100, MAX_AMOUNT, 100),
     MAX_COUNT: (0, 100, 1),
-    MAX_DAILY_AMOUNT: (0, MAX_AMOUNT, 1000),
+    MAX_DAILY_AMOUNT: (0, MAX_AMOUNT, 100),
 }
 # 하루 기록값의 최대 (원 또는 회)
 LOG_VALUE_MAX = {MAX_UNIT_PRICE: MAX_AMOUNT, MAX_COUNT: 100, MAX_DAILY_AMOUNT: MAX_AMOUNT}
@@ -121,8 +122,20 @@ def _largest_step_below(limit, step):
     return (ceil(limit) - 1) // step * step
 
 
-def rule_ranges(baseline):
+FIXED_COST_REASON = ('고정비로 정한 카테고리는 요금제·계약을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요. '
+                     '(고정비는 가계부에서 바꿀 수 있어요)')
+
+
+def fixed_cost_error(category, user=None):
+    """user 가 고정비로 보는 카테고리면 이유 문장, 아니면 None (12/19 회의: 고정비는 백엔드에서도 막음)"""
+    return FIXED_COST_REASON if category is not None and category.code in fixed_cost_codes(user) else None
+
+
+def rule_ranges(baseline, user=None):
     """규칙별 선택 범위. 지금보다 줄어드는 값만 고를 수 있게 상한을 정합니다."""
+    fixed = fixed_cost_error(baseline['category'], user)
+    if fixed:
+        return {t: {'available': False, 'reason': fixed} for t in RULE_TYPES}
     if not baseline['count']:
         reason = '이 기간에 이 카테고리 결제 기록이 없어요. 간편 입력으로 계산해 보세요.'
         return {t: {'available': False, 'reason': reason} for t in RULE_TYPES}
@@ -289,7 +302,7 @@ def build_candidates(user, start, end, patterns):
         pattern = by_code[code]
         category = categories[pattern['category']]
         baseline = ledger_baseline(user, category, start, end)
-        ranges = rule_ranges(baseline)
+        ranges = rule_ranges(baseline, user)
         for rule_type, value in candidate_values(pattern):
             if not _in_range(ranges, rule_type, value) or rule_value_error(rule_type, value):
                 continue

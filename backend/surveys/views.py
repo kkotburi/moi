@@ -38,6 +38,19 @@ class SpendingTypeDetailView(generics.RetrieveAPIView):
     lookup_field = 'code'
 
 
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def preview(request):
+    """간이 검사 결과만 계산 (저장하지 않음) — 로그인 전에 검사해 보는 사람용 (12/19 회의 유저 2)
+
+    본문: {"answers": {"문항 id": 1~4}}. 가입한 뒤 같은 답을 results/ 로 보내면 그때 저장됩니다.
+    """
+    form = QuizSubmitSerializer(data=request.data)
+    form.is_valid(raise_exception=True)
+    code, scores = score_answers(form.validated_data['answers'])
+    return Response({'spending_type': SpendingTypeSerializer(find_type(code)).data, 'axis_scores': scores})
+
+
 class ResultListCreateView(generics.ListCreateAPIView):
     """GET: 내 MBTI 기록 / POST: 간이 검사 제출"""
     serializer_class = SurveyResultSerializer

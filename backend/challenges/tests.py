@@ -1,7 +1,9 @@
+from datetime import date, timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from common.ai import AIUnavailable
@@ -9,9 +11,29 @@ from common.ai import AIUnavailable
 User = get_user_model()
 
 CHALLENGE = {
-    'title': '커피 줄이기', 'what': '카페 음료', 'start_on': '2026-12-01', 'end_on': '2027-06-30',
+    'title': '커피 줄이기', 'what': '카페 음료',
+    'start_on': str(timezone.localdate()), 'end_on': str(timezone.localdate() + timedelta(days=180)),
     'target_amount': 30000, 'target_text': '주 2회 이하', 'max_members': 2,
 }
+
+
+def challenge_body(**extra):
+    """카테고리는 필수라 카페·간식 카테고리를 붙인 기본 챌린지 본문"""
+    from ledger.models import Category
+    cafe, _ = Category.objects.get_or_create(code='cafe', defaults={'name': '카페·간식'})
+    return {**CHALLENGE, 'category': cafe.id, **extra}
+
+
+def create_backdated(client, body):
+    """이미 시작한 챌린지가 필요한 테스트용: 시작일은 만들 때 오늘부터라 오늘로 만든 뒤 DB에서 앞당김"""
+    from challenges.models import Challenge
+    start, end = date.fromisoformat(body['start_on']), date.fromisoformat(body['end_on'])
+    today = timezone.localdate()
+    res = client.post('/api/v1/challenges/', {**body, 'start_on': str(max(start, today)), 'end_on': str(max(end, today))},
+                      format='json')
+    if res.status_code == 201 and start < today:  # 이미 끝난 챌린지면 종료일도 되돌림
+        Challenge.objects.filter(pk=res.data['id']).update(start_on=start, end_on=end)
+    return res
 
 
 class ChallengeTests(APITestCase):
@@ -20,7 +42,7 @@ class ChallengeTests(APITestCase):
         self.member = User.objects.create_user('member', password='x', nickname='멤버')
         self.guest = User.objects.create_user('guest', password='x', nickname='손님')
         self.client.force_authenticate(self.owner)
-        res = self.client.post('/api/v1/challenges/', CHALLENGE, format='json')
+        res = self.client.post('/api/v1/challenges/', challenge_body(), format='json')
         self.assertEqual(res.status_code, 201, res.data)
         self.cid = res.data['id']
 
@@ -52,13 +74,15 @@ class ChallengeTests(APITestCase):
         res = self.client.post(f'{url}{post_id}/comments/', {'content': '좋아요!'})
         self.assertEqual(res.status_code, 201, res.data)
 
-    def test_block_unrelated_by_default(self):
+    @override_settings(CHALLENGE_POST_BLOCK_UNRELATED=True)
+    def test_block_unrelated_when_on(self):
         url = f'/api/v1/challenges/{self.cid}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': False, 'reason': '무관'}):
             res = self.client.post(url, {'title': '광고', 'content': '광고'})
         self.assertEqual(res.status_code, 400)
         self.assertEqual(self.client.get(url).data['count'], 0)
 
+    @override_settings(CHALLENGE_POST_BLOCK_UNRELATED=True)
     def test_block_unrelated_on_edit(self):
         url = f'/api/v1/challenges/{self.cid}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'}):
@@ -77,12 +101,14 @@ class ChallengeTests(APITestCase):
             self.assertEqual(res.status_code, 201, res.data)
             self.assertEqual(res.data['relevance'], 'unknown')
 
-    @override_settings(CHALLENGE_POST_BLOCK_UNRELATED=False)
-    def test_mark_only_when_block_off(self):
+    def test_unrelated_saved_with_low_badge_by_default(self):
+        """기본값: 관련도 낮은 글도 올라가고 '관련도 낮음'으로 표시, ?relevance=unrelated 로 거를 수 있음"""
+        url = f'/api/v1/challenges/{self.cid}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': False, 'reason': '무관'}):
-            res = self.client.post(f'/api/v1/challenges/{self.cid}/posts/', {'title': '광고', 'content': '광고'})
+            res = self.client.post(url, {'title': '광고', 'content': '광고'})
         self.assertEqual(res.status_code, 201)
-        self.assertEqual(res.data['relevance'], 'unrelated')
+        self.assertEqual((res.data['relevance'], res.data['relevance_display']), ('unrelated', '관련도 낮음'))
+        self.assertEqual([p['id'] for p in self.client.get(url, {'relevance': 'unrelated'}).data['results']], [res.data['id']])
 
     def test_only_creator_can_edit(self):
         self.client.force_authenticate(self.member)
@@ -96,6 +122,51 @@ class ChallengeTests(APITestCase):
         self.assertEqual(res.data[0]['id'], self.cid)
 
 
+class GoalTypeTests(APITestCase):
+    """목표는 금액과 횟수 중 하나 (12/19 회의). 횟수는 하루·일주일·기간 전체 기준"""
+    URL = '/api/v1/challenges/'
+
+    def setUp(self):
+        self.owner = User.objects.create_user('owner', password='x', nickname='방장')
+        self.client.force_authenticate(self.owner)
+
+    def post(self, **goal):
+        body = challenge_body(**{'target_amount': None, 'target_text': '', **goal})
+        return self.client.post(self.URL, body, format='json')
+
+    def test_count_goal_fills_text(self):
+        res = self.post(target_count=3, target_count_unit='week')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['target_count'], res.data['target_count_unit']), (3, 'week'))
+        self.assertIsNone(res.data['target_amount'])
+        self.assertEqual(res.data['target_text'], '일주일에 3회 이하')
+        self.assertEqual(self.post(target_count=0, target_count_unit='day').data['target_text'], '하루 0회 이하')
+        self.assertEqual(self.post(target_count=5, target_count_unit='total').data['target_text'], '기간 동안 5회 이하')
+
+    def test_only_one_goal_and_unit_required(self):
+        res = self.post(target_amount=30000, target_count=3, target_count_unit='week')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('target_count', res.data)
+        res = self.post(target_count=3)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('target_count_unit', res.data)
+        self.assertEqual(self.post(target_count=101, target_count_unit='day').status_code, 400)
+        # 금액만 고르면 횟수 기준은 비움
+        res = self.post(target_amount=30000, target_count_unit='week')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['target_count_unit'], res.data['target_text']), ('', ''))
+
+    def test_switch_count_to_amount_on_edit(self):
+        cid = self.post(target_count=2, target_count_unit='day').data['id']
+        res = self.client.patch(f'{self.URL}{cid}/', {'target_count': None, 'target_amount': 50000}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['target_amount'], res.data['target_count'], res.data['target_count_unit'],
+                          res.data['target_text']), (50000, None, '', ''))
+        # 금액이 있는데 횟수만 보내면 둘 다 있게 되므로 막음
+        res = self.client.patch(f'{self.URL}{cid}/', {'target_count': 1, 'target_count_unit': 'week'}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+
 class CapacityTests(APITestCase):
     """정원이 찬 챌린지: 참여 가능 목록·추천에서 빠지고, 정원을 넘겨 들어갈 수 없음"""
 
@@ -104,8 +175,8 @@ class CapacityTests(APITestCase):
         self.member = User.objects.create_user('member', password='x', nickname='멤버')
         self.guest = User.objects.create_user('guest', password='x', nickname='손님')
         self.client.force_authenticate(self.owner)
-        self.full = self.client.post('/api/v1/challenges/', {**CHALLENGE, 'title': '정원 2명'}, format='json').data['id']
-        self.open = self.client.post('/api/v1/challenges/', {**CHALLENGE, 'title': '정원 없음', 'max_members': None},
+        self.full = self.client.post('/api/v1/challenges/', challenge_body(title='정원 2명'), format='json').data['id']
+        self.open = self.client.post('/api/v1/challenges/', challenge_body(title='정원 없음', max_members=None),
                                      format='json').data['id']
         self.client.force_authenticate(self.member)
         self.client.post(f'/api/v1/challenges/{self.full}/members/')  # 방장 + 멤버 = 2명, 정원 참
@@ -147,13 +218,63 @@ class CapacityTests(APITestCase):
         self.assertEqual(self.client.patch(url, {'max_members': 10}, format='json').status_code, 403)  # 방장만
 
 
+class ProfileListTests(APITestCase):
+    """프로필: 참여한 챌린지(?member=), 좋아요한 챌린지(?liked=true, 본인만), 작성한 글(challenge-posts/?author=)"""
+
+    def setUp(self):
+        from challenges.models import Challenge, ChallengePost, Membership
+        self.me = User.objects.create_user('me', password='x', nickname='나')
+        self.other = User.objects.create_user('other', password='x', nickname='남')
+        today = timezone.localdate()
+        def make(title, creator, **extra):
+            ch = Challenge.objects.create(creator=creator, title=title, what='x', start_on=today,
+                                          end_on=today + timedelta(days=6), **extra)
+            Membership.objects.create(challenge=ch, user=creator)
+            return ch
+        self.group = make('함께', self.other)
+        Membership.objects.create(challenge=self.group, user=self.me)
+        self.solo = make('혼자', self.me, is_solo=True, max_members=1, is_recruiting=False)
+        self.left = make('나간 모임', self.other)
+        Membership.objects.create(challenge=self.left, user=self.me, left_at=timezone.now())
+        self.group.like_users.add(self.me)
+        self.left.like_users.add(self.other)
+        ChallengePost.objects.create(challenge=self.group, author=self.me, title='공개 글', content='c')
+        ChallengePost.objects.create(challenge=self.solo, author=self.me, title='메모', content='c', is_private=True)
+        ChallengePost.objects.create(challenge=self.solo, author=self.me, title='혼자 글', content='c')
+
+    def titles(self, url):
+        return sorted(c['title'] for c in self.client.get(url).data['results'])
+
+    def test_member_and_liked_lists(self):
+        self.client.force_authenticate(self.me)
+        self.assertEqual(self.titles('/api/v1/challenges/?member=me'), ['함께', '혼자'])  # 나간 모임 제외
+        self.assertEqual(self.titles('/api/v1/challenges/?liked=true'), ['함께'])
+        self.assertEqual(self.client.get('/api/v1/profiles/me/').data['challenge_count'], 2)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.titles('/api/v1/challenges/?member=me'), ['함께'])  # 남의 혼자 하기는 안 보임
+        self.assertEqual(self.client.get('/api/v1/profiles/me/').data['challenge_count'], 1)
+        self.assertEqual(self.titles('/api/v1/challenges/?liked=true'), ['나간 모임'])  # 내 좋아요만
+        self.client.force_authenticate(None)
+        self.assertEqual(self.titles('/api/v1/challenges/?liked=true'), [])
+        self.assertEqual(self.titles('/api/v1/challenges/?member=nobody'), [])
+
+    def test_authored_posts(self):
+        url = '/api/v1/challenge-posts/?author=me'
+        self.client.force_authenticate(self.other)
+        rows = self.client.get(url).data['results']
+        self.assertEqual([(r['title'], r['challenge_title']) for r in rows], [('공개 글', '함께')])
+        self.client.force_authenticate(self.me)
+        self.assertEqual(sorted(r['title'] for r in self.client.get(url).data['results']), ['공개 글', '메모', '혼자 글'])
+        self.assertEqual(self.client.get('/api/v1/challenge-posts/').status_code, 400)
+
+
 class AIWriteThrottleTests(APITestCase):
     def setUp(self):
         from django.core.cache import cache
         cache.clear()
         self.owner = User.objects.create_user('owner', password='x', nickname='방장')
         self.client.force_authenticate(self.owner)
-        self.cid = self.client.post('/api/v1/challenges/', CHALLENGE, format='json').data['id']
+        self.cid = self.client.post('/api/v1/challenges/', challenge_body(), format='json').data['id']
 
     @mock.patch('challenges.services.call_ai', side_effect=AIUnavailable('down'))
     def test_post_writes_limited_but_reads_free(self, _ai):
@@ -272,7 +393,7 @@ class RulePreviewTests(APITestCase):
         ranges = self.preview().data['ranges']
         self.assertEqual(ranges['max_unit_price'], {'available': True, 'min': 100, 'max': 5000, 'step': 100})
         self.assertEqual(ranges['max_count'], {'available': True, 'min': 0, 'max': 1, 'step': 1})
-        self.assertEqual(ranges['max_daily_amount'], {'available': True, 'min': 0, 'max': 6000, 'step': 1000})
+        self.assertEqual(ranges['max_daily_amount'], {'available': True, 'min': 0, 'max': 6000, 'step': 100})
         for rule_type, value in (('max_unit_price', 5100), ('max_unit_price', 3050), ('max_count', 2),
                                  ('max_daily_amount', 6500), ('max_unit_price', 0)):
             self.assertEqual(self.preview(rule_type=rule_type, rule_value=value).status_code, 400, (rule_type, value))
@@ -350,7 +471,7 @@ class RuleChallengeTests(APITestCase):
             'start_on': str(self.today + self.td(days=start_offset)),
             'end_on': str(self.today + self.td(days=start_offset + days - 1)), **extra,
         }
-        return self.client.post('/api/v1/challenges/', body, format='json')
+        return create_backdated(self.client, body)
 
     def started(self, **extra):
         """5일 전에 시작했고 방장도 5일 전에 들어온 챌린지"""
@@ -410,14 +531,72 @@ class RuleChallengeTests(APITestCase):
         self.assertEqual(self.make(category=None).status_code, 400)
         self.assertEqual(self.make(rule_value=3050).status_code, 400)  # 100원 단위
         self.assertEqual(self.make(rule_type='max_count', rule_value=101).status_code, 400)
-        self.assertEqual(self.make(rule_type='max_daily_amount', rule_value=1500).status_code, 400)
+        self.assertEqual(self.make(rule_type='max_daily_amount', rule_value=1550).status_code, 400)  # 100원 단위
         self.assertEqual(self.make(rule_value=None).status_code, 400)
         self.assertEqual(self.make(rule_type='weekly').status_code, 400)
         self.assertEqual(self.make(rule_type='max_count', rule_value=0).status_code, 201)
-        plain = {'title': '규칙 없음', 'start_on': self.day(0), 'end_on': self.day(6)}
+        plain = {'title': '규칙 없음', 'category': self.cafe.id, 'start_on': self.day(0), 'end_on': self.day(6)}
         self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 400)  # what 필요
         plain['what'] = '배달 줄이기'
         self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 201)
+
+    def test_fixed_cost_category_blocked(self):
+        """고정비(통신·구독)는 규칙 범위를 막고, 규칙 챌린지로 만들 수 없음 (규칙 없는 챌린지는 가능)"""
+        from ledger.models import Category
+        telecom = Category.objects.create(code='telecom', name='통신')
+        res = self.client.post('/api/v1/challenges/rule-preview/', {
+            'category': telecom.id, 'start': self.day(-6), 'end': self.day(0),
+            'quick': {'daily_count': '1.0', 'unit_price': 50000}}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(all(not r['available'] and '고정비' in r['reason'] for r in res.data['ranges'].values()))
+        res = self.make(category=telecom.id)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('고정비', str(res.data['category']))
+        plain = {'title': '요금제 바꾸기', 'what': '알뜰폰으로', 'category': telecom.id,
+                 'start_on': self.day(0), 'end_on': self.day(6)}
+        self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 201)
+
+    def test_fixed_cost_follows_my_setting(self):
+        """고정비는 사용자가 고른 카테고리 기준 (12/20 결정): 카페를 고정비로 고르면 막히고, 통신을 빼면 계산됨"""
+        from ledger.models import Category
+        telecom = Category.objects.create(code='telecom', name='통신')
+        self.owner.fixed_cost_codes = ['cafe']
+        self.owner.save(update_fields=['fixed_cost_codes'])
+        preview = {'start': self.day(-6), 'end': self.day(0), 'quick': {'daily_count': '1.0', 'unit_price': 5000}}
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cafe.id, **preview}, format='json')
+        self.assertFalse(res.data['ranges']['max_count']['available'])
+        self.assertEqual(self.make().status_code, 400)  # 카페 규칙 챌린지
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': telecom.id, **preview}, format='json')
+        self.assertTrue(res.data['ranges']['max_count']['available'])
+        self.assertEqual(self.make(category=telecom.id).status_code, 201)
+        # 다른 사람(기본값: 통신·구독)은 카페 규칙 챌린지에 그대로 참여·생성 가능
+        self.client.force_authenticate(self.friend)
+        self.assertEqual(self.make().status_code, 201)
+
+    def test_create_requires_category_today_start_and_short_description(self):
+        from challenges.models import Challenge
+        plain = {'title': '배달 줄이기', 'what': '배달 주 1회', 'category': self.cafe.id,
+                 'start_on': self.day(0), 'end_on': self.day(6)}
+        url = '/api/v1/challenges/'
+        res = self.client.post(url, {**plain, 'category': None}, format='json')
+        self.assertEqual((res.status_code, str(res.data['category'][0])), (400, '카테고리를 골라 주세요.'))
+        self.assertEqual(self.client.post(url, {k: v for k, v in plain.items() if k != 'category'},
+                                          format='json').status_code, 400)
+        res = self.client.post(url, {**plain, 'start_on': self.day(-1)}, format='json')
+        self.assertEqual((res.status_code, list(res.data)), (400, ['start_on']))
+        self.assertEqual(self.client.post(url, {**plain, 'description': 'x' * 2001}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(url, {**plain, 'description': 'x' * 2000}, format='json').status_code, 201)
+
+        # 예전 '전체'(카테고리 없음)·이미 시작한 챌린지: 다른 칸만 바꾸면 그대로 저장, 카테고리를 비우거나 시작일을 과거로 옮기면 400
+        old = Challenge.objects.create(creator=self.owner, title='옛 챌린지', what='x',
+                                       start_on=self.today - self.td(days=3), end_on=self.today + self.td(days=3))
+        detail = f'{url}{old.id}/'
+        self.assertEqual(self.client.patch(detail, {'is_recruiting': False}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(detail, {'title': '새 이름', 'start_on': str(old.start_on)},
+                                           format='json').status_code, 200)
+        self.assertEqual(self.client.patch(detail, {'category': None}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(detail, {'start_on': self.day(-4)}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(detail, {'category': self.cafe.id}, format='json').status_code, 200)
 
     def test_rule_cannot_change_after_create(self):
         cid = self.make().data['id']
@@ -491,8 +670,9 @@ class RuleChallengeTests(APITestCase):
         self.assertEqual(self.client.get(f'/api/v1/challenges/{cid}/logs/').status_code, 401)
 
         self.client.force_authenticate(self.owner)
-        plain = self.client.post('/api/v1/challenges/', {'title': 'p', 'what': 'w', 'start_on': self.day(0),
-                                                         'end_on': self.day(3)}, format='json').data['id']
+        plain = self.client.post('/api/v1/challenges/', {'title': 'p', 'what': 'w', 'category': self.cafe.id,
+                                                         'start_on': self.day(0), 'end_on': self.day(3)},
+                                 format='json').data['id']
         self.assertEqual(self.client.get(f'/api/v1/challenges/{plain}/logs/').status_code, 404)
 
     def test_value_limits_and_month_filter(self):
@@ -519,8 +699,7 @@ class SoloLeavePrivateTests(APITestCase):
         self.friend = User.objects.create_user('s-friend', password='x', nickname='친구')
         self.stranger = User.objects.create_user('s-stranger', password='x', nickname='남')
         self.client.force_authenticate(self.owner)
-        self.team = self.client.post('/api/v1/challenges/', {**CHALLENGE, **self.dates, 'max_members': 3},
-                                     format='json').data['id']
+        self.team = create_backdated(self.client, challenge_body(**self.dates, max_members=3)).data['id']
 
     def as_user(self, user):
         self.client.force_authenticate(user)
@@ -530,9 +709,8 @@ class SoloLeavePrivateTests(APITestCase):
         return f'/api/v1/challenges/{cid or self.team}/members/'
 
     def test_solo_challenge(self):
-        res = self.client.post('/api/v1/challenges/', {**CHALLENGE, **self.dates, 'title': '혼자 커피',
-                                                       'is_solo': True, 'is_recruiting': True, 'max_members': 5},
-                               format='json')
+        res = create_backdated(self.client, challenge_body(**self.dates, title='혼자 커피',
+                                                           is_solo=True, is_recruiting=True, max_members=5))
         self.assertEqual(res.status_code, 201, res.data)
         solo = res.data
         self.assertEqual((solo['is_solo'], solo['is_recruiting'], solo['max_members']), (True, False, 1))
@@ -541,12 +719,20 @@ class SoloLeavePrivateTests(APITestCase):
         self.assertIn('혼자 커피', titles(self.owner))
         self.assertNotIn('혼자 커피', titles(self.friend))
         self.assertEqual(self.as_user(self.friend).post(self.members_url(solo['id'])).status_code, 400)
-        # 혼자 하기 방의 글은 항상 비공개, AI 판단 없음
-        with mock.patch('challenges.services.call_ai') as ai:
-            post = self.as_user(self.owner).post(f"/api/v1/challenges/{solo['id']}/posts/",
-                                                 {'title': '메모', 'content': '오늘은 참음'}, format='json').data
-        ai.assert_not_called()
-        self.assertTrue(post['is_private'])
+        # 혼자 하기도 같은 게시판 (12/19 회의): 공개 글로 저장되지만 혼자 하는 동안은 만든 사람만 봄
+        posts_url = f"/api/v1/challenges/{solo['id']}/posts/"
+        with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'}):
+            post = self.as_user(self.owner).post(posts_url, {'title': '1일차', 'content': '오늘은 참음'},
+                                                 format='json').data
+        self.assertFalse(post['is_private'])
+        self.assertEqual(len(self.as_user(self.owner).get(posts_url).data['results']), 1)
+        self.assertEqual(self.as_user(self.friend).get(posts_url).data['results'], [])
+        self.assertEqual(self.as_user(self.friend).get(f"{posts_url}{post['id']}/").status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(posts_url).data['results'], [])
+        # 함께하기(모집)로 바꾸면 공개
+        self.as_user(self.owner).patch(f"/api/v1/challenges/{solo['id']}/", {'is_solo': False}, format='json')
+        self.assertEqual(len(self.as_user(self.friend).get(posts_url).data['results']), 1)
 
     def test_switch_to_solo_only_without_other_members(self):
         url = f'/api/v1/challenges/{self.team}/'
@@ -647,3 +833,46 @@ class SoloLeavePrivateTests(APITestCase):
         self.assertEqual(self.client.post('/api/v1/posts/',
                                           {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)},
                                           format='json').status_code, 400)
+
+
+class MbtiRecommendTests(APITestCase):
+    """추천에 소비 MBTI 반영: 가계부와 겹치는 카테고리 먼저, 그다음 가계부·MBTI 번갈아"""
+
+    def setUp(self):
+        from ledger.models import Category, Expense
+        from surveys.models import SpendingType
+        self.cats = {code: Category.objects.create(code=code, name=name) for code, name in
+                     [('cafe', '카페·간식'), ('eating_out', '외식'), ('culture', '문화·여가'), ('transport', '교통')]}
+        self.owner = User.objects.create_user('owner', password='x', nickname='방장')
+        self.user = User.objects.create_user('me', password='x', nickname='나')
+        self.client.force_authenticate(self.owner)
+        self.ids = {}
+        for code in self.cats:
+            body = challenge_body(title=code, category=self.cats[code].id, max_members=None)
+            res = self.client.post('/api/v1/challenges/', body, format='json')
+            self.assertEqual(res.status_code, 201, res.data)
+            self.ids[code] = res.data['id']
+        today = timezone.localdate()
+        Expense.objects.create(user=self.user, category=self.cats['transport'], title='버스', amount=9000, spent_on=today)
+        Expense.objects.create(user=self.user, category=self.cats['cafe'], title='커피', amount=5000, spent_on=today)
+        self.type = SpendingType.objects.create(code='PEX', name='코스 짜는 고양이')
+        self.client.force_authenticate(self.user)
+
+    def rows(self):
+        res = self.client.get('/api/v1/recommendations/challenges/?limit=3')
+        self.assertEqual(res.status_code, 200)
+        return [(row['title'], row['reason']) for row in res.data]
+
+    def test_without_type_uses_ledger_only(self):
+        rows = self.rows()
+        self.assertEqual([t for t, _ in rows[:2]], ['transport', 'cafe'])
+        self.assertIn("'교통'에 9,000원", rows[0][1])
+
+    def test_type_mixes_in(self):
+        self.user.spending_type = self.type
+        self.user.save()
+        rows = self.rows()
+        # 카페: 가계부 + PEX 둘 다 → 맨 앞, 그다음 가계부(교통)·MBTI(외식) 번갈아
+        self.assertEqual([t for t, _ in rows], ['cafe', 'transport', 'eating_out'])
+        self.assertIn("'코스 짜는 고양이' 유형에 맞는", rows[0][1])
+        self.assertEqual(rows[2][1], "'코스 짜는 고양이' 유형에 추천하는 외식 챌린지예요.")
