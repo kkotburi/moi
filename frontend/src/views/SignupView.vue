@@ -1,7 +1,9 @@
 <script setup>
 import { reactive, ref } from 'vue'
+import { savePendingQuiz } from '@/utils/pendingQuiz'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { checkAvailability } from '@/api/accounts'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -9,13 +11,41 @@ const form = reactive({ username: '', nickname: '', email: '', household_size: 1
 const errors = ref({})
 const submitting = ref(false)
 
+// 아이디·닉네임 중복을 칸을 벗어날 때 미리 확인 (12/19 회의 유저 5). 확인한 값과 지금 값이 같을 때만 결과를 보여 줌
+const CHECKED = ['username', 'nickname']
+const checks = reactive({ username: null, nickname: null }) // { value, available, message }
+const checkFor = (key) => (checks[key] && checks[key].value === form[key].trim() ? checks[key] : null)
+
+async function check(key) {
+  const value = form[key].trim()
+  if (!value || checkFor(key)) return
+  try {
+    const { data } = await checkAvailability({ [key]: value })
+    if (form[key].trim() === value) checks[key] = { value, ...data[key] }
+  } catch {
+    // 확인을 못 해도 가입할 때 서버가 다시 검사하므로 막지 않음
+  }
+}
+
+function onInput(key) {
+  if (errors.value[key]) errors.value = { ...errors.value, [key]: undefined } // 고치기 시작하면 서버 오류 지움
+}
+
 async function submit() {
   if (submitting.value) return
+  await Promise.all(CHECKED.map(check))
+  const taken = CHECKED.filter((key) => checkFor(key)?.available === false)
+  if (taken.length) {
+    errors.value = Object.fromEntries(taken.map((key) => [key, [checkFor(key).message]]))
+    return
+  }
   submitting.value = true
   errors.value = {}
   try {
     await auth.signup(form)
-    router.push('/mbti/quiz') // 가입하자마자 간이 검사로 (기록이 없어도 바로 시작)
+    // 가입 전에 해 본 간이 검사가 있으면 그 결과를 저장하고 홈으로, 없으면 바로 간이 검사로
+    const saved = await savePendingQuiz(auth)
+    router.push(saved ? '/' : '/mbti/quiz')
   } catch (e) {
     errors.value = e.response?.data || { non_field_errors: ['회원가입에 실패했어요.'] }
   } finally {
@@ -42,9 +72,16 @@ async function submit() {
             { key: 'password2', label: '비밀번호 확인', type: 'password' },
           ]" :key="field.key" class="mb-3">
             <label class="form-label">{{ field.label }}</label>
-            <input v-model="form[field.key]" :type="field.type" class="form-control"
-                   :class="{ 'is-invalid': errors[field.key] }" :required="field.key !== 'email'" />
+            <input v-model="form[field.key]" :type="field.type" class="form-control" :data-test="field.key"
+                   :class="{
+                     'is-invalid': errors[field.key] || checkFor(field.key)?.available === false,
+                     'is-valid': !errors[field.key] && checkFor(field.key)?.available,
+                   }"
+                   :required="field.key !== 'email'"
+                   @input="onInput(field.key)" @blur="CHECKED.includes(field.key) && check(field.key)" />
             <div v-for="msg in errors[field.key]" :key="msg" class="invalid-feedback">{{ msg }}</div>
+            <div v-if="!errors[field.key] && checkFor(field.key)" :data-test="`${field.key}-check`"
+                 :class="checkFor(field.key).available ? 'valid-feedback' : 'invalid-feedback'">{{ checkFor(field.key).message }}</div>
           </div>
           <div class="mb-3">
             <label class="form-label">가구원 수 (또래 소비 비교에 사용)</label>

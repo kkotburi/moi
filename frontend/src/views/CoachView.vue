@@ -3,6 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 import { askCoach } from '@/api/coach'
 import { errorMessage } from '@/utils/error'
 import PageHeader from '@/components/PageHeader.vue'
+import { IS_DEV } from '@/utils/dev'
 
 const STORE_KEY = 'moi-coach'
 const MAX_LENGTH = 500
@@ -116,7 +117,7 @@ scrollDown()
                   {{ l.label }} <i class="bi bi-arrow-right-short"></i>
                 </RouterLink>
               </div>
-              <div v-if="m.usage" class="usage">
+              <div v-if="IS_DEV && m.usage" class="usage">
                 AI 호출 {{ m.usage.ai_calls }}회 · 토큰 {{ (m.usage.total_tokens + (m.usage.embed_tokens || 0)).toLocaleString() }}
               </div>
             </div>

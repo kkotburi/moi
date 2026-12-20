@@ -22,6 +22,9 @@ import NavBar from '@/components/NavBar.vue'
 </template>
 
 <style>
+/* 내용이 짧아도 푸터가 화면 맨 아래에 붙도록 */
+#app { min-height: 100vh; display: flex; flex-direction: column; }
+#app > main { flex: 1 0 auto; }
 .moi-footer {
   border-top: 1px solid var(--moi-border);
   background: #fff;

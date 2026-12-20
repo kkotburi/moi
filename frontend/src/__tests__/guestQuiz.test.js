@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+
+const push = vi.fn()
+const route = { query: {} }
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }), useRoute: () => route }))
+const auth = { isLoggedIn: false, loadMe: vi.fn(), signup: vi.fn(), login: vi.fn() }
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
+vi.mock('@/api/surveys', () => ({ fetchQuestions: vi.fn(), previewQuiz: vi.fn(), submitQuiz: vi.fn() }))
+// 가입 화면이 쓰는 계정 API (중복 확인 등)는 이 테스트와 상관없어 비워 둠
+vi.mock('@/api/accounts', () => ({ checkAvailability: vi.fn().mockResolvedValue({ data: {} }) }))
+
+const { fetchQuestions, previewQuiz, submitQuiz } = await import('@/api/surveys')
+const { default: MbtiQuizView } = await import('@/views/MbtiQuizView.vue')
+const { default: SignupView } = await import('@/views/SignupView.vue')
+const { default: LoginView } = await import('@/views/LoginView.vue')
+
+const stubs = { RouterLink: RouterLinkStub, TypeCharacter: true, PageHeader: true }
+const TYPE = { code: 'PVX', name: '가성비 탐험가', summary: '한 줄 요약', description: '강점: 꼼꼼함 / 비교' }
+
+describe('로그인 전 간이 검사', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    sessionStorage.clear()
+    auth.isLoggedIn = false
+    route.query = {}
+    fetchQuestions.mockResolvedValue({ data: { axes: [], questions: [{ id: 7, content: '질문' }] } })
+    previewQuiz.mockResolvedValue({ data: { spending_type: TYPE, axis_scores: {} } })
+    submitQuiz.mockResolvedValue({ data: {} })
+  })
+
+  it('결과만 계산해 보여 주고 답은 가입할 때까지 맡아 둠', async () => {
+    const w = mount(MbtiQuizView, { global: { stubs } })
+    await flushPromises()
+    expect(w.find('[data-test=guest-note]').exists()).toBe(true)
+    await w.get('.btn-moi').trigger('click') // 검사 시작
+    await w.findAll('.choice')[3].trigger('click')
+    await w.get('.btn-moi').trigger('click') // 결과 보기
+    await flushPromises()
+    expect(previewQuiz).toHaveBeenCalledWith({ 7: 4 })
+    expect(submitQuiz).not.toHaveBeenCalled()
+    expect(w.get('[data-test=guest-result]').text()).toContain('가성비 탐험가')
+    expect(JSON.parse(sessionStorage.getItem('moi-pending-quiz'))).toEqual({ 7: 4 })
+    expect(w.getComponent('[data-test=guest-login]').props('to')).toEqual({ name: 'login', query: { quiz: 'save', next: '/mbti' } })
+  })
+
+  it('가입하면 맡아 둔 결과를 저장하고 홈으로, 없으면 간이 검사로', async () => {
+    sessionStorage.setItem('moi-pending-quiz', JSON.stringify({ 7: 4 }))
+    const w = mount(SignupView, { global: { stubs } })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(submitQuiz).toHaveBeenCalledWith({ 7: 4 })
+    expect(push).toHaveBeenLastCalledWith('/')
+    expect(sessionStorage.getItem('moi-pending-quiz')).toBeNull()
+
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(submitQuiz).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenLastCalledWith('/mbti/quiz')
+  })
+
+  it('로그인은 결과 화면에서 왔을 때만 저장', async () => {
+    sessionStorage.setItem('moi-pending-quiz', JSON.stringify({ 7: 4 }))
+    const plain = mount(LoginView, { global: { stubs } })
+    await plain.get('form').trigger('submit')
+    await flushPromises()
+    expect(submitQuiz).not.toHaveBeenCalled()
+
+    route.query = { quiz: 'save', next: '/mbti' }
+    const w = mount(LoginView, { global: { stubs } })
+    expect(w.find('[data-test=quiz-save-note]').exists()).toBe(true)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(submitQuiz).toHaveBeenCalledWith({ 7: 4 })
+    expect(push).toHaveBeenLastCalledWith('/mbti')
+  })
+})

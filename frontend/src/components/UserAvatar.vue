@@ -1,5 +1,5 @@
 <script setup>
-// 닉네임 첫 글자로 만드는 원형 아바타 (이름마다 같은 색)
+// 원형 아바타: 프로필 사진이 있으면 사진, 없으면 닉네임 첫 글자 (이름마다 같은 색)
 import { computed } from 'vue'
 
 const props = defineProps({
@@ -12,7 +12,9 @@ const color = computed(() => COLORS[[...name.value].reduce((sum, ch) => sum + ch
 </script>
 
 <template>
-  <span class="user-avatar" :style="{ width: `${size}px`, height: `${size}px`, background: color, fontSize: `${size * 0.42}px` }">
+  <img v-if="user.avatar" :src="user.avatar" :alt="`${name} 프로필 사진`" class="user-avatar user-photo"
+       :style="{ width: `${size}px`, height: `${size}px` }" data-test="avatar-photo" />
+  <span v-else class="user-avatar" :style="{ width: `${size}px`, height: `${size}px`, background: color, fontSize: `${size * 0.42}px` }">
     {{ name.slice(0, 1) }}
   </span>
 </template>
@@ -22,4 +24,5 @@ const color = computed(() => COLORS[[...name.value].reduce((sum, ch) => sum + ch
   border-radius: 50%; color: #fff; font-weight: 700; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
 }
+.user-photo { object-fit: cover; background: #eef1f6; }
 </style>

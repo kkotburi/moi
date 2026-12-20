@@ -33,6 +33,14 @@ class LoginIPThrottle(SimpleRateThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
 
 
+class AvailabilityThrottle(SimpleRateThrottle):
+    """가입 화면의 아이디·닉네임 중복 확인: 같은 IP에서 아이디 목록을 훑어보지 못하게 제한"""
+    scope = 'availability'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
 class CoachThrottle(UserRateThrottle):
     """AI 소비 코치: 질문 한 번에 AI 를 여러 번 부르므로 따로 제한"""
     scope = 'coach'

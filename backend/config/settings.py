@@ -111,6 +111,9 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+# 올린 파일(프로필 사진). 개발 서버(DEBUG)에서만 Django가 내줌 — 배포할 때는 웹 서버가 MEDIA_ROOT 를 /media/ 로 내줘야 함
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 # ---- 배포
 # 화면(Vue 빌드)을 API와 다른 주소에서 띄울 때 그 주소를 허용 (예: https://moi.example.com)
@@ -142,6 +145,7 @@ REST_FRAMEWORK = {
         'coach': os.getenv('COACH_THROTTLE_RATE', '30/day'),  # AI 소비 코치 질문
         'login': os.getenv('LOGIN_THROTTLE_RATE', '5/min'),  # 같은 IP + 같은 아이디
         'login_ip': os.getenv('LOGIN_IP_THROTTLE_RATE', '60/hour'),  # 같은 IP
+        'availability': os.getenv('AVAILABILITY_THROTTLE_RATE', '60/hour'),  # 가입 화면 중복 확인 (같은 IP)
     },
 }
 
@@ -150,6 +154,8 @@ SITE_ID = 1
 REST_AUTH = {
     'REGISTER_SERIALIZER': 'accounts.serializers.CustomRegisterSerializer',
     'USER_DETAILS_SERIALIZER': 'accounts.serializers.UserDetailsSerializer',
+    'PASSWORD_CHANGE_SERIALIZER': 'accounts.serializers.PasswordChangeSerializer',
+    'OLD_PASSWORD_FIELD_ENABLED': True,  # 비밀번호를 바꿀 때 현재 비밀번호를 서버에서도 확인 (기본값은 확인하지 않음)
     'SESSION_LOGIN': False,
 }
 ACCOUNT_LOGIN_METHODS = {'username'}
@@ -162,9 +168,9 @@ AI_PROXY_URL = os.getenv('AI_PROXY_URL', 'http://127.0.0.1:8001')
 AI_TIMEOUT = float(os.getenv('AI_TIMEOUT', '25'))  # ai-proxy 의 AI_TIMEOUT 보다 길게
 COACH_AI_TIMEOUT = float(os.getenv('COACH_AI_TIMEOUT', '40'))  # 코치 한 단계 (임베딩·도구 설명이 붙어 더 김)
 
-# 챌린지 모임 글이 AI 판단으로 '관련 없음'이면 저장을 막습니다. (False로 바꾸면 막지 않고 표시만 함)
-# AI 서버를 쓸 수 없을 때('판단 보류')는 막지 않습니다.
-CHALLENGE_POST_BLOCK_UNRELATED = os.getenv('CHALLENGE_POST_BLOCK_UNRELATED', 'True') == 'True'
+# 챌린지 모임 글: 관련도 낮은 글도 저장하고 배지로만 표시 (12/19 회의).
+# True 로 켜면 AI가 관련 없다고 판단한 글은 400으로 막음. AI 서버를 쓸 수 없을 때('판단 보류')는 어느 쪽이든 막지 않음
+CHALLENGE_POST_BLOCK_UNRELATED = os.getenv('CHALLENGE_POST_BLOCK_UNRELATED', 'False') == 'True'
 
 # ---------------------------------------------------------------- 외부 데이터 (추천 조합)
 # 키만 넣고 `python manage.py collect_data` 를 실행하면 DB가 채워집니다. (README 참고)
