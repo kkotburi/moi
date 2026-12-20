@@ -39,7 +39,8 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  // 뒤로 가면 보던 자리로, 같은 화면에서 조건·탭만 바뀌면 그대로, 새 화면은 맨 위부터
+  scrollBehavior: (to, from, saved) => saved || (to.path === from.path ? false : { top: 0 }),
 })
 
 router.beforeEach(async (to) => {

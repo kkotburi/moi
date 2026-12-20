@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ name: 'challenges', query: {} }), useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isLoggedIn: true, user: { username: 'me' } }) }))
 vi.mock('@/api/ledger', () => ({ fetchCategories: vi.fn().mockResolvedValue({ data: [] }) }))
 vi.mock('@/api/challenges', () => ({
