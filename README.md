@@ -64,6 +64,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
 | `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
+| `feat/accounts-availability-check` | `origin/fix/challenges-rules-validation` | 12/19 회의 유저 5: 가입 전 아이디·닉네임 중복 미리 확인 API와 가입 화면 안내 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#18](https://github.com/kkotburi/moi/pull/18) |
 | `feat/profile-challenge-lists` | `origin/fix/challenges-rules-validation` | 12/19 회의 프로필 1·2·4: 프로필에 참여한·만든·좋아요한(내 프로필만) 챌린지와 작성한 글 탭, 목록 필터 `member`·`liked`와 작성한 글 API (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#17](https://github.com/kkotburi/moi/pull/17) |
 | `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
 | `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
@@ -189,6 +190,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 회원가입 / 로그인 / 로그아웃 | POST | `accounts/signup/` `accounts/login/` `accounts/logout/` |
 | 내 정보·프로필 수정 (고정비 카테고리 `fixed_cost_codes` 포함) | GET, PATCH | `accounts/user/` |
 | 비밀번호 변경 | POST | `accounts/password/change/` |
+| 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
 | 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
@@ -214,7 +216,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |
 | 또래 소비 비교 / 나의 물가상승률 | GET | `analysis/benchmark/?start=&end=` `analysis/inflation/?start=&end=` |
 
-- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`).
+- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`). 가입 전 중복 확인은 같은 IP로 시간당 60회까지 (`AVAILABILITY_THROTTLE_RATE`).
 - 메일 설정이 없어 비밀번호 찾기·이메일 인증 주소는 열지 않았습니다.
 - 방장이 탈퇴하면 챌린지는 남고 가장 먼저 들어온 멤버가 방장이 됩니다.
 
