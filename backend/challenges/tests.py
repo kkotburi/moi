@@ -773,6 +773,36 @@ class RuleChallengeTests(APITestCase):
         self.assertEqual((res.status_code, res.data['target_text']), (200, '카페·간식 결제 1건 3,000원 이하'))
 
 
+class CommunityFixtureTests(APITestCase):
+    """loaddata community_sample: 명세 F1303 '데이터 일부를 fixture 로 포함'"""
+
+    def test_load_and_read(self):
+        from django.core.management import call_command
+
+        from challenges.logs import goal
+        from challenges.models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
+        call_command('loaddata', 'categories', 'community_sample', verbosity=0)
+        call_command('loaddata', 'community_sample', verbosity=0)  # 다시 넣어도 겹치지 않음
+        users = User.objects.filter(username__startswith='moim_')
+        self.assertEqual(users.count(), 6)
+        # 공개 저장소에 들어가므로 로그인할 수 없고 이메일도 없음
+        self.assertFalse(any(u.has_usable_password() or u.email or u.is_staff for u in users))
+        self.assertTrue(all(goal(c) for c in Challenge.objects.all()))
+        active = set(Membership.objects.filter(left_at=None).values_list('challenge_id', 'user_id'))
+        for post in ChallengePost.objects.all():  # 글은 멤버만, 시작 뒤에 씀
+            self.assertIn((post.challenge_id, post.author_id), active)
+            self.assertGreaterEqual(timezone.localdate(post.created_at), post.challenge.start_on)
+        for log in ChallengeLog.objects.select_related('challenge'):
+            self.assertIn((log.challenge_id, log.user_id), active)
+            self.assertTrue(log.challenge.start_on <= log.date <= log.challenge.end_on)
+        res = self.client.get('/api/v1/challenges/', {'ordering': 'popular'})
+        self.assertEqual((res.status_code, res.data['count']), (200, 6))
+        post = ChallengePost.objects.get(title='편의점 커피도 세나요?')
+        comments = list(ChallengeComment.objects.filter(post=post).values_list('content', flat=True))
+        self.assertEqual(len(comments), 2)
+        self.assertEqual(self.client.get(f'/api/v1/challenges/{post.challenge_id}/posts/{post.id}/').status_code, 200)
+
+
 class SoloLeavePrivateTests(APITestCase):
     """혼자 하기, 모임 나가기(left_at), 비공개 메모, 모임 글 좋아요, 글 본문 공통 상한"""
 
