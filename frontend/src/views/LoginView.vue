@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/utils/error'
+import { savePendingQuiz } from '@/utils/pendingQuiz'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -17,6 +18,8 @@ async function submit() {
   error.value = ''
   try {
     await auth.login(form)
+    // 간이 검사 결과 화면의 '로그인하고 저장하기'로 왔을 때만 그 결과를 저장
+    if (route.query.quiz === 'save') await savePendingQuiz(auth)
     router.push(route.query.next || '/')
   } catch (e) {
     error.value = errorMessage(e, '아이디 또는 비밀번호를 확인해 주세요.')
@@ -47,6 +50,9 @@ async function submit() {
           <p v-if="error" class="text-danger small">{{ error }}</p>
           <button type="submit" class="btn btn-moi w-100 py-2" :disabled="submitting">로그인</button>
         </form>
+        <p v-if="route.query.quiz === 'save'" class="small text-secondary text-center mt-3 mb-0" data-test="quiz-save-note">
+          로그인하면 방금 본 간이 검사 결과가 내 소비 MBTI로 저장돼요.
+        </p>
         <p class="small text-center mt-3 mb-0">처음이신가요? <RouterLink to="/signup">회원가입</RouterLink></p>
       </div></div>
     </div>
