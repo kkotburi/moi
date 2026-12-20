@@ -49,7 +49,7 @@ def score_answers(answers):
         left, right = scores[axis.left_letter], scores[axis.right_letter]
         if left != right:
             return axis.left_letter if left > right else axis.right_letter
-        # 같은 점수: 문항 방향을 3:3으로 맞추면 생길 수 있어, 축의 첫 문항 답으로 정함
+        # 같은 점수: 축의 문항 수가 짝수일 때만 생김 (지금은 5개라 안 생김). 축의 첫 문항 답으로 정함
         return leaning.get(axis.id, axis.left_letter)
 
     code = ''.join(pick(axis) for axis in axes)
