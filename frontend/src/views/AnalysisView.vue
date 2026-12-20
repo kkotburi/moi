@@ -33,6 +33,8 @@ async function load() {
 
 // 소수 첫째 자리까지 항상 표시 (+2.1% 와 +2% 가 섞이지 않게)
 const signedPercent = (rate) => `${rate > 0 ? '+' : ''}${(Math.round(rate * 1000) / 10).toFixed(1)}%`
+// 줄여 볼 만한 카테고리: 내가 정한 고정비와 생필품은 습관으로 줄이기 어려우므로 빼고 많이 쓴 순서로 3개 (홈 리포트와 같은 기준)
+const reducible = computed(() => (summary.value?.by_category || []).filter((c) => !isFixedCost(c.code, auth.user) && c.code !== 'groceries').slice(0, 3))
 // 나의 물가상승률을 한 문장으로 (12/19 유저테스트 분석 2): '1년 전 1만 원어치가 지금은 약 n원'
 const inflationSentence = computed(() => {
   const my = infl.value?.my_rate
@@ -48,8 +50,6 @@ const inflationSentence = computed(() => {
   }
   return sentence
 })
-// 줄여 볼 만한 카테고리: 고정비(통신·구독)와 생필품은 습관으로 줄이기 어려우므로 빼고 많이 쓴 순서로 3개 (홈 리포트와 같은 기준)
-const reducible = computed(() => (summary.value?.by_category || []).filter((c) => !isFixedCost(c.code) && c.code !== 'groceries').slice(0, 3))
 // 생필품은 줄이기보다 같은 물건을 싸게 사도록 가격 비교로 안내 (12/19 회의 15번)
 const groceries = computed(() => (summary.value?.by_category || []).find((c) => c.code === 'groceries' && c.amount > 0))
 // 평균보다 많이 쓰면 빨강, 적게 쓰면 초록, 같으면 회색

@@ -506,6 +506,23 @@ class RuleChallengeTests(APITestCase):
                  'start_on': self.day(0), 'end_on': self.day(6)}
         self.assertEqual(self.client.post('/api/v1/challenges/', plain, format='json').status_code, 201)
 
+    def test_fixed_cost_follows_my_setting(self):
+        """고정비는 사용자가 고른 카테고리 기준 (12/20 결정): 카페를 고정비로 고르면 막히고, 통신을 빼면 계산됨"""
+        from ledger.models import Category
+        telecom = Category.objects.create(code='telecom', name='통신')
+        self.owner.fixed_cost_codes = ['cafe']
+        self.owner.save(update_fields=['fixed_cost_codes'])
+        preview = {'start': self.day(-6), 'end': self.day(0), 'quick': {'daily_count': '1.0', 'unit_price': 5000}}
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cafe.id, **preview}, format='json')
+        self.assertFalse(res.data['ranges']['max_count']['available'])
+        self.assertEqual(self.make().status_code, 400)  # 카페 규칙 챌린지
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': telecom.id, **preview}, format='json')
+        self.assertTrue(res.data['ranges']['max_count']['available'])
+        self.assertEqual(self.make(category=telecom.id).status_code, 201)
+        # 다른 사람(기본값: 통신·구독)은 카페 규칙 챌린지에 그대로 참여·생성 가능
+        self.client.force_authenticate(self.friend)
+        self.assertEqual(self.make().status_code, 201)
+
     def test_create_requires_category_today_start_and_short_description(self):
         from challenges.models import Challenge
         plain = {'title': '배달 줄이기', 'what': '배달 주 1회', 'category': self.cafe.id,

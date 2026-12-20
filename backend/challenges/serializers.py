@@ -109,7 +109,8 @@ class ChallengeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'rule_value': '규칙 유형과 목표값을 함께 보내 주세요.'})
         if not attrs.get('category'):
             raise serializers.ValidationError({'category': '규칙이 있는 챌린지는 카테고리를 정해야 해요.'})
-        fixed = fixed_cost_error(attrs['category'])
+        request = self.context.get('request')
+        fixed = fixed_cost_error(attrs['category'], getattr(request, 'user', None))  # 만드는 사람의 고정비 기준
         if fixed:
             raise serializers.ValidationError({'category': fixed})
         error = rule_value_error(rule_type, rule_value)
