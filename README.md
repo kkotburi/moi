@@ -64,6 +64,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
 | `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
 | `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
+| `refactor/ledger-sample-data` | `origin/fix/challenges-rules-validation` | 12/19 회의 반영: `load_sample`에서 예시 가게·커뮤니티 글·저장한 시뮬레이션을 빼고 카테고리 없는 챌린지를 바꿈 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#24](https://github.com/kkotburi/moi/pull/24) |
 | `feat/surveys-15-questions` | `origin/fix/challenges-rules-validation` | 12/19 회의 MBTI 2: 간이 검사 18 → 15문항(축마다 5개라 50%가 나오지 않음), 기존 DB 전환 마이그레이션 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#23](https://github.com/kkotburi/moi/pull/23) |
 | `feat/challenges-solo-board` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 12·13: 혼자 하기도 게시판(혼자 하는 동안 만든 사람만 봄), 함께하기로 바꿀 때 글 공개 알림 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#21](https://github.com/kkotburi/moi/pull/21) |
 | `feat/challenges-mbti-recommend` | `origin/fix/challenges-rules-validation` | 12/19 회의 백엔드 2: 챌린지 추천에 소비 MBTI 반영, 추천 제목 통일과 추천 이유 표시 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#20](https://github.com/kkotburi/moi/pull/20) |
@@ -243,11 +244,12 @@ python manage.py load_sample --clear  # 샘플만 지우기 (직접 가입한 �
 | 구분 | 내용 |
 |---|---|
 | 로그인 계정 | 아이디 `demo` / 비밀번호 `moi-sample-1234` (다른 샘플 사용자 `sample_*` 5명도 같은 비밀번호) |
-| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(진행 중·시작 전·종료)와 성공 캘린더가 있는 규칙 모임 3개(일일 기록은 각자의 가계부로 계산, 일부 날짜는 미기록), 모임 글·댓글, 커뮤니티 글 8개, 팔로우, 예전 금액 시뮬레이션 저장 2개(화면에는 안 보임), 소비 MBTI 결과 |
-| 공공데이터 자리 | 생필품 18개 가격(6회 조사), 착한가격 가게 40곳, 가계동향(작년, 1~3인), 물가지수 25개월 |
+| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(진행 중·시작 전·종료)와 성공 캘린더가 있는 규칙 모임 3개(일일 기록은 각자의 가계부로 계산, 일부 날짜는 미기록), 모임 글·댓글, 팔로우, 소비 MBTI 결과 |
+| 공공데이터 자리 | 생필품 18개 가격(6회 조사), 가계동향(작년, 1~3인), 물가지수 25개월 |
 
 - 날짜는 실행한 날 기준으로 만들어서 언제 실행해도 '이번 달' 화면이 채워집니다.
-- 가격·통계 값은 **실제 값이 아닌 예시**입니다. 가게 이름에는 `(예시)`, 상품 제조사에는 `예시 상품`, 가계동향 출처에는 `샘플 데이터`가 붙습니다. 발표·배포 전에는 `--clear` 후 `collect_data`로 실제 데이터를 받으세요.
+- 착한가격 가게는 만들지 않습니다. [실제 데이터 fixture](#실제-데이터-fixture-nf1303)를 `python -X utf8 manage.py loaddata good_price_shops`로 넣으세요. 예전 버전이 만든 예시 가게(이름 끝 `(예시)`)는 `load_sample`이나 `--clear`를 실행하면 지워집니다.
+- 가격·통계 값은 **실제 값이 아닌 예시**입니다. 상품 제조사에는 `예시 상품`, 가계동향 출처에는 `샘플 데이터`가 붙습니다. 발표·배포 전에는 `--clear` 후 `collect_data`로 실제 데이터를 받으세요.
 
 ## 데이터 넣기
 
@@ -296,7 +298,7 @@ python -X utf8 manage.py loaddata good_price_shops
 | (같은 파일) | 위와 같음 | 메뉴 칸 26,260개 | 6개 (가격이 숫자가 아니거나 비어 있음) | **메뉴 26,254개** |
 
 - 500건 집계 단위는 **착한가격업소 가게**(12,934건)로 합니다. 메뉴는 가게에 딸린 값입니다.
-- `load_sample`의 예시 가게(이름 끝 `(예시)`)는 fixture에 넣지 않았고 집계에서도 뺐습니다. fixture의 pk는 100001부터라 샘플 데이터와 겹치지 않습니다.
+- fixture에는 실제 가게만 있습니다. `load_sample`은 가게를 만들지 않고, fixture의 pk는 100001부터라 예전 예시 가게와도 겹치지 않습니다.
 - 원본 CSV(`backend/data/raw/`)는 Git에 올리지 않습니다. 새 분기 자료가 나오면 `import_shops`로 넣은 뒤 fixture를 다시 만듭니다.
 
 ### 3. 키를 받은 뒤 꼭 확인할 것
