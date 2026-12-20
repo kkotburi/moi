@@ -100,27 +100,72 @@ def joinable_challenges():
     return only_joinable(Challenge.objects.annotate(member_count=active_member_count()))
 
 
-def recommend(user, limit=3):
-    """챌린지 추천 (기본 버전)
+# 소비 MBTI 유형 → 먼저 추천할 카테고리 (유형 설명의 '추천 챌린지'를 따름, surveys/fixtures/survey.json)
+MBTI_CATEGORY_CODES = {
+    'PVX': ('culture',),                   # 문화·여가 예산, 무료 전시
+    'PVO': ('groceries',),                 # 냉장고 파먹기, 생필품 가격 비교
+    'PEX': ('cafe', 'eating_out'),         # 카페 주 3회 이하, 외식 예산
+    'PEO': ('shopping',),                  # 위시리스트 일주일, 쇼핑·미용 예산
+    'IVX': ('delivery', 'eating_out'),     # 배달 대신 집밥
+    'IVO': ('shopping', 'groceries'),      # 장바구니 24시간, 할인 알림 끄기
+    'IEX': ('eating_out', 'delivery'),     # 외식·배달 주간 예산
+    'IEO': ('shopping', 'subscription'),   # 사고 싶으면 하루 미루기, 구독 정리
+}
 
-    최근 30일 가계부에서 많이 쓴 카테고리의 모집 중 챌린지를 멤버 수 순으로 고르고,
-    모자라면 인기 챌린지로 채웁니다.
-    TODO: MBTI·챗봇·AI 추천은 이후 단계에서 이 함수에 더합니다.
+
+def _interleave(first, second):
+    out = []
+    for i in range(max(len(first), len(second))):
+        out += first[i:i + 1] + second[i:i + 1]
+    return out
+
+
+def recommend_sources(user, summary):
+    """추천 근거 목록 [(카테고리 id, 이유)]: 가계부와 MBTI가 겹치는 카테고리 → 가계부·MBTI를 번갈아"""
+    from ledger.models import Category
+
+    spent = summary['by_category'][:3]
+    spending_type = getattr(user, 'spending_type', None)
+    codes = MBTI_CATEGORY_CODES.get(spending_type.code, ()) if spending_type else ()
+    by_code = {c.code: c for c in Category.objects.filter(code__in=codes)}
+    type_categories = [by_code[code] for code in codes if code in by_code]
+    type_ids = {c.id for c in type_categories}
+    spent_ids = {row['category'] for row in spent}
+
+    both = [(row['category'], f"최근 30일 '{row['name']}'에 {row['amount']:,}원을 썼고, "
+                              f"'{spending_type.name}' 유형에 맞는 챌린지예요.")
+            for row in spent if row['category'] in type_ids]
+    ledger_only = [(row['category'], f"최근 30일 '{row['name']}'에 {row['amount']:,}원을 썼어요.")
+                   for row in spent if row['category'] not in type_ids]
+    mbti_only = [(c.id, f"'{spending_type.name}' 유형에 추천하는 {c.name} 챌린지예요.")
+                 for c in type_categories if c.id not in spent_ids]
+    return both + _interleave(ledger_only, mbti_only)
+
+
+def recommend(user, limit=3):
+    """챌린지 추천: 최근 30일 가계부 + 소비 MBTI (12/19 회의 백엔드 2)
+
+    근거(가계부에서 많이 쓴 카테고리, MBTI 유형에 맞는 카테고리)마다 모집 중 챌린지를 멤버 수 순으로 하나씩
+    번갈아 고르고, 모자라면 인기 챌린지로 채웁니다. 돌려주는 형식 [(챌린지, 이유)]는 그대로입니다.
     """
     today = timezone.localdate()
     summary = summarize(user, today - timedelta(days=RECENT_DAYS - 1), today)
-    top_categories = [row for row in summary['by_category'][:3]]
 
     base = (
         with_user_flags(joinable_challenges().exclude(active_member_exists(user)), user)
         .annotate(like_count=Count('like_users', distinct=True), post_count=public_post_count())
         .select_related('creator', 'category')
     )
+    queues = [(list(base.filter(category_id=category_id).order_by('-member_count', '-like_count')[:limit]), reason)
+              for category_id, reason in recommend_sources(user, summary)]
     picked, picked_ids = [], set()
-    for row in top_categories:
-        for challenge in base.filter(category_id=row['category']).order_by('-member_count', '-like_count')[:limit]:
-            if challenge.id not in picked_ids and len(picked) < limit:
-                picked.append((challenge, f"최근 30일 '{row['name']}'에 {row['amount']:,}원을 썼어요."))
+    while len(picked) < limit and any(queue for queue, _ in queues):
+        for queue, reason in queues:  # 근거마다 하나씩 돌아가며
+            while queue and queue[0].id in picked_ids:
+                queue.pop(0)
+            if queue and len(picked) < limit:
+                challenge = queue.pop(0)
+                picked.append((challenge, reason))
                 picked_ids.add(challenge.id)
     if len(picked) < limit:
         for challenge in base.exclude(id__in=picked_ids).order_by('-member_count', '-like_count', '-created_at'):

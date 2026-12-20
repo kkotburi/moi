@@ -825,3 +825,46 @@ class SoloLeavePrivateTests(APITestCase):
         self.assertEqual(self.client.post('/api/v1/posts/',
                                           {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)},
                                           format='json').status_code, 400)
+
+
+class MbtiRecommendTests(APITestCase):
+    """추천에 소비 MBTI 반영: 가계부와 겹치는 카테고리 먼저, 그다음 가계부·MBTI 번갈아"""
+
+    def setUp(self):
+        from ledger.models import Category, Expense
+        from surveys.models import SpendingType
+        self.cats = {code: Category.objects.create(code=code, name=name) for code, name in
+                     [('cafe', '카페·간식'), ('eating_out', '외식'), ('culture', '문화·여가'), ('transport', '교통')]}
+        self.owner = User.objects.create_user('owner', password='x', nickname='방장')
+        self.user = User.objects.create_user('me', password='x', nickname='나')
+        self.client.force_authenticate(self.owner)
+        self.ids = {}
+        for code in self.cats:
+            body = challenge_body(title=code, category=self.cats[code].id, max_members=None)
+            res = self.client.post('/api/v1/challenges/', body, format='json')
+            self.assertEqual(res.status_code, 201, res.data)
+            self.ids[code] = res.data['id']
+        today = timezone.localdate()
+        Expense.objects.create(user=self.user, category=self.cats['transport'], title='버스', amount=9000, spent_on=today)
+        Expense.objects.create(user=self.user, category=self.cats['cafe'], title='커피', amount=5000, spent_on=today)
+        self.type = SpendingType.objects.create(code='PEX', name='코스 짜는 고양이')
+        self.client.force_authenticate(self.user)
+
+    def rows(self):
+        res = self.client.get('/api/v1/recommendations/challenges/?limit=3')
+        self.assertEqual(res.status_code, 200)
+        return [(row['title'], row['reason']) for row in res.data]
+
+    def test_without_type_uses_ledger_only(self):
+        rows = self.rows()
+        self.assertEqual([t for t, _ in rows[:2]], ['transport', 'cafe'])
+        self.assertIn("'교통'에 9,000원", rows[0][1])
+
+    def test_type_mixes_in(self):
+        self.user.spending_type = self.type
+        self.user.save()
+        rows = self.rows()
+        # 카페: 가계부 + PEX 둘 다 → 맨 앞, 그다음 가계부(교통)·MBTI(외식) 번갈아
+        self.assertEqual([t for t, _ in rows], ['cafe', 'transport', 'eating_out'])
+        self.assertIn("'코스 짜는 고양이' 유형에 맞는", rows[0][1])
+        self.assertEqual(rows[2][1], "'코스 짜는 고양이' 유형에 추천하는 외식 챌린지예요.")
