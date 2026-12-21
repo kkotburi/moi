@@ -38,7 +38,7 @@ def public_post_count():
 def judge_relevance(challenge, title, content):
     """모임 글이 챌린지와 관련 있는지 AI가 판단합니다. → (relevance, reason)
 
-    AI 서버를 쓸 수 없으면 '판단 보류'로 저장하고 글은 그대로 올립니다.
+    AI 서버를 쓸 수 없으면 '확인하지 못함'으로 저장하고 글은 그대로 올립니다.
     """
     payload = {
         'challenge': {
@@ -54,9 +54,9 @@ def judge_relevance(challenge, title, content):
     try:
         result = call_ai('/relevance', payload)
     except AIUnavailable:
-        return ChallengePost.RELEVANCE_UNKNOWN, 'AI 서버에 연결하지 못해 판단을 보류했어요.'
-    if not isinstance(result, dict):  # 응답이 JSON 객체가 아니면 형식 오류로 보고 판단 보류
-        return ChallengePost.RELEVANCE_UNKNOWN, 'AI 응답 형식이 올바르지 않아 판단을 보류했어요.'
+        return ChallengePost.RELEVANCE_UNKNOWN, 'AI 서버에 연결하지 못했어요.'
+    if not isinstance(result, dict):  # 응답이 JSON 객체가 아니면 형식 오류로 보고 '확인하지 못함'
+        return ChallengePost.RELEVANCE_UNKNOWN, 'AI의 답을 읽지 못했어요.'
     related = result.get('related')
     reason = str(result.get('reason', ''))[:300]
     if related is True:

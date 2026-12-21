@@ -251,7 +251,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           <option value="">전체 글</option>
           <option value="related">관련도 높음</option>
           <option value="unrelated">관련도 낮음</option>
-          <option value="unknown">판단 보류</option>
+          <option value="unknown">AI가 확인하지 못함</option>
         </select>
       </div>
 

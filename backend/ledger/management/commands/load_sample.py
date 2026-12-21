@@ -254,7 +254,7 @@ class Command(BaseCommand):
             for i, (author, title, content, relevance, reason) in enumerate(items):
                 post = ChallengePost.objects.create(
                     challenge=challenge, author=u[author], title=title, content=content,
-                    relevance=relevance, relevance_reason=reason or 'AI 서버에 연결하지 못해 판단을 보류했어요.',
+                    relevance=relevance, relevance_reason=reason or 'AI 서버에 연결하지 못했어요.',
                 )
                 ended_ago = max((self.today - challenge.end_on).days, 0)  # 끝난 챌린지는 기간 안의 날짜로
                 days_ago = ended_ago + len(items) - i
