@@ -61,7 +61,7 @@ describe('소비 분석', () => {
   })
 })
 
-describe('착한가격 식당: 시·도 드롭다운', () => {
+describe('착한가격: 시·도 드롭다운', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
@@ -72,7 +72,10 @@ describe('착한가격 식당: 시·도 드롭다운', () => {
   it('시·도를 하나 골라 요청하고, 고른 값을 기억함', async () => {
     const w = mount(ShopListView, { global: { stubs } })
     await flushPromises()
-    expect(fetchShops.mock.calls.at(-1)[0]).toMatchObject({ sido: '경상북도' })
+    expect(fetchShops.mock.calls.at(-1)[0]).not.toHaveProperty('sido') // 처음에는 전국
+    expect(w.get('[data-test=sido]').element.value).toBe('')
+    expect(fetchShops.mock.calls.at(-1)[0]).not.toHaveProperty('restaurant') // 기본은 식당만이 아니라 전체 업종
+    expect(w.get('[data-test=business-type]').find('option').text()).toBe('전체 업종')
     await w.get('[data-test=sido]').setValue('서울특별시')
     await flushPromises()
     expect(fetchShops.mock.calls.at(-1)[0]).toMatchObject({ sido: '서울특별시', page: 1 })

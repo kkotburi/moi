@@ -40,6 +40,7 @@ const ruleValue = ref(presetType && route.query.rule_value !== undefined ? Numbe
 
 const base = ref(null) // 기준 데이터·선택 범위·비교 (규칙 없이 받은 응답)
 const result = ref(null)
+const stale = ref(false) // 목표를 바꿔 다시 계산하는 중: 지난 결과를 흐리게 남겨 화면 높이가 흔들리지 않게 하고, 만들기는 막음
 const joinableAll = ref([]) // 이 카테고리의 모집 중 챌린지 (멤버 많은 순)
 const creating = ref(null) // 챌린지 만들기를 연 때의 요청 본문 (규칙이 바뀌면 닫음)
 
@@ -48,7 +49,14 @@ const { loading: baseLoading, error: baseError, run: runBase } = useLoader('기�
 const { loading: resultLoading, error: resultError, run: runResult } = useLoader('예상 절약액을 계산하지 못했어요.')
 const { run: runJoinable } = useLoader()
 
-const category = computed(() => categories.value.find((c) => c.id === categoryId.value))
+// 간편 입력이 비었거나 범위를 벗어나면 계산하지 않고 그 칸 아래에 알림 (아래 결과는 흐리게 남김)
+const between = (n, min, max) => typeof n === 'number' && n >= min && n <= max
+const quickCountOk = computed(() => between(quick.daily_count, 0.1, 20))
+const quickPriceOk = computed(() => between(quick.unit_price, 100, 1000000) && Number.isInteger(quick.unit_price))
+const quickWrong = computed(() => mode.value === 'quick' && !(quickCountOk.value && quickPriceOk.value))
+const blocked = computed(() => quickWrong.value || !!baseError.value) // 지금 조건과 맞지 않는 앞 결과라 누르지 못하게
+const outdated = computed(() => stale.value || baseLoading.value || blocked.value)
+
 const ranges = computed(() => base.value?.ranges || {})
 const range = computed(() => ranges.value[ruleType.value])
 const observedLabel = computed(() => (base.value?.baseline.source === 'quick' ? '입력값' : '내 기록'))
@@ -92,9 +100,8 @@ const joinable = computed(() => {
     .map((c, i) => ({ c, i, s: score(c) }))
     .sort((a, b) => (a.s === b.s ? a.i - b.i : a.s - b.s))
     .slice(0, 3)
-    .map(({ c, s }) => ({ challenge: c, sameRule: s !== Infinity }))
+    .map(({ c }) => c)
 })
-const sameRuleCount = computed(() => joinable.value.filter((j) => j.sameRule).length)
 
 function requestBody(withRule) {
   const body = { category: categoryId.value, start: period.start, end: period.end }
@@ -109,13 +116,11 @@ function requestBody(withRule) {
 async function loadBase() {
   if (!categoryId.value) return
   clearTimeout(timer)
-  result.value = null
+  stale.value = true
   creating.value = null
+  if (quickWrong.value) return
   const res = await runBase(() => previewRule(requestBody(false)))
-  if (!res) {
-    base.value = null
-    return
-  }
+  if (!res) return // 실패하면 앞 결과를 흐리게 남기고 오류를 알림
   base.value = res.data
   pickRule()
   loadJoinable()
@@ -130,7 +135,10 @@ function middle(r) {
 function pickRule() {
   const usable = (t) => ranges.value[t]?.available
   if (!usable(ruleType.value)) ruleType.value = RULES.find((r) => usable(r.type))?.type || ''
-  if (!ruleType.value) return
+  if (!ruleType.value) {
+    result.value = null
+    return
+  }
   const r = range.value
   const fits = ruleValue.value !== null && ruleValue.value >= r.min && ruleValue.value <= r.max && (ruleValue.value - r.min) % r.step === 0
   if (!fits) ruleValue.value = middle(r)
@@ -140,7 +148,9 @@ function pickRule() {
 async function loadResult() {
   if (!ruleType.value || !range.value?.available) return
   const res = await runResult(() => previewRule(requestBody(true)))
-  if (res) result.value = res.data.result
+  if (!res) return
+  result.value = res.data.result
+  stale.value = false
 }
 
 let timer = null
@@ -153,7 +163,8 @@ onBeforeUnmount(() => clearTimeout(timer))
 function chooseRule(type) {
   if (!ranges.value[type]?.available || ruleType.value === type) return
   ruleType.value = type
-  result.value = null
+  clearTimeout(timer)
+  stale.value = true
   creating.value = null
   ruleValue.value = middle(range.value)
   loadResult()
@@ -164,7 +175,7 @@ function openCreate() {
 }
 
 function onSlide() {
-  result.value = null // 지금 값과 맞지 않는 결과는 지움
+  stale.value = true // 지금 값과 맞지 않는 결과
   creating.value = null
   schedule()
 }
@@ -249,16 +260,18 @@ loadCategories()
       <div class="col-sm-6">
         <label class="form-label" for="quick-count">하루 평균 결제 횟수</label>
         <div class="input-group input-group-sm">
-          <input id="quick-count" v-model.number="quick.daily_count" type="number" min="0.1" max="20" step="0.1" class="form-control" />
+          <input id="quick-count" v-model.number="quick.daily_count" type="number" min="0.1" max="20" step="0.1" class="form-control" :class="{ 'is-invalid': !quickCountOk }" aria-describedby="quick-count-hint" />
           <span class="input-group-text">회</span>
         </div>
+        <div id="quick-count-hint" class="small" :class="quickCountOk ? 'text-secondary' : 'text-danger'" data-test="quick-count-hint">0.1~20회 사이로 입력해 주세요.</div>
       </div>
       <div class="col-sm-6">
         <label class="form-label" for="quick-price">결제 1건 평균 금액</label>
         <div class="input-group input-group-sm">
-          <input id="quick-price" v-model.number="quick.unit_price" type="number" min="100" max="1000000" step="100" class="form-control" />
+          <input id="quick-price" v-model.number="quick.unit_price" type="number" min="100" max="1000000" step="100" class="form-control" :class="{ 'is-invalid': !quickPriceOk }" aria-describedby="quick-price-hint" />
           <span class="input-group-text">원</span>
         </div>
+        <div id="quick-price-hint" class="small" :class="quickPriceOk ? 'text-secondary' : 'text-danger'" data-test="quick-price-hint">100~1,000,000원 사이로 입력해 주세요.</div>
       </div>
     </div>
   </div></div>
@@ -266,7 +279,7 @@ loadCategories()
   <p v-if="baseError" class="text-danger small">{{ baseError }}</p>
   <p v-else-if="baseLoading && !base" class="small text-secondary">기준 지출을 계산하는 중...</p>
 
-  <template v-if="base">
+  <div v-if="base" :class="{ blocked }" :inert="blocked || undefined" data-test="simulation">
     <div class="row g-3">
       <div class="col-lg-5">
         <div class="card h-100"><div class="card-body">
@@ -321,6 +334,7 @@ loadCategories()
               <p class="goal-sentence mb-2">
                 {{ goalPrefix }} <strong class="text-moi" data-test="rule-value">{{ goalValueText }}</strong> {{ goalSuffix }}
               </p>
+              <div class="goal-control">
               <p v-if="range.min === range.max" class="small text-secondary mb-0" data-test="single-value">
                 이미 적게 쓰고 있어서 더 줄일 수 있는 목표는 이것 하나예요. 다른 규칙도 골라 보세요.
               </p>
@@ -339,11 +353,12 @@ loadCategories()
                 <span>{{ currentRule.unit === '회' ? `${range.max}회` : won(range.max) }}</span>
               </div>
               </template>
+              </div>
             </div>
 
-            <div class="sum mt-3">
+            <div class="sum mt-3" :class="{ outdated }" :aria-busy="outdated" data-test="sum">
               <p v-if="resultError" class="text-danger small mb-0">{{ resultError }}</p>
-              <p v-else-if="!result" class="small text-secondary mb-0">{{ resultLoading ? '계산 중...' : '목표를 정하면 계산해요.' }}</p>
+              <p v-else-if="!result" class="small text-secondary mb-0">{{ outdated || resultLoading ? '계산 중...' : '목표를 정하면 계산해요.' }}</p>
               <template v-else>
                 <div class="d-flex justify-content-between align-items-end">
                   <span class="fw-semibold">{{ base.days }}일간 예상 절약액</span>
@@ -363,7 +378,7 @@ loadCategories()
                 </details>
               </template>
             </div>
-            <button v-if="result && !creating" type="button" class="btn btn-moi w-100 mt-3" data-test="open-create" @click="openCreate">
+            <button v-if="!creating" type="button" class="btn btn-moi w-100 mt-3" data-test="open-create" :disabled="!result || outdated || !!resultError" @click="openCreate">
               이 목표로 챌린지 만들기 <i class="bi bi-arrow-right"></i>
             </button>
             <ChallengeCreatePanel v-if="creating" :request="creating" :rule-text="result?.rule_text || ''" @close="creating = null" />
@@ -375,11 +390,9 @@ loadCategories()
       </div>
     </div>
 
-    <h6 class="fw-bold mt-4 mb-2" data-test="joinable-title">
-      {{ sameRuleCount ? '내 목표와 비슷한 챌린지' : `${category?.name} 챌린지에 함께하기` }}
-    </h6>
+    <h6 class="fw-bold mt-4 mb-2" data-test="joinable-title">함께할 수 있는 챌린지</h6>
     <div v-if="joinable.length" class="row g-3">
-      <div v-for="j in joinable" :key="j.challenge.id" class="col-md-4"><ChallengeCard :challenge="j.challenge" /></div>
+      <div v-for="c in joinable" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
     </div>
     <EmptyState v-else icon="bi-flag" message="지금 참여할 수 있는 이 카테고리 챌린지가 없어요.">
       <RouterLink to="/challenges/new" class="btn btn-sm btn-moi">직접 만들어 보기</RouterLink>
@@ -387,11 +400,15 @@ loadCategories()
     <!-- 공공 통계를 함께 쓸 때만 출처를 밝힘 -->
     <DataSource v-if="base.comparison.available"
                 :sources="[base.baseline.source === 'quick' ? '직접 입력한 값' : '내 가계부', base.comparison.source]" />
-  </template>
+  </div>
 </template>
 
 <style scoped>
-.sum { background: #f5f7fa; border-radius: 12px; padding: 1rem; }
+.sum { background: #f5f7fa; border-radius: 12px; padding: 1rem; min-height: 147px; } /* 계산 중에도 같은 높이 */
+.sum > * { transition: opacity .15s; }
+.sum.outdated > * { opacity: .45; }
+.blocked { opacity: .5; }
+.goal-control { min-height: 55px; } /* 슬라이더 대신 안내 문장이 나와도 같은 높이 */
 .rules .btn { white-space: normal; }
 .active-rule { background: var(--moi-primary-soft); }
 .goal { background: #fff; border: 1px solid var(--moi-border); border-radius: 12px; padding: 0.9rem 1rem; }

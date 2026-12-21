@@ -10,7 +10,7 @@ const { useAuthStore } = await import('@/stores/auth')
 describe('로그인 유지', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    localStorage.setItem('moi-token', 'abc')
+    sessionStorage.setItem('moi-token', 'abc')
   })
 
   it('서버가 잠깐 꺼져도 로그인은 유지', async () => {
@@ -25,19 +25,6 @@ describe('로그인 유지', () => {
     const auth = useAuthStore()
     await auth.loadMe()
     expect(auth.isLoggedIn).toBe(false)
-    expect(localStorage.getItem('moi-token')).toBeNull()
-  })
-})
-
-describe('AI 코치 대화 정리', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    localStorage.setItem('moi-token', 'abc')
-    sessionStorage.setItem('moi-coach', '[{"role":"user","content":"내 지출"}]')
-  })
-
-  it('로그아웃하면 코치 대화를 지움', () => {
-    useAuthStore().clear()
-    expect(sessionStorage.getItem('moi-coach')).toBeNull()
+    expect(sessionStorage.getItem('moi-token')).toBeNull()
   })
 })

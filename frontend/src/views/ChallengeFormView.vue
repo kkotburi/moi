@@ -24,7 +24,7 @@ const submitting = ref(false)
 // 수정할 챌린지를 다 불러오기 전에는 저장 버튼을 막음 (기본값으로 덮어쓰지 않게)
 const ready = ref(!isEdit)
 const loadError = ref('')
-const limitMembers = ref(false) // 정원: 기본은 '제한 없음', '인원 정하기'를 골라야 숫자 칸이 나옴
+const limitMembers = ref(false) // 정원: 기본은 '제한 없음', '인원 정하기'를 골라야 숫자 칸을 쓸 수 있음
 const minStart = isEdit ? undefined : today() // 새로 만들 때만 시작일을 오늘 이후로 (이미 시작한 챌린지 수정은 막지 않음)
 // 목표는 금액과 횟수 중 하나 (12/19 회의). 횟수는 하루·일주일·기간 전체 기준
 const goalType = ref('amount')
@@ -234,28 +234,31 @@ async function submit(event) {
               <input id="solo" v-model="form.is_solo" type="checkbox" class="form-check-input" />
               <label for="solo" class="form-check-label">혼자 하기 <small class="text-secondary">(모집하지 않고, 게시판 글은 혼자 하는 동안 나만 봐요)</small></label>
             </div>
-            <div v-if="goingPublic" class="alert alert-warning small py-2" data-test="public-notice">
-              <i class="bi bi-exclamation-triangle me-1"></i>함께하기로 바꾸면 <strong>지금까지 쓴 게시판 글{{ soloPostCount ? ` ${soloPostCount}개가` : '이' }} 다른 사람에게 공개돼요.</strong>
-              공개하고 싶지 않은 글은 먼저 지우거나 고쳐 주세요.
-            </div>
-            <div v-if="!form.is_solo" class="row g-2 align-items-end">
+            <!-- 혼자 하기를 켜거나 정원을 바꿔도 화면이 밀리지 않게, 칸을 숨기지 않고 못 쓰게만 함 -->
+            <div class="row g-2 members" :class="{ off: form.is_solo }" data-test="member-settings">
               <div class="col-sm-6">
                 <label class="form-label">정원</label>
                 <div class="chips mb-2" data-test="member-limit">
-                  <button type="button" class="chip" :class="{ active: !limitMembers }" @click="limitMembers = false">제한 없음</button>
-                  <button type="button" class="chip" :class="{ active: limitMembers }" @click="limitMembers = true">인원 정하기</button>
+                  <button type="button" class="chip" :class="{ active: !limitMembers }" :disabled="form.is_solo" @click="limitMembers = false">제한 없음</button>
+                  <button type="button" class="chip" :class="{ active: limitMembers }" :disabled="form.is_solo" @click="limitMembers = true">인원 정하기</button>
                 </div>
-                <div v-if="limitMembers" class="input-group">
-                  <input v-model.number="form.max_members" type="number" min="2" :max="MAX_MEMBERS" class="form-control" placeholder="10" required data-label="정원" />
+                <div class="input-group">
+                  <input v-model.number="form.max_members" type="number" min="2" :max="MAX_MEMBERS" class="form-control" :placeholder="limitMembers && !form.is_solo ? '10' : '제한 없음'" required data-label="정원" aria-label="정원" :disabled="form.is_solo || !limitMembers" data-test="max-members" />
                   <span class="input-group-text">명</span>
                 </div>
               </div>
               <div class="col-sm-6">
-                <div class="form-check form-switch mb-2">
-                  <input id="recruit" v-model="form.is_recruiting" type="checkbox" class="form-check-input" />
+                <div class="form-label">모집</div>
+                <div class="form-check form-switch">
+                  <input id="recruit" type="checkbox" class="form-check-input" :checked="!form.is_solo && form.is_recruiting" :disabled="form.is_solo"
+                         @change="form.is_recruiting = $event.target.checked" />
                   <label for="recruit" class="form-check-label">멤버 모집 중</label>
                 </div>
               </div>
+            </div>
+            <div v-if="goingPublic" class="alert alert-warning small py-2 mt-3 mb-0" data-test="public-notice">
+              <i class="bi bi-exclamation-triangle me-1"></i>함께하기로 바꾸면 <strong>지금까지 쓴 게시판 글{{ soloPostCount ? ` ${soloPostCount}개가` : '이' }} 다른 사람에게 공개돼요.</strong>
+              공개하고 싶지 않은 글은 먼저 지우거나 고쳐 주세요.
             </div>
           </div></div>
 
@@ -272,6 +275,7 @@ async function submit(event) {
 </template>
 
 <style scoped>
+.members.off { opacity: .5; }
 .section-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--moi-navy); margin-bottom: 1rem; }
 .section-title span {
   width: 24px; height: 24px; border-radius: 50%; background: var(--moi-primary); color: #fff;

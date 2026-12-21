@@ -82,7 +82,7 @@ describe('시뮬레이션 (규칙)', () => {
     expect(w.get('[data-test=single-value]').text()).toContain('이것 하나예요')
   })
 
-  it('슬라이더를 움직이면 지난 결과를 지우고 잠시 뒤 한 번만 다시 계산함', async () => {
+  it('슬라이더를 움직이면 지난 결과를 흐리게 두고(만들기는 막고) 잠시 뒤 한 번만 다시 계산함', async () => {
     previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
     const w = await render()
     vi.useFakeTimers()
@@ -90,13 +90,16 @@ describe('시뮬레이션 (규칙)', () => {
     const slider = w.get('input[type=range]')
     await slider.setValue(2800)
     await slider.setValue(3000)
-    expect(w.find('[data-test=saving]').exists()).toBe(false)
+    expect(w.get('[data-test=sum]').classes()).toContain('outdated')
+    expect(w.get('[data-test=open-create]').attributes('disabled')).toBeDefined()
     expect(previewRule).toHaveBeenCalledTimes(2)
     vi.advanceTimersByTime(300)
     await flushPromises()
     expect(previewRule).toHaveBeenCalledTimes(3)
     expect(previewRule.mock.calls[2][0]).toMatchObject({ rule_type: 'max_unit_price', rule_value: 3000 })
     expect(w.get('[data-test=saving]').text()).toBe('68,000원')
+    expect(w.get('[data-test=sum]').classes()).not.toContain('outdated')
+    expect(w.get('[data-test=open-create]').attributes('disabled')).toBeUndefined()
   })
 
   it('기록이 없으면 규칙을 막고 간편 입력으로 바꾸면 quick 값을 보냄', async () => {
@@ -117,6 +120,40 @@ describe('시뮬레이션 (규칙)', () => {
     await w.findAll('button').find((b) => b.text() === '간편 입력으로 계산하기').trigger('click')
     await flushPromises()
     expect(previewRule.mock.calls[1][0].quick).toEqual({ daily_count: '1.0', unit_price: 5000 })
+  })
+
+  it('간편 입력에서 횟수를 비우거나 0이면 아래 내용을 남기고 칸 아래에 알리며, 보내지 않음', async () => {
+    previewRule.mockImplementation(async (body) => (body.rule_type ? withResult(2500, 85000) : { data: base() }))
+    const w = await render()
+    await w.findAll('button').find((b) => b.text() === '간편 입력').trigger('click')
+    await flushPromises()
+    vi.useFakeTimers()
+    const calls = previewRule.mock.calls.length
+    for (const wrong of ['', 0]) {
+      await w.get('#quick-count').setValue(wrong)
+      vi.advanceTimersByTime(400)
+      await flushPromises()
+      expect(w.get('[data-test=quick-count-hint]').classes()).toContain('text-danger')
+      expect(w.get('[data-test=simulation]').classes()).toContain('blocked')
+      expect(w.find('[data-test=saving]').exists()).toBe(true)
+    }
+    expect(previewRule).toHaveBeenCalledTimes(calls)
+    await w.get('#quick-count').setValue(2)
+    vi.advanceTimersByTime(400)
+    await flushPromises()
+    expect(previewRule).toHaveBeenCalledTimes(calls + 2)
+    expect(w.get('[data-test=simulation]').classes()).not.toContain('blocked')
+  })
+
+  it('어떤 규칙을 골라도 챌린지 목록 제목은 같음', async () => {
+    fetchChallenges.mockResolvedValue({ data: { results: [{ id: 1, title: 'a', rule_type: 'max_count', rule_value: 1, is_member: false }] } })
+    previewRule.mockImplementation(async (body) => (body.rule_type ? withResult(2500, 85000) : { data: base() }))
+    const w = await render()
+    for (const type of ['max_unit_price', 'max_count', 'max_daily_amount']) {
+      await w.get(`[data-test=rule-${type}]`).trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test=joinable-title]').text()).toBe('함께할 수 있는 챌린지')
+    }
   })
 
   it('고정비(통신·구독) 칩은 눌러도 계산하지 않고 안내만 보여 줌', async () => {
@@ -180,7 +217,7 @@ describe('시뮬레이션 (규칙)', () => {
     const w = await render()
     const cards = w.findAllComponents({ name: 'ChallengeCard' }).map((c) => c.props('challenge').title)
     expect(cards).toEqual(['가까운 값', '먼 값', '많은 멤버'])
-    expect(w.get('[data-test=joinable-title]').text()).toBe('내 목표와 비슷한 챌린지')
+    expect(w.get('[data-test=joinable-title]').text()).toBe('함께할 수 있는 챌린지')
   })
 
   it('카테고리를 바꾸면 앞에서 정한 목표 값을 버리고 새 범위의 가운데 값으로 계산함', async () => {

@@ -97,7 +97,7 @@ class ShopDetailView(generics.RetrieveAPIView):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def shop_filters(request):
-    """식당 찾기 화면의 선택지: 시도, (시도를 주면) 시군구, 업종 묶음"""
+    """착한가격 화면의 선택지: 시도, (시도를 주면) 시군구, 업종 묶음"""
     sido = request.query_params.get('sido')
     sigungu = []
     if sido:

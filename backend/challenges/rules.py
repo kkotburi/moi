@@ -18,6 +18,7 @@ from math import ceil, floor
 from rest_framework.exceptions import ValidationError
 
 from common.limits import MAX_AMOUNT
+from common.period import passed_days
 
 from ledger.models import Category, Expense
 from ledger.patterns import fixed_cost_codes
@@ -66,7 +67,7 @@ def won(value):
 
 # ------------------------------------------------------------------ 기준 데이터
 def ledger_baseline(user, category, start, end):
-    rows = Expense.objects.filter(user=user, category=category, spent_on__range=(start, end)).values_list(
+    rows = Expense.objects.counted(user, start, end).filter(category=category).values_list(
         'spent_on', 'amount')
     payments = [amount for _day, amount in rows]
     daily = defaultdict(lambda: {'count': 0, 'amount': 0, 'max_amount': 0})
@@ -77,7 +78,7 @@ def ledger_baseline(user, category, start, end):
         d['max_amount'] = max(d['max_amount'], amount)
     return {
         'source': 'ledger', 'category': category, 'start': start, 'end': end,
-        'days': (end - start).days + 1,
+        'days': passed_days(start, end),
         'base_cost': Fraction(sum(payments)), 'count': Fraction(len(payments)),
         'payments': payments, 'daily': dict(daily),
         'basis_label': f'{category.name} 가계부 기준',

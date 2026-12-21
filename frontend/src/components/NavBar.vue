@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -16,12 +16,28 @@ const MONEY = [
 ]
 const SAVING = [
   { to: '/products', icon: 'bi-basket', label: '생필품 가격', desc: '매장별 가격 비교' },
-  { to: '/shops', icon: 'bi-shop', label: '착한가격 식당', desc: '저렴한 가게 찾기' },
+  { to: '/shops', icon: 'bi-shop', label: '착한가격', desc: '저렴한 가게 찾기' },
 ]
 
 const inGroup = (items) => items.some((item) => route.path.startsWith(item.to))
 const moneyActive = computed(() => inGroup(MONEY))
 const savingActive = computed(() => inGroup(SAVING))
+
+// 휴대폰 메뉴: 메뉴 바깥을 누르거나 다른 화면으로 가면 닫음
+const navEl = ref(null)
+const togglerEl = ref(null)
+const menuEl = ref(null)
+function closeMenu() {
+  if (menuEl.value?.classList.contains('show')) togglerEl.value.click() // 여닫는 일은 Bootstrap 이 하게 둠
+}
+const onOutside = (event) => { if (!navEl.value?.contains(event.target)) closeMenu() }
+let page = null
+onMounted(() => {
+  page = document.getElementById('app') || document // iOS 는 document 에 단 click 이 빈 곳에서 오지 않음
+  page.addEventListener('click', onOutside)
+})
+onBeforeUnmount(() => page?.removeEventListener('click', onOutside))
+watch(() => route.fullPath, closeMenu)
 
 async function onLogout() {
   await auth.logout()
@@ -30,16 +46,17 @@ async function onLogout() {
 </script>
 
 <template>
-  <nav class="navbar navbar-expand-lg moi-nav sticky-top">
+  <nav ref="navEl" class="navbar navbar-expand-lg moi-nav sticky-top">
     <div class="container">
       <RouterLink class="navbar-brand d-flex align-items-center gap-2" to="/">
         <span class="logo-mark"><i class="bi bi-wallet2"></i></span>
         <span class="brand-text">모이</span>
       </RouterLink>
-      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <button ref="togglerEl" class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav"
+              aria-controls="nav" aria-expanded="false" aria-label="메뉴 열기·닫기">
         <span class="navbar-toggler-icon"></span>
       </button>
-      <div id="nav" class="collapse navbar-collapse">
+      <div id="nav" ref="menuEl" class="collapse navbar-collapse">
         <ul class="navbar-nav me-auto gap-lg-1">
           <li class="nav-item dropdown hover-dropdown">
             <a class="nav-link dropdown-toggle" :class="{ active: moneyActive }" href="#" data-bs-toggle="dropdown">내 돈 관리</a>
@@ -64,9 +81,6 @@ async function onLogout() {
             </ul>
           </li>
           <li class="nav-item"><RouterLink class="nav-link" to="/challenges">챌린지</RouterLink></li>
-          <li class="nav-item">
-            <RouterLink class="nav-link" to="/coach"><i class="bi bi-stars me-1 text-moi"></i>AI 코치</RouterLink>
-          </li>
         </ul>
         <div class="d-flex align-items-center gap-2">
           <template v-if="auth.isLoggedIn">

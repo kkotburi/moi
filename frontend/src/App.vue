@@ -1,5 +1,22 @@
 <script setup>
+import { onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
+import { fetchMe } from '@/api/accounts'
+import { useAuthStore } from '@/stores/auth'
+import { watchIdle } from '@/utils/session'
+
+const auth = useAuthStore()
+const router = useRouter()
+
+// 30분 동안 쓰지 않으면 로그아웃. 서버의 토큰은 같은 계정의 다른 탭도 쓰므로 지우지 않고 이 탭만 로그아웃함
+onBeforeUnmount(watchIdle({
+  onIdle() {
+    auth.clear()
+    router.replace({ name: 'login', query: { next: router.currentRoute.value.fullPath, idle: '1' } })
+  },
+  onPing: () => fetchMe().catch(() => {}), // 만료됐으면 api/client.js 가 로그아웃 처리
+}))
 </script>
 
 <template>

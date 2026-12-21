@@ -1,6 +1,6 @@
 <script setup>
 import UserAvatar from '@/components/UserAvatar.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { fetchFollowers, fetchFollowings, fetchProfile, follow, unfollow } from '@/api/accounts'
@@ -30,7 +30,7 @@ const tab = ref('joined')
 const isMe = computed(() => !!auth.user && auth.user.username === route.params.username)
 const tabs = computed(() => TABS.filter((t) => !t.mine || isMe.value))
 const currentTab = computed(() => TABS.find((t) => t.key === tab.value))
-const people = ref(null) // { title, list }
+const people = ref(null) // { kind: 'followers' | 'followings', title, list }
 const notFound = ref(false)
 const followBusy = ref(false)
 
@@ -69,6 +69,14 @@ function chooseTab(key) {
   resetPage(challengePage, loadChallenges)
 }
 
+// 위쪽 '챌린지' 숫자를 누르면 참여한 챌린지 목록으로 (팔로워·팔로잉 숫자와 같은 동작)
+const tabList = ref(null)
+async function showJoined() {
+  chooseTab('joined')
+  await nextTick()
+  tabList.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+}
+
 const snippet = (text) => (text.length > 80 ? `${text.slice(0, 80)}…` : text)
 
 async function toggleFollow() {
@@ -79,6 +87,7 @@ async function toggleFollow() {
     else await follow(profile.value.username)
     const { data } = await fetchProfile(profile.value.username)
     profile.value = data
+    if (people.value) await showPeople(people.value.kind, true) // 열어 둔 팔로워 목록에도 바로 반영
   } catch (e) {
     alert(errorMessage(e))
   } finally {
@@ -86,11 +95,12 @@ async function toggleFollow() {
   }
 }
 
-async function showPeople(kind) {
+async function showPeople(kind, refresh = false) {
   const fn = kind === 'followers' ? fetchFollowers : fetchFollowings
   try {
     const { data } = await fn(profile.value.username)
-    people.value = { title: kind === 'followers' ? '팔로워' : '팔로잉', list: data }
+    if (refresh && people.value?.kind !== kind) return // 다시 불러오는 사이 닫거나 다른 목록을 연 경우
+    people.value = { kind, title: kind === 'followers' ? '팔로워' : '팔로잉', list: data }
   } catch (e) {
     alert(errorMessage(e))
   }
@@ -133,7 +143,9 @@ watch(challengePage, loadChallenges)
         <a href="#" class="text-reset text-decoration-none count-box" @click.prevent="showPeople('followings')">
           <div class="fw-bold fs-5">{{ profile.following_count }}</div><div class="small text-secondary">팔로잉</div>
         </a>
-        <div class="count-box"><div class="fw-bold fs-5">{{ profile.challenge_count }}</div><div class="small text-secondary">챌린지</div></div>
+        <a href="#" class="text-reset text-decoration-none count-box" data-test="count-challenges" @click.prevent="showJoined">
+          <div class="fw-bold fs-5">{{ profile.challenge_count }}</div><div class="small text-secondary">챌린지</div>
+        </a>
       </div>
       <div v-if="auth.isLoggedIn && auth.user?.username !== profile.username">
         <button type="button" class="btn" :class="profile.is_following ? 'btn-outline-secondary' : 'btn-moi'" :disabled="followBusy" @click="toggleFollow">
@@ -145,7 +157,7 @@ watch(challengePage, loadChallenges)
       </RouterLink>
     </div></div>
 
-    <div v-if="people" class="card mb-4"><div class="card-body">
+    <div v-if="people" class="card mb-4" data-test="people"><div class="card-body">
       <div class="d-flex justify-content-between">
         <h6 class="fw-bold">{{ people.title }}</h6>
         <button class="btn-close" @click="people = null"></button>
@@ -160,7 +172,7 @@ watch(challengePage, loadChallenges)
       </ul>
     </div></div>
 
-    <ul class="nav nav-pills mb-3 profile-tabs" role="tablist" data-test="profile-tabs">
+    <ul ref="tabList" class="nav nav-pills mb-3 profile-tabs" role="tablist" data-test="profile-tabs">
       <li v-for="t in tabs" :key="t.key" class="nav-item">
         <button type="button" class="nav-link" :class="{ active: tab === t.key }" role="tab" :aria-selected="tab === t.key"
                 :data-test="`tab-${t.key}`" @click="chooseTab(t.key)">
@@ -194,6 +206,7 @@ watch(challengePage, loadChallenges)
 .count-box { background: #f5f7fb; border-radius: 12px; padding: 0.5rem 0.9rem; min-width: 72px; }
 a.count-box:hover { background: var(--moi-primary-soft); }
 .people-list li + li { border-top: 1px solid var(--moi-border); }
+.profile-tabs { scroll-margin-top: 84px; } /* 위에 붙은 메뉴에 가리지 않게 */
 .profile-tabs .nav-link { color: var(--moi-text); }
 .profile-tabs .nav-link.active { background: var(--moi-primary); color: #fff; }
 </style>

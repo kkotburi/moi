@@ -73,7 +73,30 @@ describe('성공 캘린더', () => {
     await flushPromises()
     expect(api.saveChallengeLog).toHaveBeenCalledWith(7, '2026-12-18', 0)
     expect(day(w, '2026-12-18').classes()).toContain('ok')
+    expect(w.get('[data-test=saved]').text()).toBe('저장했어요.') // 입력 칸은 그대로 있음
+    expect(w.get('#log-value').element.value).toBe('0')
+  })
+
+  it('입력 칸은 처음부터 보이고 오늘이 골라져 있음. 기록하기를 누르면 오늘로 돌아옴', async () => {
+    api.fetchChallengeLogs.mockResolvedValue(logs([{ date: '2026-12-16', value: 3000, success: true }]))
+    const w = await renderCalendar()
+    const label = () => w.get('label[for=log-value]').text()
+    expect(label()).toContain('2026-12-19')
+    await day(w, '2026-12-16').trigger('click')
+    expect(label()).toContain('2026-12-16')
+    expect(w.get('#log-value').element.value).toBe('3000')
+    expect(w.get('[data-test=record]').text()).toBe('기록하기')
+    await w.get('[data-test=record]').trigger('click')
+    expect(label()).toContain('2026-12-19')
+  })
+
+  it('끝난 챌린지는 마지막 날, 기록할 수 있는 날이 없으면 안내', async () => {
+    api.fetchChallengeLogs.mockResolvedValue(logs([], { last_day: '2026-12-17' }))
+    expect((await renderCalendar()).get('label[for=log-value]').text()).toContain('2026-12-17')
+    api.fetchChallengeLogs.mockResolvedValue(logs([], { first_day: '2026-12-25', last_day: null }))
+    const w = await renderCalendar()
     expect(w.find('form.editor').exists()).toBe(false)
+    expect(w.get('[data-test=no-day]').text()).toContain('2026-12-25부터')
   })
 
   it('가계부에서 불러오면 값을 채우고 근거를 보여 주지만 저장은 하지 않음', async () => {

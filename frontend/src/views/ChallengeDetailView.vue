@@ -135,7 +135,7 @@ const tab = computed(() => {
 function setTab(name) {
   router.replace({ query: { ...route.query, tab: name } })
 }
-// 위쪽 '오늘 기록하기': 캘린더 탭을 열고 그 자리로 내려감 (휴대폰에서 버튼이 멀리 있음)
+// 위쪽 '기록하기': 캘린더 탭을 열고 그 자리로 내려감 (휴대폰에서 버튼이 멀리 있음)
 const canRecordToday = computed(() => challenge.value?.has_calendar && challenge.value.is_member && challenge.value.status === 'ongoing')
 const tabsEl = ref(null)
 async function goRecord() {
@@ -156,10 +156,10 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 <template>
   <RouterLink to="/challenges" class="back-link"><i class="bi bi-arrow-left"></i>챌린지 목록</RouterLink>
   <p v-if="notFound" class="text-secondary">챌린지를 찾을 수 없어요.</p>
-  <div v-else-if="challenge" class="row g-4">
-    <div class="col-lg-8">
+  <div v-else-if="challenge" class="layout">
+    <div class="area-summary">
       <!-- 요약 -->
-      <div class="card mb-4 summary"><div class="card-body p-4">
+      <div class="card summary"><div class="card-body p-4">
         <div class="d-flex flex-wrap gap-2 mb-3">
           <span class="badge text-bg-light"><i class="bi bi-tag me-1"></i>{{ challenge.category_name }}</span>
           <span class="badge" :class="STATUS[challenge.status].cls">{{ STATUS[challenge.status].label }}</span>
@@ -212,7 +212,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <button v-if="canRecordToday" type="button" class="btn btn-moi px-4" data-test="go-record" @click="goRecord">
-            <i class="bi bi-pencil-square me-1"></i>오늘 기록하기
+            <i class="bi bi-pencil-square me-1"></i>기록하기
           </button>
           <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
@@ -228,6 +228,9 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         </div>
       </div></div>
 
+    </div>
+
+    <div class="area-main">
       <ul v-if="challenge.has_calendar" ref="tabsEl" class="nav nav-pills mb-3 tabs-anchor">
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'feed' }" @click="setTab('feed')">게시판</button></li>
         <li class="nav-item"><button type="button" class="nav-link" :class="{ active: tab === 'calendar' }" data-test="tab-calendar" @click="setTab('calendar')">성공 캘린더</button></li>
@@ -299,8 +302,9 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
       </template>
     </div>
 
-    <div class="col-lg-4">
-      <div class="card sticky-lg-top" style="top: 90px"><div class="card-body">
+    <!-- 참여자: 넓은 화면은 오른쪽, 좁은 화면은 요약 바로 아래 -->
+    <div class="area-members" data-test="members">
+      <div class="card member-card"><div class="card-body">
         <div class="mb-2">
           <h6 v-if="challenge.is_solo" class="fw-bold mb-0" data-test="solo-label"><i class="bi bi-person me-1"></i>혼자 하는 챌린지</h6>
           <h6 v-else class="fw-bold mb-0">
@@ -317,7 +321,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
             {{ seatsLeft > 0 ? `${seatsLeft}자리 남았어요` : '정원이 다 찼어요' }}
           </p>
         </template>
-        <ul class="list-unstyled mb-0">
+        <ul class="list-unstyled mb-0 member-list">
           <li v-for="m in members" :key="m.id" class="d-flex align-items-center gap-2 py-2">
             <UserAvatar :user="m.user" :size="30" />
             <UserLink :user="m.user" class="text-reset fw-semibold small" />
@@ -330,6 +334,21 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 </template>
 
 <style scoped>
+.layout {
+  display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'summary' 'members' 'main';
+}
+.area-summary { grid-area: summary; }
+.area-members { grid-area: members; }
+.area-main { grid-area: main; }
+@media (min-width: 992px) {
+  .member-card { position: sticky; top: 90px; }
+  .layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: 'summary members' 'main members'; }
+}
+/* 좁은 화면에서는 멤버가 많아도 게시판·캘린더가 멀어지지 않게 */
+@media (max-width: 991.98px) {
+  .member-list { max-height: 11.5rem; overflow-y: auto; }
+}
 .summary { border-top: 4px solid var(--moi-primary); }
 .info {
   background: #f5f7fb; border-radius: 12px; padding: 0.75rem 0.85rem; height: 100%;

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn() }) }))
+const push = vi.fn()
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push }) }))
 const auth = { user: null, updateProfile: vi.fn(), withdraw: vi.fn() }
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/api/accounts', () => ({ changePassword: vi.fn(), uploadAvatar: vi.fn(), deleteAvatar: vi.fn() }))
@@ -36,11 +37,21 @@ describe('프로필 사진', () => {
     await flushPromises()
     expect(uploadAvatar).toHaveBeenCalled()
     expect(auth.user.avatar).toBe('http://x/media/avatars/new.jpg')
-    expect(w.get('[data-test=avatar-message]').text()).toBe('프로필 사진을 바꿨어요.')
+    expect(push).toHaveBeenCalledWith({ name: 'profile', params: { username: 'me' } }) // 저장하면 내 프로필로
     await w.get('[data-test=avatar-remove]').trigger('click')
     await flushPromises()
     expect(deleteAvatar).toHaveBeenCalled()
     expect(auth.user.avatar).toBe('')
+  })
+
+  it('저장하지 않은 프로필 내용이 있으면 이 화면에 남아 알림', async () => {
+    uploadAvatar.mockResolvedValue({ data: { avatar: '/new.jpg' } })
+    const w = mount(ProfileEditView, { global: { stubs: { PageHeader: true } } })
+    await w.get('[data-test=nickname]').setValue('쓰는 중')
+    await choose(w, new File(['x'], 'a.png', { type: 'image/png' }))
+    await flushPromises()
+    expect(push).not.toHaveBeenCalled()
+    expect(w.get('[data-test=avatar-message]').text()).toContain('저장하지 않은 내용이 있어')
   })
 
   it('형식·크기가 맞지 않으면 올리지 않음', async () => {

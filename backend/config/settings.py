@@ -131,7 +131,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ---------------------------------------------------------------- DRF
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'accounts.tokens.IdleTokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
@@ -142,7 +142,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'ai': os.getenv('AI_THROTTLE_RATE', '30/day'),
         'ai_relevance': os.getenv('AI_RELEVANCE_THROTTLE_RATE', '50/day'),  # 모임 글 쓰기·수정
-        'coach': os.getenv('COACH_THROTTLE_RATE', '30/day'),  # AI 소비 코치 질문
+        'coach': os.getenv('COACH_THROTTLE_RATE', '30/day'),  # AI 챌린지 추천
         'login': os.getenv('LOGIN_THROTTLE_RATE', '5/min'),  # 같은 IP + 같은 아이디
         'login_ip': os.getenv('LOGIN_IP_THROTTLE_RATE', '60/hour'),  # 같은 IP
         'availability': os.getenv('AVAILABILITY_THROTTLE_RATE', '60/hour'),  # 가입 화면 중복 확인 (같은 IP)
@@ -158,7 +158,11 @@ REST_AUTH = {
     'PASSWORD_CHANGE_SERIALIZER': 'accounts.serializers.PasswordChangeSerializer',
     'OLD_PASSWORD_FIELD_ENABLED': True,  # 비밀번호를 바꿀 때 현재 비밀번호를 서버에서도 확인 (기본값은 확인하지 않음)
     'SESSION_LOGIN': False,
+    'TOKEN_CREATOR': 'accounts.tokens.create_token',
 }
+# 마지막으로 쓴 때부터 이만큼 지나면 로그인 토큰 만료. 화면은 30분에 로그아웃하고(frontend/src/utils/session.js),
+# 화면이 쓰고 있다고 서버에 알리는 간격(최대 5분)만큼 여유를 둠
+TOKEN_IDLE_SECONDS = 35 * 60
 ACCOUNT_LOGIN_METHODS = {'username'}
 ACCOUNT_SIGNUP_FIELDS = ['username*', 'email', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = 'none'
@@ -167,7 +171,7 @@ ACCOUNT_EMAIL_VERIFICATION = 'none'
 # AI 키는 ai-proxy 에만 있습니다. Django는 서버 안에서 ai-proxy 만 부릅니다.
 AI_PROXY_URL = os.getenv('AI_PROXY_URL', 'http://127.0.0.1:8001')
 AI_TIMEOUT = float(os.getenv('AI_TIMEOUT', '25'))  # ai-proxy 의 AI_TIMEOUT 보다 길게
-COACH_AI_TIMEOUT = float(os.getenv('COACH_AI_TIMEOUT', '40'))  # 코치 한 단계 (임베딩·도구 설명이 붙어 더 김)
+COACH_AI_TIMEOUT = float(os.getenv('COACH_AI_TIMEOUT', '40'))  # 챌린지 추천 한 단계 (임베딩·도구 설명이 붙어 더 김)
 
 # 챌린지 모임 글: 관련도 낮은 글도 저장하고 배지로만 표시 (12/19 회의).
 # True 로 켜면 AI가 관련 없다고 판단한 글은 400으로 막음. AI 서버를 쓸 수 없을 때('판단 보류')는 어느 쪽이든 막지 않음

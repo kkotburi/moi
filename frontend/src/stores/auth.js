@@ -1,19 +1,16 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as api from '@/api/accounts'
-import { TOKEN_KEY } from '@/api/client'
+import { readToken, writeToken } from '@/utils/session'
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref(localStorage.getItem(TOKEN_KEY))
+  const token = ref(readToken())
   const user = ref(null)
   const isLoggedIn = computed(() => !!token.value)
 
   function setToken(key) {
-    // 계정이 바뀌면 AI 코치 대화(가계부 내용이 들어 있음)를 남기지 않음
-    if (key !== token.value) sessionStorage.removeItem('moi-coach')
     token.value = key
-    if (key) localStorage.setItem(TOKEN_KEY, key)
-    else localStorage.removeItem(TOKEN_KEY)
+    writeToken(key)
   }
 
   function clear() {

@@ -1,8 +1,8 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { changePassword, checkPassword as verifyPassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
+import { changePassword, checkAvailability, checkPassword as verifyPassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
 import { errorMessage } from '@/utils/error'
 import { nextPath } from '@/utils/nextPath'
 import PageHeader from '@/components/PageHeader.vue'
@@ -33,6 +33,13 @@ const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const AVATAR_MAX_MB = 5
 const avatarInput = ref(null)
 
+// 사진·비밀번호를 저장하면 내 프로필로. 저장하지 않은 프로필 내용이 있으면 잃어버리지 않게 이 화면에 남음
+const profileDirty = () => Object.keys(profile).some((key) => profile[key] !== (auth.user?.[key] || (key === 'household_size' ? 1 : '')))
+function goProfile(key, done) {
+  if (profileDirty()) message.value[key] = `${done} 아래 프로필에 저장하지 않은 내용이 있어 이 화면에 남아 있어요.`
+  else return router.push({ name: 'profile', params: { username: auth.user.username } })
+}
+
 function pickAvatar(event) {
   const file = event.target.files?.[0]
   event.target.value = '' // 같은 파일을 다시 골라도 동작하게
@@ -42,7 +49,7 @@ function pickAvatar(event) {
   return send('avatar', async () => {
     const { data } = await uploadAvatar(file)
     auth.user = { ...auth.user, avatar: data.avatar }
-    message.value.avatar = '프로필 사진을 바꿨어요.'
+    return goProfile('avatar', '프로필 사진을 바꿨어요.')
   })
 }
 
@@ -61,7 +68,7 @@ async function send(key, request) {
   try {
     await request()
   } catch (e) {
-    warn(key, errorMessage(e))
+    if (!showFieldErrors(e)) warn(key, errorMessage(e))
   } finally {
     busy.value = ''
   }
@@ -73,41 +80,82 @@ function warn(key, text) {
   failed.value[key] = true
 }
 
-function checkProfile() {
-  if (!profile.nickname.trim()) return '닉네임을 입력해 주세요.'
-  if (profile.email && !EMAIL_RE.test(profile.email)) return '이메일 형식을 확인해 주세요. (예: moi@example.com)'
-  return ''
+// 칸마다 바로 아래에 알림: 칸을 벗어나면 검사하고, 그 뒤로는 고치는 대로 다시 검사 (저장을 누르지 않아도 보임)
+const PROFILE_FIELDS = ['nickname', 'email']
+const PASSWORD_FIELDS = ['old_password', 'new_password1', 'new_password2']
+const PASSWORD_MIN = 8 // 서버(AUTH_PASSWORD_VALIDATORS)와 같음. 흔한 비밀번호인지 등은 서버가 확인
+const touched = reactive({})
+const serverErrors = reactive({}) // 중복 닉네임·틀린 현재 비밀번호 등 서버가 알려 준 것. 그 칸을 고치면 지움
+
+const problems = computed(() => {
+  const { old_password: old, new_password1: p1, new_password2: p2 } = passwords
+  const email = profile.email.trim()
+  return {
+    nickname: profile.nickname.trim() ? '' : '닉네임을 입력해 주세요.',
+    email: email && !EMAIL_RE.test(email) ? '이메일 형식을 확인해 주세요. (예: moi@example.com)' : '',
+    old_password: old ? '' : '현재 비밀번호를 입력해 주세요.',
+    new_password1: (!p1 && '새 비밀번호를 입력해 주세요.')
+      || (p1 === old && '현재 비밀번호와 다른 비밀번호를 입력해 주세요.')
+      || (p1.length < PASSWORD_MIN && `비밀번호는 ${PASSWORD_MIN}자 이상으로 입력해 주세요.`)
+      || (/^\d+$/.test(p1) && '숫자로만 된 비밀번호는 쓸 수 없어요.') || '',
+    new_password2: (!p2 && '새 비밀번호를 한 번 더 입력해 주세요.') || (p1 !== p2 && '새 비밀번호와 확인이 달라요.') || '',
+  }
+})
+const fieldError = (key) => (touched[key] && problems.value[key]) || serverErrors[key] || ''
+const onInput = (key) => { delete serverErrors[key] }
+
+// 비밀번호 칸은 아무것도 쓰지 않고 지나가기만 했으면 알리지 않음 (바꾸지 않을 수도 있으니)
+function onBlur(key) {
+  if (PASSWORD_FIELDS.includes(key) && !passwords[key]) return
+  touched[key] = true
+  if (key === 'nickname') checkNickname()
 }
 
-function checkPassword() {
-  const { old_password: old, new_password1: p1, new_password2: p2 } = passwords
-  if (!old || !p1 || !p2) return '현재 비밀번호와 새 비밀번호를 모두 입력해 주세요.'
-  if (p1 !== p2) return '새 비밀번호와 확인이 달라요.'
-  if (p1 === old) return '현재 비밀번호와 다른 비밀번호를 입력해 주세요.'
-  return ''
+async function checkNickname() {
+  const value = profile.nickname.trim()
+  if (!value || value === auth.user?.nickname) return
+  try {
+    const { data } = await checkAvailability({ nickname: value })
+    if (profile.nickname.trim() === value && !data.nickname.available) serverErrors.nickname = data.nickname.message
+  } catch {
+    // 확인을 못 해도 저장할 때 서버가 다시 검사하므로 막지 않음
+  }
+}
+
+// 서버의 칸별 오류를 그 칸 아래에 보여 줌. 칸을 알 수 없는 오류면 false → 양식 아래 알림
+function showFieldErrors(e) {
+  const data = e?.response?.status === 400 ? e.response.data : null
+  const keys = [...PROFILE_FIELDS, ...PASSWORD_FIELDS].filter((key) => data?.[key])
+  for (const key of keys) serverErrors[key] = [].concat(data[key])[0]
+  return keys.length > 0
+}
+
+function valid(fields) {
+  for (const key of fields) touched[key] = true
+  return fields.every((key) => !problems.value[key])
 }
 
 function saveProfile() {
-  const problem = checkProfile()
-  if (problem) return warn('profile', problem)
+  message.value.profile = ''
+  if (!valid(PROFILE_FIELDS)) return
   return send('profile', async () => {
     await auth.updateProfile(profile)
     if (next) return router.push(next)
+    for (const key of Object.keys(profile)) profile[key] = auth.user?.[key] ?? profile[key] // 서버가 다듬은 값(앞뒤 빈칸 등)으로
     message.value.profile = '저장했어요.'
   })
 }
 
 function savePassword() {
-  const problem = checkPassword()
-  if (problem) return warn('password', problem)
-  return doSavePassword()
+  message.value.password = ''
+  if (!valid(PASSWORD_FIELDS)) return
+  return send('password', async () => {
+    await changePassword(passwords)
+    Object.assign(passwords, { old_password: '', new_password1: '', new_password2: '' })
+    for (const key of PASSWORD_FIELDS) delete touched[key]
+    return goProfile('password', '비밀번호를 바꿨어요.')
+  })
 }
-
-const doSavePassword = () => send('password', async () => {
-  await changePassword(passwords)
-  message.value.password = '비밀번호를 바꿨어요.'
-  Object.assign(passwords, { old_password: '', new_password1: '', new_password2: '' })
-})
 
 watch(withdrawPassword, () => {
   withdrawReady.value = false
@@ -165,12 +213,16 @@ async function onWithdraw() {
         <h6 class="fw-bold mb-3">프로필 수정</h6>
         <form novalidate @submit.prevent="saveProfile">
           <div class="mb-3">
-            <label class="form-label">닉네임</label>
-            <input v-model="profile.nickname" class="form-control" maxlength="20" required />
+            <label class="form-label" for="set-nickname">닉네임</label>
+            <input id="set-nickname" v-model="profile.nickname" class="form-control" :class="{ 'is-invalid': fieldError('nickname') }" maxlength="20" required
+                   data-test="nickname" aria-describedby="set-nickname-error" @input="onInput('nickname')" @blur="onBlur('nickname')" />
+            <div id="set-nickname-error" class="invalid-feedback" data-test="nickname-error">{{ fieldError('nickname') }}</div>
           </div>
           <div class="mb-3">
-            <label class="form-label">이메일</label>
-            <input v-model="profile.email" type="email" class="form-control" />
+            <label class="form-label" for="set-email">이메일</label>
+            <input id="set-email" v-model="profile.email" type="email" class="form-control" :class="{ 'is-invalid': fieldError('email') }"
+                   data-test="email" aria-describedby="set-email-error" @input="onInput('email')" @blur="onBlur('email')" />
+            <div id="set-email-error" class="invalid-feedback" data-test="email-error">{{ fieldError('email') }}</div>
           </div>
           <div class="mb-3">
             <label class="form-label">소개</label>
@@ -190,9 +242,16 @@ async function onWithdraw() {
       <div class="card mb-4"><div class="card-body">
         <h6 class="fw-bold mb-3">비밀번호 변경</h6>
         <form novalidate @submit.prevent="savePassword">
-          <input v-model="passwords.old_password" type="password" class="form-control mb-2" placeholder="현재 비밀번호" required />
-          <input v-model="passwords.new_password1" type="password" class="form-control mb-2" placeholder="새 비밀번호" required />
-          <input v-model="passwords.new_password2" type="password" class="form-control mb-3" placeholder="새 비밀번호 확인" required />
+          <div v-for="field in [
+            { key: 'old_password', label: '현재 비밀번호', auto: 'current-password' },
+            { key: 'new_password1', label: '새 비밀번호', auto: 'new-password' },
+            { key: 'new_password2', label: '새 비밀번호 확인', auto: 'new-password' },
+          ]" :key="field.key" class="mb-3">
+            <input v-model="passwords[field.key]" type="password" class="form-control" :class="{ 'is-invalid': fieldError(field.key) }"
+                   :placeholder="field.label" :aria-label="field.label" :autocomplete="field.auto" :data-test="field.key" required
+                   :aria-describedby="`${field.key}-error`" @input="onInput(field.key)" @blur="onBlur(field.key)" />
+            <div :id="`${field.key}-error`" class="invalid-feedback" :data-test="`${field.key}-error`">{{ fieldError(field.key) }}</div>
+          </div>
           <div v-if="message.password" class="alert small py-2" :class="failed.password ? 'alert-danger' : 'alert-success'" role="alert" data-test="password-msg">{{ message.password }}</div>
           <button type="submit" class="btn btn-outline-secondary" :disabled="!!busy">변경</button>
         </form>

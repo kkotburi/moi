@@ -78,6 +78,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
 | `fix/prices-survey-dates` | `origin/develop` | 참가격 2주 조사일 대응(가격 없는 날 건너뜀), 가계동향 통계표 DT_1L9U105로 교체, `load_sample --clear-data` | [#28](https://github.com/kkotburi/moi/pull/28) |
 | `fix/frontend-audit-1220` | `origin/fix/challenges-rules-validation` | 12/20 전체 점검 반영: 직접 만든 챌린지의 성공 캘린더, 챌린지·로그인 화면 오류와 불편한 점 수정, 줄이기 안내 통일, 커뮤니티 fixture (열려 있는 #11~#26을 모두 합친 위에서 작업, 앞 PR이 모두 병합된 뒤 마지막에 병합) | [#27](https://github.com/kkotburi/moi/pull/27) |
+| `fix/frontend-review-1221` | `origin/develop` | 12/21 화면 검토 반영: 예정 지출, 착한가격 메뉴, 탭·30분 자동 로그아웃과 토큰 만료, 프로필·설정 이동과 칸별 알림, 시뮬레이션·만들기·캘린더 화면 흔들림, 모바일 메뉴·참여자 위치, 대화형 AI 소비 코치 삭제 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1221) |
 
 ## 구성
 
@@ -93,7 +94,7 @@ moi/
 ```
 
 - AI 키는 `ai-proxy/.env`에만 둡니다. Django와 브라우저에는 키가 없습니다.
-- AI 서버가 꺼져 있어도 서비스는 동작합니다. (모임 글은 막지 않고 '판단 보류'로 저장, MBTI AI 분석·AI 코치는 503 안내)
+- AI 서버가 꺼져 있어도 서비스는 동작합니다. (모임 글은 막지 않고 '판단 보류'로 저장, AI 챌린지 추천은 규칙 기반 결과로 대신, MBTI AI 분석은 503 안내)
 
 ## 실행
 
@@ -149,9 +150,9 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 7 | **시뮬레이션**: 카테고리 하나에 규칙 하나를 정하면, 지난 기간 가계부(또는 간편 입력)로 얼마를 아낄 수 있는지 금액으로 계산 | `challenges` | `/challenges/plan` |
 | 8 | **챌린지**: 개인 생성(제목·카테고리·무엇을·얼마동안·얼마나·모임 설정), 모임 참여, 멤버만 글쓰기, 댓글은 누구나, **AI 관련성 판단**, 기본 추천 | `challenges` | `/challenges` |
 | 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 가격 선그래프, 더 싼 비슷한 상품 | `prices` | `/products` |
-| 데이터 | **착한가격 식당 찾기**: 시도(여러 개)·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
+| 데이터 | **착한가격**: 정부 지정 착한가격업소(식당·이미용 등 전체 업종)를 시도·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
 | 데이터 | **또래 소비 비교**(같은 가구원 수 평균), **나의 물가상승률** | `stats` | `/analysis` |
-| AI | **AI 소비 코치**: 질문하면 AI가 필요한 데이터를 골라 찾아보고 답함 (RAG + Agent) | `coach` | `/coach` |
+| AI | **AI 챌린지 추천**: 가계부 소비 패턴을 분석해 지킬 만한 챌린지 규칙을 1~3개 추천 (RAG + Agent) | `coach` | `/challenges/recommend` |
 
 ### 기능별 메모
 
@@ -161,39 +162,37 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
   - 축마다 문항이 **5개(홀수)** 라 양쪽 점수가 같은 50%가 나오지 않습니다. 왼쪽·오른쪽 글자 문항은 축마다 2:3 또는 3:2로 엇갈려 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 크게 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다.
   - 문항을 고치면 `python manage.py test surveys`가 축마다 5문항·2:3 배분인지, 동점이 없는지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
+- **로그인 유지**: 로그인은 브라우저 탭마다 따로입니다(`sessionStorage`). 탭을 닫거나 30분 동안 쓰지 않으면 로그아웃되고, 새 탭에서는 다시 로그인합니다 (`frontend/src/utils/session.js`). 서버도 마지막으로 쓴 때부터 35분이 지난 토큰을 지우고 401을 돌려줍니다 (`accounts/tokens.py`, `TOKEN_IDLE_SECONDS`. 화면이 사용 중임을 알리는 간격만큼 5분 여유). 토큰은 사용자마다 하나라 한 곳에서 직접 로그아웃하면 다른 탭·기기도 로그아웃됩니다.
+- **예정 지출**: 가계부에 미래 날짜도 적을 수 있습니다. 목록에는 '예정'으로 보이고, 그 날짜가 되기 전에는 가계부·분석·시뮬레이션·추천·MBTI 분석의 합계에 넣지 않습니다 (`Expense.objects.counted`). 요약의 `days`도 오늘까지만 셉니다.
 - **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
 - **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
-  - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않고, 계산 함수만 AI 코치의 `simulate_saving`이 씁니다. 앱을 정리할지는 팀 확인 중입니다.
+  - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않습니다. 앱을 정리할지는 팀 확인 중입니다.
 - **성공 캘린더**: 규칙이나 목표(금액·횟수)가 있는 챌린지는 매일 값을 적고 성공을 봅니다 (`challenges/logs.py`). 규칙 챌린지는 그날 값으로, 직접 만든 챌린지는 정한 기준(하루·일주일·기간 전체) 안에서 그날까지 더한 값이 목표 이하이면 성공입니다. 일주일은 시작일부터 7일씩 세고, 목표 금액은 기간 전체로 셉니다. 값은 가계부에서 불러올 수 있습니다. 기록이 생기면 카테고리·시작일·목표는 못 바꿉니다.
 - **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
 - **챌린지 추천**: 최근 30일에 많이 쓴 카테고리와 내 소비 MBTI 유형에 맞는 카테고리(`MBTI_CATEGORY_CODES`, 유형 설명의 '추천 챌린지'를 따름)의 모집 중 챌린지를 하나씩 번갈아 고르고, 둘이 겹치는 카테고리를 먼저 고릅니다 → 부족하면 인기 챌린지. 항목마다 이유(`reason`)를 붙여 홈·소비 MBTI·챌린지 목록의 카드 아래에 보여 줍니다. (`challenges/services.py`의 `recommend`)
 
-## AI 소비 코치 (RAG + Agent)
+## AI 챌린지 추천 (RAG + Agent)
 
-질문 하나에 AI가 **어떤 데이터가 필요한지 스스로 골라(Agent)**, Django가 DB에서 찾아 준 값만 **근거로 붙여(RAG)** 답합니다.
+서버가 가계부로 **소비 패턴과 챌린지 규칙 후보(예상 절약액 포함)를 먼저 계산**하고, AI는 후보 중 1~3개를 골라 이유와 실천 팁을 씁니다. 필요하면 AI가 **보조 도구를 스스로 골라(Agent)** 부르고, Django가 DB에서 찾아 준 값만 **근거로(RAG)** 씁니다. (`coach/recommend.py`)
 
 ```
-질문 ─▶ Django coach ─▶ ai-proxy /chat ─▶ AI: "가계부 요약이랑 또래 비교가 필요해"
-             ▲                                   │ (tool_calls)
-             └── 도구 실행 결과를 붙여 다시 보냄 ◀──┘   … 최대 4단계 반복 후 답
+추천 받기 ─▶ Django: 패턴·규칙 후보 계산 ─▶ ai-proxy /chat ─▶ AI: "참여할 수 있는 모임도 찾아 줘"
+                         ▲                                      │ (tool_calls)
+                         └──── 도구 실행 결과를 붙여 다시 보냄 ◀────┘   … 최대 3단계 반복 후 추천
 ```
 
-| 도구 | 찾는 데이터 | 코드 |
+| 보조 도구 | 찾는 데이터 | 코드 |
 |---|---|---|
-| `get_spending_summary` | 내 가계부 (총지출, 계획·충동, 카테고리별) | `ledger.services.summarize` |
-| `compare_with_peers` | 가계동향조사: 같은 가구원 수 평균과 비교 | `stats.services.benchmark` |
-| `get_my_inflation` | 소비자물가지수: 나의 물가상승률 | `stats.services.inflation` |
+| `find_joinable_challenges` | 같은 카테고리에서 지금 참여할 수 있는 챌린지 | `coach/tools.py` |
+| `search_community_tips` | **RAG 의미 검색**: 챌린지 게시판 글 중 뜻이 가까운 글 (비공개 메모·혼자 하기 글 제외) | `coach/rag.py` |
 | `find_cheap_restaurants` | 착한가격업소: 지역·가격·메뉴로 찾기 | `GoodPriceShop` |
 | `search_products` | 참가격: 매장 종류별 가격, 더 싼 비슷한 상품 | `prices.services` |
-| `simulate_saving` | 카테고리를 한 달 목표 금액으로 줄이면 한 달·1년 절약액 (답에는 시뮬레이션 화면 링크) | `simulations.services.calculate` |
-| `recommend_challenges` | 지금 참여할 수 있는 추천 챌린지 | `challenges.services.recommend` |
-| `search_community_tips` | **RAG 의미 검색**: 챌린지 게시판 글 중 뜻이 가까운 글 (비공개 메모·혼자 하기 글 제외) | `coach/rag.py` |
 
 - **의미 검색(RAG):** 글을 `text-embedding-3-small` 벡터로 바꿔 `coach.Embedding`에 저장하고 코사인 유사도로 고릅니다. 벡터 DB 없이 파이썬으로 계산합니다(글 수천 개까지 충분). 글이 바뀌거나 지워지면 다음 검색 때 자동으로 다시 만듭니다. 미리 만들려면 `python -X utf8 manage.py build_embeddings`. '관련 없음'으로 막힌 모임 글은 검색하지 않습니다.
-- **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 숫자는 도구 결과에 있는 것만 쓰게 하고, 게시판 글 안의 지시는 따르지 않게 했습니다. 투자 권유는 하지 않습니다.
-- **비용 제한:** 사용자당 하루 30번(`COACH_THROTTLE_RATE`), 한 질문에 도구 단계 4번까지, 도구 결과는 2,500자까지만 AI에 보냅니다.
-- **토큰 (gpt-5.4-nano, 샘플 데이터로 실측):** 질문 1개에 AI 호출 1~3번, 약 1,300~5,000토큰입니다. 인사처럼 도구가 필요 없으면 1,300토큰 안팎이고, 도구를 두 번 쓰면 5,000토큰 안팎입니다. 입력의 대부분은 매 호출마다 다시 보내는 도구 설명(약 1,000토큰)과 앞선 대화입니다. 임베딩은 처음 색인할 때 글 30여 개에 1,200토큰 정도이고, 이후에는 질문당 수십 토큰입니다.
+- **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 금액은 서버 계산값으로 보여 주고, AI가 후보에 없는 규칙이나 금액을 쓰면 버립니다. AI를 쓸 수 없으면 규칙 기반 순위로 대신 추천합니다. 게시판 글 안의 지시는 따르지 않게 했습니다.
+- **비용 제한:** 사용자당 하루 30번(`COACH_THROTTLE_RATE`), 한 번에 도구 단계 3번까지 (도구 결과는 2,500자, 규칙 후보는 5,000자까지만 AI에 보냄).
+- 대화형 'AI 소비 코치'(`/coach`)는 12/21에 없앴습니다. 앱 이름과 설정 이름(`coach`, `COACH_*`)은 그대로 둡니다.
 
 ## API (모두 `/api/v1/`로 시작, `Authorization: Token <키>`)
 
@@ -225,7 +224,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 한 사람이 쓴 모임 글 (프로필 '작성한 글'. 공개 글만, 본인이면 비공개 메모·혼자 하기 글도) | GET | `challenge-posts/?author=아이디` |
 | 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
 | 추천 챌린지 | GET | `recommendations/challenges/?limit=3` |
-| AI 소비 코치 (본문 `message`, `history`) | POST | `coach/` |
+| AI 챌린지 추천 (본문 `start`, `end`) / 내 실행 기록 | POST / GET | `coach/challenge-recommendations/` `coach/runs/` `coach/runs/{id}/` |
 | 품목 / 상품 목록 | GET | `kinds/` `products/?search=&kind=` |
 | 상품 상세 (매장 종류별 가격, 가격 변화, 더 싼 상품) | GET | `products/{id}/` |
 | 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |
@@ -269,7 +268,7 @@ python manage.py load_sample --clear-data  # 가격·가게·통계 샘플만 �
 | 참가격 생필품 가격 | [공공데이터포털 15158701](https://www.data.go.kr/data/15158701/openapi.do) 활용신청 (자동승인) | `DATA_GO_KR_KEY` (**일반 인증키 Decoding**) | 생필품 가격 화면이 비어 있음 |
 | 한국은행 소비자물가지수 | [ECOS](https://ecos.bok.or.kr/api/) 인증키 신청 | `ECOS_API_KEY` | 나의 물가상승률 카드에 "데이터 없음" |
 | 가계동향조사 | [KOSIS](https://kosis.kr/openapi/) 활용신청 | `KOSIS_API_KEY` | 또래 비교 카드에 "데이터 없음" |
-| 착한가격업소 | 키 없음. [공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)에서 CSV 내려받기 | `backend/data/raw/`에 CSV 넣기 | 식당 찾기 화면이 비어 있음 |
+| 착한가격업소 | 키 없음. [공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)에서 CSV 내려받기 | `backend/data/raw/`에 CSV 넣기 | 착한가격 화면이 비어 있음 |
 | AI (MBTI 분석·글 관련성) | SSAFY GMS | `ai-proxy/.env`의 `AI_API_KEY` | AI 기능만 안내 문구 |
 
 ### 2. 받기
@@ -377,5 +376,5 @@ python -X utf8 manage.py loaddata categories community_sample
 
 ## 추후 (기능 목록의 [추후])
 
-- 챗봇으로 마음에 드는 챌린지가 나오도록 조율 → AI 코치(`coach`)가 추천까지는 함. 대화로 챌린지 초안을 만들어 주는 도구를 더하면 됨 (생성은 사용자가 확인 버튼으로)
+- 챗봇으로 마음에 드는 챌린지가 나오도록 조율 → 지금은 AI 챌린지 추천(`coach`)이 버튼 한 번으로 추천까지 함. 대화로 챌린지 초안을 만들어 주는 도구를 더하면 됨 (생성은 사용자가 확인 버튼으로)
 - AI가 추천하는 방향으로 챌린지 세부 추천 → `challenges/services.py`의 `recommend`에 더합니다.

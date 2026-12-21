@@ -72,7 +72,7 @@ describe('ChallengeCard', () => {
 describe('CommentSection', () => {
   const render = (onSubmit) => {
     setActivePinia(createPinia())
-    localStorage.setItem('moi-token', 'abc') // 로그인한 상태로 입력칸 보이기
+    sessionStorage.setItem('moi-token', 'abc') // 로그인한 상태로 입력칸 보이기
     return mount(CommentSection, {
       props: { comments: [], onSubmit },
       global: { stubs: { RouterLink: RouterLinkStub, UserAvatar: true, UserLink: true } },

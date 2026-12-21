@@ -8,8 +8,12 @@ import './style.css'
 
 import App from './App.vue'
 import router from './router'
+import { restoreSession } from './utils/session'
 
-const app = createApp(App)
-app.use(createPinia())
-app.use(router)
-app.mount('#app')
+// 이 탭의 로그인이 아직 쓸 수 있는지 확인한 다음 화면을 띄움
+restoreSession().finally(() => {
+  const app = createApp(App)
+  app.use(createPinia())
+  app.use(router)
+  app.mount('#app')
+})
