@@ -3,7 +3,8 @@
     python manage.py import_shops                       # backend/data/raw/ 에서 CSV 자동으로 찾기
     python manage.py import_shops 경로.csv --base-date 2026-09-30
 
-열: 시도, 시군, 업종, 업소명, 주소, 메뉴1, 가격1 ... 메뉴4, 가격4
+열: 시도, 시군, 업종, 업소명, 주소, 메뉴1, 가격1 ... 메뉴4, 가격4 (선택: 위도, 경도)
+원본에는 좌표가 없어서 위도·경도 열은 따로 채워 넣은 CSV 에만 있습니다. 비어 있으면 저장된 좌표를 그대로 둡니다.
 메뉴 가격이 범위면 낮은 값, '시가'처럼 숫자가 아니면 그 메뉴는 넣지 않습니다.
 """
 import csv
@@ -15,6 +16,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from prices.geo import valid_point
 from prices.models import GoodPriceShop, ShopMenu
 from prices.services import parse_menu_price
 
@@ -59,6 +61,8 @@ class Command(BaseCommand):
         base_date = date.fromisoformat(options['base_date']) if options['base_date'] else timezone.localdate()
         shops, menus = self.save(rows, base_date)
         self.stdout.write(self.style.SUCCESS(f'{path.name}: 가게 {shops}곳, 메뉴 {menus}개'))
+        located = GoodPriceShop.objects.filter(latitude__isnull=False).count()
+        self.stdout.write(f'  좌표가 있는 가게 {located}곳')
 
     @transaction.atomic
     def save(self, rows, base_date):
@@ -81,6 +85,9 @@ class Command(BaseCommand):
                 'business_type': (row.get('업종') or '').strip()[:30],
                 'base_date': base_date,
             }
+            latitude, longitude = valid_point(row.get('위도'), row.get('경도'))
+            if latitude is not None:
+                fields.update(latitude=latitude, longitude=longitude)
             parsed.append((name, address, fields, menus))
 
         to_create, to_update = [], []
@@ -93,7 +100,8 @@ class Command(BaseCommand):
                     setattr(shop, key, value)
                 to_update.append(shop)
         GoodPriceShop.objects.bulk_create(to_create, batch_size=1000)
-        GoodPriceShop.objects.bulk_update(to_update, ['sido', 'sigungu', 'business_type', 'base_date'], batch_size=1000)
+        GoodPriceShop.objects.bulk_update(
+            to_update, ['sido', 'sigungu', 'business_type', 'base_date', 'latitude', 'longitude'], batch_size=1000)
 
         ids = {(n, a): i for n, a, i in GoodPriceShop.objects.values_list('name', 'address', 'id')}
         ShopMenu.objects.filter(shop_id__in=[ids[(n, a)] for n, a, _, _ in parsed]).delete()
