@@ -63,6 +63,31 @@ describe('혼자 하기 → 함께하기', () => {
   })
 })
 
+describe('챌린지 만들기: 모임 설정 칸은 숨기지 않고 못 쓰게만 함', () => {
+  it('혼자 하기를 켜고 꺼도 칸이 그대로 있고, 못 쓰는 정원은 검사하지 않음', async () => {
+    vi.clearAllMocks()
+    route.params = {}
+    fetchCategories.mockResolvedValue({ data: CATEGORIES })
+    createChallenge.mockResolvedValue({ data: { id: 50 } })
+    const w = await render()
+    const off = (sel) => w.get(sel).attributes('disabled') !== undefined
+    expect(off('[data-test=max-members]')).toBe(true) // 제한 없음
+    await w.findAll('.chip').find((c) => c.text() === '인원 정하기').trigger('click')
+    expect(off('[data-test=max-members]')).toBe(false)
+    await w.get('#solo').setValue(true)
+    expect(off('[data-test=max-members]')).toBe(true)
+    expect(off('#recruit')).toBe(true)
+    expect(w.get('#recruit').element.checked).toBe(false)
+    await w.get('[data-test=category]').setValue(4)
+    await w.get('input[maxlength="50"]').setValue('혼자')
+    await w.get('input[maxlength="100"]').setValue('커피')
+    await w.get('[data-test=target-amount]').setValue(30000)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(createChallenge.mock.calls[0][0]).toMatchObject({ is_solo: true, max_members: 1, is_recruiting: false })
+  })
+})
+
 describe('챌린지 만들기: 카테고리 필수', () => {
   beforeEach(() => {
     vi.clearAllMocks()
