@@ -35,7 +35,7 @@ const hasTie = computed(() => rows.value.some((r) => r.leftPct === 50))
       </div>
       <span class="side end" :class="{ on: !r.leftOn }"><b>{{ r.rightPct }}%</b> {{ r.right_letter }} {{ r.right_label }}</span>
     </div>
-    <p v-if="hasTie" class="tie-note mb-0" data-test="tie-note">반반인 축은 그 축의 첫 문항에서 고른 답으로 정했어요.</p>
+    <p v-if="hasTie" class="tie-note mb-0" data-test="tie-note">반반이면 첫 질문의 답으로 정했어요.</p>
   </div>
 </template>
 

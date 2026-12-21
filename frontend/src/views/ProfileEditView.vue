@@ -229,7 +229,7 @@ async function onWithdraw() {
             <textarea v-model="profile.bio" class="form-control" rows="2" maxlength="200"></textarea>
           </div>
           <div class="mb-3">
-            <label class="form-label">가구원 수 (또래 소비 비교에 사용)</label>
+            <label class="form-label">가구원 수 (같은 인원 가구와 비교할 때 사용)</label>
             <select v-model.number="profile.household_size" class="form-select">
               <option :value="1">1인</option><option :value="2">2인</option><option :value="3">3인 이상</option>
             </select>

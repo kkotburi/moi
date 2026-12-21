@@ -25,7 +25,7 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
 </script>
 
 <template>
-  <RouterLink to="/products" class="back-link"><i class="bi bi-arrow-left"></i>생필품 가격</RouterLink>
+  <RouterLink to="/products" class="back-link"><i class="bi bi-arrow-left"></i>생필품 시세</RouterLink>
   <p v-if="notFound" class="text-secondary">상품을 찾을 수 없어요.</p>
   <div v-else-if="data">
     <div class="card mb-4"><div class="card-body">
@@ -51,7 +51,7 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
           <h6 class="fw-bold">매장 종류별 가격 <span class="small text-secondary fw-normal">{{ data.surveyed_on }} 조사</span></h6>
           <div v-if="data.prices.length" class="table-responsive">
             <table class="price-table table table-sm align-middle mb-0">
-              <thead><tr><th>매장</th><th class="text-end">최저</th><th class="text-end">중간</th><th class="text-end">최고</th><th class="text-end">할인 최저</th><th class="text-end">매장 수</th></tr></thead>
+              <thead><tr><th>매장</th><th class="text-end">최저</th><th class="text-end" title="조사한 가격을 순서대로 놓았을 때 가운데 값">보통</th><th class="text-end">최고</th><th class="text-end">할인 최저</th><th class="text-end">매장 수</th></tr></thead>
               <tbody>
                 <tr v-for="row in data.prices" :key="row.store_type">
                   <td>{{ row.store_type_display }}</td>
@@ -68,7 +68,7 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
         </div></div>
 
         <div class="card"><div class="card-body">
-          <h6 class="fw-bold">조사일별 가격 <span class="small text-secondary fw-normal">매장 종류별 중간 가격 중 가장 싼 값</span></h6>
+          <h6 class="fw-bold">조사일별 가격 <span class="small text-secondary fw-normal">가장 싼 매장 종류의 보통 가격</span></h6>
           <PriceLineChart :points="data.history" />
           <p v-if="!data.history.length" class="small text-secondary mb-0">기록이 없어요.</p>
         </div></div>

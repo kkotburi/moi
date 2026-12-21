@@ -9,7 +9,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import ChallengeCreatePanel from '@/components/ChallengeCreatePanel.vue'
-import { addDays, percent, today, won } from '@/utils/format'
+import { addDays, daysBetween, percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { IS_DEV } from '@/utils/dev'
 
@@ -70,7 +70,13 @@ const focusNames = () => {
 restore()
 loadPopular()
 
-const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `직전 기간 대비 ${rate >= 0 ? '+' : ''}${percent(rate)}`)
+// 고른 기간 바로 앞의 같은 길이 기간과 비교
+function changeText(rate) {
+  const { previous_start: start, previous_end: end } = data.value.patterns
+  const before = start ? `바로 전 ${daysBetween(start, end)}일` : '바로 전 기간'
+  if (rate === null) return `${before}에는 기록 없음`
+  return rate === 0 ? `${before}과 같아요` : `${before}보다 ${percent(Math.abs(rate))} ${rate > 0 ? '더' : '덜'} 썼어요`
+}
 </script>
 
 <template>
@@ -111,7 +117,7 @@ const changeText = (rate) => (rate === null ? '직전 기간 기록 없음' : `�
             <strong>{{ c.name }}</strong> <span class="text-secondary small">{{ percent(c.share) }} · {{ won(c.amount) }}</span>
             <ul class="small mb-0 ps-3 mt-1">
               <li>결제 {{ c.count }}건 (하루 평균 {{ c.daily_count }}건, {{ c.active_days }}일)</li>
-              <li>건당 중앙값 {{ won(c.median_unit) }} · 최고 {{ won(c.max_unit) }}</li>
+              <li>보통 한 번에 {{ won(c.median_unit) }} · 가장 비쌀 때 {{ won(c.max_unit) }}</li>
               <li>충동 소비 {{ percent(c.impulse_rate) }} · {{ c.top_weekday }}요일 집중 {{ percent(c.top_weekday_share) }}</li>
               <li>{{ changeText(c.change_rate) }}</li>
             </ul>
