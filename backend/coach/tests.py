@@ -86,6 +86,12 @@ class ToolTests(Fixture):
         out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants',
                              json.dumps({'region': '구미', 'max_price': 8000}))
         self.assertEqual([s['name'] for s in out['shops']], ['싼집'])
+        # 지역을 안 정하면 착한가격 화면처럼 전국에서 찾음
+        seoul = GoodPriceShop.objects.create(name='서울집', sido='서울특별시', sigungu='중구', business_type='한식',
+                                             address='중구 어딘가', base_date=date(2026, 9, 30))
+        ShopMenu.objects.create(shop=seoul, name='국밥', price=6000, order=1)
+        out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', '{}')
+        self.assertEqual([s['name'] for s in out['shops']], ['서울집', '싼집', '비싼집'])
 
 
 class RagTests(Fixture):
@@ -242,6 +248,7 @@ class ChallengeRecommendationTests(APITestCase):
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.data['status'], 'fallback')
             self.assertTrue(res.data['notice'])
+            self.assertNotIn('JSON', res.data['notice'])  # 내부 오류 문구는 로그에만
             self.assertEqual([c['candidate_id'] for c in res.data['recommendations']], expected)
         self.assertEqual(AgentRun.objects.filter(status='fallback').count(), 2)
 

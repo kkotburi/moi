@@ -13,8 +13,6 @@ from prices.services import RESTAURANT_TYPES, alternatives, price_table
 
 from . import rag
 
-DEFAULT_REGION = ['경상북도', '대구광역시']
-
 
 class ToolError(Exception):
     """AI 가 고친 값으로 다시 시도할 수 있도록 이유를 돌려줄 때 씀"""
@@ -26,8 +24,6 @@ def find_cheap_restaurants(user, ctx, region='', max_price=None, food='', limit=
     region = (region or '').strip()
     if region:
         qs = qs.filter(Q(sido__icontains=region) | Q(sigungu__icontains=region) | Q(address__icontains=region))
-    else:
-        qs = qs.filter(sido__in=DEFAULT_REGION)
     food = (food or '').strip()
     if food:
         qs = qs.filter(Q(business_type__icontains=food) | Q(menus__name__icontains=food))
@@ -44,7 +40,7 @@ def find_cheap_restaurants(user, ctx, region='', max_price=None, food='', limit=
         })
     if not rows:
         return {'message': '조건에 맞는 착한가격 식당이 없어요. 지역이나 가격 조건을 넓혀 보세요.'}
-    return {'source': '행정안전부 착한가격업소', 'region': region or '경북·대구', 'shops': rows}
+    return {'source': '행정안전부 착한가격업소', 'region': region or '전국', 'shops': rows}
 
 
 def search_products(user, ctx, query, limit=3):
@@ -136,7 +132,7 @@ def find_joinable_challenges(user, ctx, category, rule_type='', limit=3):
 TOOLS = {
     'find_cheap_restaurants': {
         'fn': find_cheap_restaurants, 'label': '착한가격업소',
-        'description': '정부 지정 착한가격 식당을 대표 메뉴 가격이 싼 순서로 찾음. 지역을 안 정하면 경북·대구',
+        'description': '정부 지정 착한가격 식당을 대표 메뉴 가격이 싼 순서로 찾음. 지역을 안 정하면 전국',
         'parameters': {
             'region': {'type': 'string', 'description': '시도나 시군구 이름. 예: 구미, 대구 수성구'},
             'max_price': {'type': 'integer', 'description': '이 가격(원) 이하 메뉴가 있는 곳만'},
