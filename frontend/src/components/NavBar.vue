@@ -16,7 +16,7 @@ const MONEY = [
 ]
 const SAVING = [
   { to: '/products', icon: 'bi-basket', label: '생필품 가격', desc: '매장별 가격 비교' },
-  { to: '/shops', icon: 'bi-shop', label: '착한가격 식당', desc: '저렴한 가게 찾기' },
+  { to: '/shops', icon: 'bi-shop', label: '착한가격', desc: '저렴한 가게 찾기' },
 ]
 
 const inGroup = (items) => items.some((item) => route.path.startsWith(item.to))
