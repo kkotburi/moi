@@ -159,6 +159,7 @@ it('지도 키가 있으면 핀과 목록이 이어지고, 지도를 못 받아�
   await flushPromises()
   expect(w.find('[data-test=map-failed]').exists()).toBe(true)
   expect(w.text()).not.toContain('지도에서 보기')
+  expect(w.find('.map-layout').exists()).toBe(false) // 지도 자리를 비워 두지 않게
   expect(w.findAll('[data-test=result]')).toHaveLength(2)
   w.unmount()
 
@@ -170,7 +171,10 @@ it('지도 키가 있으면 핀과 목록이 이어지고, 지도를 못 받아�
   clicks[1]()
   await flushPromises()
   expect(w.findAll('[data-test=result]')[1].classes()).toContain('border-primary')
+  expect(w.find('.map-layout .map-pane').exists()).toBe(true)
+  Element.prototype.scrollIntoView.mockClear()
   await w.findAll('[data-test=result]')[0].get('button').trigger('click')
+  expect(Element.prototype.scrollIntoView.mock.contexts[0]).toBe(w.get('.map-pane').element) // 화면 밖의 지도로 이동
   expect(w.findAll('[data-test=result]')[0].classes()).toContain('border-primary')
   expect(panTo).toHaveBeenCalledTimes(2)
   append.mockRestore()

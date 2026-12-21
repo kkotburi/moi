@@ -37,7 +37,7 @@ RULE_LABELS = {
 STEPS = {MAX_UNIT_PRICE: 100, MAX_COUNT: 1, MAX_DAILY_AMOUNT: 100}  # 금액 규칙은 100원 단위로 통일 (12/19 유저테스트)
 MIN_VALUES = {MAX_UNIT_PRICE: 100, MAX_COUNT: 0, MAX_DAILY_AMOUNT: 0}
 ASSUMPTIONS = {
-    MAX_UNIT_PRICE: '상한을 넘는 결제를 상한 가격의 대안으로 바꾼다고 가정해요.',
+    MAX_UNIT_PRICE: '목표보다 비싼 결제를 목표 가격의 다른 것으로 바꾼다고 가정해요.',
     MAX_COUNT: '모든 날 목표를 지킨다고 가정하고, 결제 1건 평균 금액은 그대로예요.',
     MAX_DAILY_AMOUNT: '모든 날 목표를 지킨다고 가정해요.',
 }

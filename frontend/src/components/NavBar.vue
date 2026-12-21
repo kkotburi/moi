@@ -10,14 +10,14 @@ const router = useRouter()
 
 const MONEY = [
   { to: '/ledger', icon: 'bi-journal-text', label: '가계부', desc: '기간별 지출 기록' },
-  { to: '/analysis', icon: 'bi-pie-chart', label: '소비 분석', desc: '또래 비교 · 나의 물가' },
+  { to: '/analysis', icon: 'bi-pie-chart', label: '소비 분석', desc: '가구 비교 · 나의 물가' },
   { to: '/challenges/plan', icon: 'bi-calculator', label: '시뮬레이션', desc: '규칙 하나로 얼마나 아낄까' },
   { to: '/mbti', icon: 'bi-person-badge', label: '소비 MBTI', desc: '나의 소비 성향' },
 ]
 const SAVING = [
-  { to: '/products', icon: 'bi-basket', label: '생필품 가격', desc: '매장별 가격 비교' },
-  { to: '/shops', icon: 'bi-shop', label: '착한가격', desc: '저렴한 가게 찾기' },
-  { to: '/nearby', icon: 'bi-geo-alt', label: '주변 절약 판매처', desc: '우리 지역에서 싼 곳 비교' },
+  { to: '/products', icon: 'bi-basket', label: '생필품 시세', desc: '매장 종류별 가격과 변화' },
+  { to: '/shops', icon: 'bi-shop', label: '착한가격 가게', desc: '정부가 지정한 저렴한 가게' },
+  { to: '/nearby', icon: 'bi-geo-alt', label: '내 주변 싼 곳', desc: '같은 상품·메뉴를 싸게 파는 곳' },
 ]
 
 const inGroup = (items) => items.some((item) => route.path.startsWith(item.to))

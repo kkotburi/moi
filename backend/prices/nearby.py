@@ -131,10 +131,10 @@ SORT_KEYS = {
 
 
 def _reason(row, rows, my_price, label):
-    """rows: 내가 낸 금액으로 거르기 전 후보들"""
+    """rows: 내가 산 가격으로 거르기 전 후보들"""
     price, distance = row['price'], row['distance']
     if my_price:
-        return f'내가 낸 {my_price:,}원보다 {my_price - price:,}원 싸요.'
+        return f'내가 산 가격보다 {my_price - price:,}원 싸요.'
     cheapest = min(rows, key=SORT_KEYS['cheapest'])
     lowest = cheapest['price']
     if len(rows) == 1:

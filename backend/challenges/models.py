@@ -94,7 +94,7 @@ class ChallengePost(models.Model):
     RELEVANCE_CHOICES = [
         (RELEVANCE_RELATED, '관련도 높음'),
         (RELEVANCE_UNRELATED, '관련도 낮음'),
-        (RELEVANCE_UNKNOWN, '판단 보류'),
+        (RELEVANCE_UNKNOWN, '확인하지 못함'),
     ]
 
     challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='posts')

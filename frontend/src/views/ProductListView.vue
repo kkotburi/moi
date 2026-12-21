@@ -37,7 +37,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
 </script>
 
 <template>
-  <PageHeader title="생필품 가격" icon="bi-basket" subtitle="대형마트·슈퍼·편의점·백화점에서 조사한 실제 판매 가격이에요. 상품을 누르면 매장 종류별 가격과 더 싼 상품을 볼 수 있어요." />
+  <PageHeader title="생필품 시세" icon="bi-basket" subtitle="대형마트·슈퍼·편의점·백화점에서 조사한 실제 판매 가격이에요. 상품을 누르면 매장 종류별 가격과 더 싼 상품을 볼 수 있어요." />
 
   <div class="d-flex flex-wrap gap-2 mb-3">
     <form class="d-flex gap-2" @submit.prevent="search">
@@ -60,7 +60,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
         </div>
         <div v-if="p.latest" class="text-end">
           <div class="fw-bold">{{ won(p.latest.price) }}</div>
-          <div class="small text-secondary" title="그날 조사한 매장 종류별 중간 가격 중 가장 낮은 값">가장 싼 매장 기준 · {{ p.latest.surveyed_on }} 조사</div>
+          <div class="small text-secondary" title="그날 가장 싼 매장 종류의 보통 가격">가장 싼 매장 기준 · {{ p.latest.surveyed_on }} 조사</div>
         </div>
       </RouterLink>
     </div>

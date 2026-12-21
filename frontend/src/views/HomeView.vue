@@ -14,7 +14,7 @@ const auth = useAuthStore()
 const popular = ref([])
 const recommended = ref([])
 const summary = ref(null)
-const joinedCount = ref(0)
+const ongoingCount = ref(0) // 참여한 챌린지 중 지금 진행 중인 것
 const joinedPath = computed(() => (auth.user
   ? { name: 'profile', params: { username: auth.user.username } }
   : { name: 'challenges', query: { joined: 'true' } })) // 내 정보를 아직 못 불러왔을 때
@@ -24,9 +24,9 @@ const FEATURES = [
   { to: '/analysis', icon: 'bi-pie-chart', title: '소비 분석', desc: '같은 가구원 수 평균과 비교하고 나만의 물가상승률을 확인해요.' },
   { to: '/challenges/plan', icon: 'bi-calculator', title: '시뮬레이션', desc: '카테고리와 규칙을 정하면 1년 절약액을 계산하고 바로 챌린지로 만들어요.' },
   { to: '/mbti', icon: 'bi-person-badge', title: '소비 MBTI', desc: '가계부를 AI가 분석하거나 간이 검사로 성향을 알아봐요.' },
-  { to: '/products', icon: 'bi-basket', title: '생필품 가격', desc: '대형마트·슈퍼·편의점·백화점 가격을 비교하고 더 싼 상품을 찾아요.' },
-  { to: '/shops', icon: 'bi-shop', title: '착한가격', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
-  { to: '/nearby', icon: 'bi-geo-alt', title: '주변 절약 판매처', desc: '우리 지역에서 같은 상품·메뉴를 싸게 파는 곳을 비교해요.' },
+  { to: '/products', icon: 'bi-basket', title: '생필품 시세', desc: '대형마트·슈퍼·편의점·백화점 가격을 비교하고 더 싼 상품을 찾아요.' },
+  { to: '/shops', icon: 'bi-shop', title: '착한가격 가게', desc: '정부가 지정한 저렴한 가게를 지역과 가격으로 찾아요.' },
+  { to: '/nearby', icon: 'bi-geo-alt', title: '내 주변 싼 곳', desc: '우리 지역에서 같은 상품·메뉴를 싸게 파는 곳을 비교해요.' },
 ]
 
 // 줄여 보자고 할 카테고리: 내가 정한 고정비만 빼고 가장 많이 쓴 곳 (생필품도 줄이기로 통일: 12/20 결정)
@@ -40,15 +40,25 @@ async function loadPopular() {
   if (res) popular.value = res.data.results.slice(0, 3)
 }
 
+async function countOngoing() {
+  let count = 0
+  for (let page = 1, more = true; more; page += 1) {
+    const { data } = await fetchChallenges({ joined: 'true', page })
+    count += data.results.filter((c) => c.status === 'ongoing').length
+    more = !!data.next
+  }
+  return count
+}
+
 async function loadMine() {
   if (!auth.isLoggedIn) return
   try {
-    const [rec, sum, joined] = await Promise.all([
-      fetchRecommendations(3), fetchSummary(), fetchChallenges({ joined: 'true' }),
+    const [rec, sum, ongoing] = await Promise.all([
+      fetchRecommendations(3), fetchSummary(), countOngoing(),
     ])
     recommended.value = rec.data
     summary.value = sum.data
-    joinedCount.value = joined.data.count
+    ongoingCount.value = ongoing
   } catch {
     // 내 요약을 못 불러오면 그 칸만 비워 둠 (아래 인기 챌린지 칸에서 연결 오류를 보여 줌)
   }
@@ -136,9 +146,9 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
       <RouterLink :to="joinedPath" class="card h-100 card-link-hover text-reset text-decoration-none" data-test="joined-link">
         <div class="card-body">
           <span class="stat-icon positive mb-2"><i class="bi bi-flag"></i></span>
-          <div class="stat-label">참여 중인 챌린지</div>
-          <div class="fs-5 fw-bold">{{ joinedCount }}개</div>
-          <span class="small fw-bold text-moi">목록 보기 →</span>
+          <div class="stat-label">진행 중인 챌린지</div>
+          <div class="fs-5 fw-bold">{{ ongoingCount }}개</div>
+          <span class="small fw-bold text-moi">참여한 챌린지 보기 →</span>
         </div>
       </RouterLink>
     </div>

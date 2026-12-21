@@ -35,7 +35,7 @@ class PriceSummary(models.Model):
     """상품 × 매장 종류 × 조사일 가격 요약 (매장별 가격은 StoreProductPrice)"""
     STORE_TYPES = [
         ('mart', '대형마트'),
-        ('ssm', 'SSM'),
+        ('ssm', '기업형 슈퍼'),
         ('convenience', '편의점'),
         ('market', '전통시장'),
         ('department', '백화점'),

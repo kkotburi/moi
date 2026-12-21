@@ -16,9 +16,9 @@ import { useLoader } from '@/composables/useLoader'
 
 // 카테고리 하나에 규칙 하나를 정하면 예상 절약액을 서버가 계산합니다. (금액 계산은 화면에서 하지 않음)
 const RULES = [
-  { type: 'max_unit_price', label: '결제 1건 가격 상한', unit: '원', hint: '비싼 결제를 더 싼 대안으로' },
-  { type: 'max_count', label: '하루 결제 횟수 상한', unit: '회', hint: '사는 횟수를 줄이기 (0 = 결제 없는 날)' },
-  { type: 'max_daily_amount', label: '하루 지출 상한', unit: '원', hint: '하루에 쓰는 돈을 정하기' },
+  { type: 'max_unit_price', label: '한 번에 쓰는 돈 정하기', unit: '원', hint: '비싼 것을 더 싼 것으로 바꾸기' },
+  { type: 'max_count', label: '하루에 사는 횟수 정하기', unit: '회', hint: '사는 횟수를 줄이기 (0회는 아예 안 사는 날)' },
+  { type: 'max_daily_amount', label: '하루에 쓰는 돈 정하기', unit: '원', hint: '하루 합계가 정한 돈을 넘지 않게' },
 ]
 const PREVIEW_DELAY = 300
 
@@ -66,7 +66,7 @@ const frequencyText = computed(() => {
   if (daily > 0 && daily < 1) return `주 ${Math.round(daily * 7 * 10) / 10}건`
   return `하루 ${daily}건`
 })
-const showMonthly = computed(() => base.value?.days !== 30) // 30일이면 '30일 환산'이 같은 숫자
+const showMonthly = computed(() => base.value?.days !== 30) // 30일이면 '한 달로 치면'이 같은 숫자
 const currentRule = computed(() => RULES.find((r) => r.type === ruleType.value))
 const valueText = computed(() =>
   currentRule.value?.unit === '회'
@@ -79,7 +79,7 @@ const currentLevelText = computed(() => {
   if (!b) return ''
   if (ruleType.value === 'max_unit_price') return b.unit_price === null ? '' : `결제 1건 평균 ${won(b.unit_price)}`
   if (ruleType.value === 'max_count') return frequencyText.value
-  // 하루 지출 상한은 쓴 날에 적용되므로 '결제한 날' 평균으로 (안 쓴 날까지 나누면 목표보다 작게 보임)
+  // 하루에 쓰는 돈은 쓴 날에 적용되므로 '결제한 날' 평균으로 (안 쓴 날까지 나누면 목표보다 작게 보임)
   if (ruleType.value === 'max_daily_amount') return `결제한 날 평균 ${won(Math.round(b.base_cost / Math.max(1, b.active_days || base.value.days) / 100) * 100)}`
   return ''
 })
@@ -300,8 +300,8 @@ loadCategories()
           <template v-if="base.comparison.available">
             <hr />
             <div class="small" data-test="comparison">
-              <div class="fw-semibold mb-1">비슷한 가구와 비교</div>
-              <div class="d-flex justify-content-between"><span>나 (30일 환산)</span><span>{{ won(base.comparison.my_monthly) }}</span></div>
+              <div class="fw-semibold mb-1">같은 {{ base.comparison.household_size }}인 가구와 비교</div>
+              <div class="d-flex justify-content-between"><span>나 (한 달로 치면)</span><span>{{ won(base.comparison.my_monthly) }}</span></div>
               <div class="d-flex justify-content-between"><span>{{ base.comparison.household_size }}인 가구 월평균</span><span>{{ won(base.comparison.average) }}</span></div>
               <p class="text-secondary mb-0 mt-1">{{ base.comparison.source }} {{ base.comparison.year }}년 · 평균은 개인값이 아니에요</p>
             </div>
@@ -369,12 +369,12 @@ loadCategories()
                   <template v-if="result.saving"> ({{ percent(result.saving_rate) }} 감소)</template>
                 </p>
                 <div class="d-flex gap-3 small">
-                  <span v-if="showMonthly" data-test="monthly">30일 환산 <strong>{{ won(result.monthly_saving) }}</strong></span>
-                  <span>1년 환산 <strong>{{ won(result.yearly_saving) }}</strong></span>
+                  <span v-if="showMonthly" data-test="monthly">한 달로 치면 <strong>{{ won(result.monthly_saving) }}</strong></span>
+                  <span>1년으로 치면 <strong>{{ won(result.yearly_saving) }}</strong></span>
                 </div>
                 <details class="small text-secondary mt-2">
                   <summary>어떻게 계산했나요?</summary>
-                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} 환산 금액도 예상값이에요.</p>
+                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} {{ showMonthly ? '한 달·1년' : '1년' }} 금액도 예상값이에요.</p>
                 </details>
               </template>
             </div>

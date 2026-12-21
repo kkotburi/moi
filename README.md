@@ -81,6 +81,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/frontend-review-1221` | `origin/develop` | 12/21 화면 검토 반영: 예정 지출, 착한가격 메뉴, 탭·30분 자동 로그아웃과 토큰 만료, 프로필·설정 이동과 칸별 알림, 시뮬레이션·만들기·캘린더 화면 흔들림, 모바일 메뉴·참여자 위치, 대화형 AI 소비 코치 삭제 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1221) |
 | `refactor/backend-unused-apps` | `origin/develop` | 화면에서 쓰지 않는 앱(`community`, `simulations`)과 AI 실행 기록 조회 API 삭제, AI 추천의 내부 오류 문구 숨김과 식당 검색 기본 지역 전국, README를 실제 화면에 맞춤 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Fbackend-unused-apps) |
 | `feat/prices-nearby` | `origin/develop` | 주변 절약 판매처(`/nearby`): 매장별 가격·좌표 저장, 지역이나 현재 위치에서 같은 상품·메뉴를 싸게 파는 곳 비교, 카카오맵, 소비 분석 연결 카드, 위치·금액 로그 가리기, 명세서 v3 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-nearby) |
+| `refactor/frontend-nearby-layout` | `origin/develop` | 내 주변 싼 곳(주변 절약 판매처)의 넓은 화면 배치(지도 왼쪽·목록 오른쪽)와 입력 순서, 메뉴 이름, 이해하기 어려운 문구와 오해하기 쉬운 숫자 수정 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-nearby-layout) |
 
 ## 구성
 

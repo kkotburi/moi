@@ -16,7 +16,7 @@ import { saveRegion, savedRegion } from '@/utils/nearbyRegion'
 const OLD_PRICE_DAYS = 30
 const RADII = [3, 5, 10, 20]
 const MODES = [
-  { value: 'balanced', label: '균형 추천' },
+  { value: 'balanced', label: '가격·거리 함께 보기' },
   { value: 'cheapest', label: '최저가 순' },
   { value: 'nearest', label: '가까운 순' },
 ]
@@ -170,80 +170,100 @@ async function selectFromMap(id) {
   await nextTick()
   document.getElementById(`nearby-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
+const mapPane = ref(null)
+function showOnMap(id) {
+  selected.value = id
+  mapPane.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) // 휴대폰에서는 지도가 목록 위에 있어 화면 밖일 수 있음
+}
 const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.excluded_by_price > 0)
 </script>
 
 <template>
-  <PageHeader title="주변 절약 판매처" icon="bi-geo-alt" subtitle="고른 지역이나 내 위치 근처에서 같은 상품·메뉴를 싸게 파는 곳을 찾아요." />
+  <PageHeader title="내 주변 싼 곳" icon="bi-geo-alt" subtitle="고른 지역이나 내 위치 근처에서 같은 상품·메뉴를 싸게 파는 곳을 찾아요." />
 
   <ul class="nav nav-pills mb-3">
     <li class="nav-item"><button class="nav-link" :class="{ active: !isShop }" :aria-pressed="!isShop" data-test="tab-product" @click="change({ tab: '' })">생필품</button></li>
     <li class="nav-item"><button class="nav-link" :class="{ active: isShop }" :aria-pressed="isShop" data-test="tab-shop" @click="change({ tab: 'shop' })">외식·서비스</button></li>
   </ul>
 
-  <div class="card mb-3"><div class="card-body">
-    <div class="d-flex flex-wrap gap-2">
-      <template v-if="byLocation">
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-test="use-region" @click="here = null"><i class="bi bi-map me-1"></i>지역으로 찾기</button>
-        <select v-model.number="radius[cond.tab]" class="form-select form-select-sm w-auto" aria-label="반경" data-test="radius">
-          <option v-for="r in RADII" :key="r" :value="r">{{ r }}km 안</option>
+  <div class="card mb-3"><div class="card-body steps">
+    <div class="step" role="group" aria-labelledby="step-where">
+      <div id="step-where" class="step-label"><span>1</span>어디서</div>
+      <div class="d-flex flex-wrap gap-2">
+        <template v-if="byLocation">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-test="use-region" @click="here = null"><i class="bi bi-map me-1"></i>지역으로 찾기</button>
+          <select v-model.number="radius[cond.tab]" class="form-select form-select-sm w-auto" aria-label="반경" data-test="radius">
+            <option v-for="r in RADII" :key="r" :value="r">{{ r }}km 안</option>
+          </select>
+        </template>
+        <button v-else-if="canLocate" type="button" class="btn btn-sm btn-outline-secondary" :disabled="locating" data-test="locate" @click="locate">
+          <i class="bi bi-crosshair me-1"></i>{{ locating ? '찾는 중' : '현재 위치' }}
+        </button>
+        <select v-if="!byLocation" :value="cond.sido" class="form-select form-select-sm w-auto" aria-label="시·도" data-test="sido"
+                @change="change({ sido: $event.target.value, sigungu: '' })">
+          <option value="" disabled>시·도</option>
+          <option v-for="s in options.sido" :key="s" :value="s">{{ s }}</option>
         </select>
-        <select v-model="mode" class="form-select form-select-sm w-auto" aria-label="정렬" data-test="mode">
+        <select v-if="!byLocation" :value="cond.sigungu" class="form-select form-select-sm w-auto" aria-label="시·군·구" data-test="sigungu"
+                :disabled="!cond.sido" @change="change({ sigungu: $event.target.value })">
+          <option value="" disabled>시·군·구</option>
+          <option v-for="s in sigunguOptions" :key="s" :value="s">{{ s }}</option>
+        </select>
+      </div>
+      <p v-if="locationError && canLocate" class="small text-danger step-more mb-0" role="alert" data-test="location-error">{{ locationError }}</p>
+    </div>
+
+    <div class="step" role="group" aria-labelledby="step-what">
+      <div id="step-what" class="step-label"><span>2</span>무엇을</div>
+      <div class="d-flex flex-wrap gap-2">
+        <select v-if="isShop" :value="cond.business_type" class="form-select form-select-sm w-auto" aria-label="업종" data-test="business-type"
+                @change="change({ business_type: $event.target.value, q: '' })">
+          <option value="" disabled>업종</option>
+          <option v-for="t in options.business_type" :key="t" :value="t">{{ t }}</option>
+        </select>
+        <form v-if="isShop" class="d-flex gap-2" @submit.prevent="change({ q: menuKeyword.trim() })">
+          <input v-model="menuKeyword" class="form-control form-control-sm" maxlength="50" placeholder="메뉴 (예: 김치찌개)" aria-label="메뉴" data-test="menu" />
+          <button class="btn btn-sm btn-outline-secondary text-nowrap">비교</button>
+        </form>
+        <form v-else class="d-flex gap-2" @submit.prevent="searchProducts">
+          <input v-model="productKeyword" class="form-control form-control-sm" placeholder="상품 검색 (예: 라면)" aria-label="상품" data-test="product" />
+          <button class="btn btn-sm btn-outline-secondary text-nowrap">검색</button>
+        </form>
+      </div>
+      <div class="step-more">
+        <div v-if="isShop && menus.length" data-test="menu-options">
+          <p class="small text-secondary mb-2">{{ placeName }}에서 고를 수 있는 메뉴</p>
+          <div class="d-flex flex-wrap gap-2">
+            <button v-for="m in menus" :key="m.name" type="button" class="btn btn-sm" :class="m.name === cond.q ? 'btn-moi' : 'btn-outline-secondary'"
+                    @click="change({ q: m.name })">{{ m.name }} <span class="small">{{ m.shop_count }}곳</span></button>
+          </div>
+        </div>
+        <template v-if="!isShop">
+          <p v-if="productLoader.error.value" class="small text-danger mb-0">{{ productLoader.error.value }}</p>
+          <p v-else-if="products && !products.length" class="small text-secondary mb-0">찾는 상품이 없어요. 다른 말로 검색해 보세요.</p>
+          <div v-else-if="products" class="list-group product-list" data-test="products">
+            <button v-for="p in products" :key="p.id" type="button" class="list-group-item list-group-item-action" @click="pickProduct(p)">
+              {{ p.name }} <span class="small text-secondary">{{ p.kind_name }}</span>
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <div class="step" role="group" aria-labelledby="step-option">
+      <div id="step-option" class="step-label"><span>3</span>더 고르기</div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="input-group input-group-sm w-auto">
+          <span class="input-group-text">내가 산 가격</span>
+          <input v-model.lazy.number="myPrice" type="number" min="1" step="1" class="form-control my-price" aria-label="내가 산 가격 (안 써도 돼요)" aria-describedby="my-price-hint" data-test="my-price" />
+          <span class="input-group-text">원</span>
+        </div>
+        <select v-if="byLocation" v-model="mode" class="form-select form-select-sm w-auto" aria-label="정렬" data-test="mode">
           <option v-for="m in MODES" :key="m.value" :value="m.value">{{ m.label }}</option>
         </select>
-      </template>
-      <button v-else-if="canLocate" type="button" class="btn btn-sm btn-outline-secondary" :disabled="locating" data-test="locate" @click="locate">
-        <i class="bi bi-crosshair me-1"></i>{{ locating ? '찾는 중' : '현재 위치' }}
-      </button>
-      <select v-if="!byLocation" :value="cond.sido" class="form-select form-select-sm w-auto" aria-label="시·도" data-test="sido"
-              @change="change({ sido: $event.target.value, sigungu: '' })">
-        <option value="" disabled>시·도</option>
-        <option v-for="s in options.sido" :key="s" :value="s">{{ s }}</option>
-      </select>
-      <select v-if="!byLocation" :value="cond.sigungu" class="form-select form-select-sm w-auto" aria-label="시·군·구" data-test="sigungu"
-              :disabled="!cond.sido" @change="change({ sigungu: $event.target.value })">
-        <option value="" disabled>시·군·구</option>
-        <option v-for="s in sigunguOptions" :key="s" :value="s">{{ s }}</option>
-      </select>
-      <select v-if="isShop" :value="cond.business_type" class="form-select form-select-sm w-auto" aria-label="업종" data-test="business-type"
-              @change="change({ business_type: $event.target.value, q: '' })">
-        <option value="" disabled>업종</option>
-        <option v-for="t in options.business_type" :key="t" :value="t">{{ t }}</option>
-      </select>
-      <form v-if="isShop" class="d-flex gap-2" @submit.prevent="change({ q: menuKeyword.trim() })">
-        <input v-model="menuKeyword" class="form-control form-control-sm" maxlength="50" placeholder="메뉴 (예: 김치찌개)" aria-label="메뉴" data-test="menu" />
-        <button class="btn btn-sm btn-outline-secondary text-nowrap">비교</button>
-      </form>
-      <form v-else class="d-flex gap-2" @submit.prevent="searchProducts">
-        <input v-model="productKeyword" class="form-control form-control-sm" placeholder="상품 검색 (예: 라면)" aria-label="상품" data-test="product" />
-        <button class="btn btn-sm btn-outline-secondary text-nowrap">검색</button>
-      </form>
-      <div class="input-group input-group-sm w-auto">
-        <span class="input-group-text">내가 낸 금액</span>
-        <input v-model.lazy.number="myPrice" type="number" min="1" step="1" class="form-control my-price" placeholder="선택" aria-label="내가 낸 금액" data-test="my-price" />
-        <span class="input-group-text">원</span>
+        <span id="my-price-hint" class="small text-secondary">안 써도 돼요. 산 가격을 쓰면 더 싼 곳만 보여 줘요.</span>
       </div>
     </div>
-
-    <p v-if="locationError && canLocate" class="small text-danger mt-3 mb-0" role="alert" data-test="location-error">{{ locationError }}</p>
-
-    <div v-if="isShop && menus.length" class="mt-3" data-test="menu-options">
-      <p class="small text-secondary mb-2">{{ placeName }}에서 고를 수 있는 메뉴</p>
-      <div class="d-flex flex-wrap gap-2">
-        <button v-for="m in menus" :key="m.name" type="button" class="btn btn-sm" :class="m.name === cond.q ? 'btn-moi' : 'btn-outline-secondary'"
-                @click="change({ q: m.name })">{{ m.name }} <span class="small">{{ m.shop_count }}곳</span></button>
-      </div>
-    </div>
-
-    <template v-if="!isShop">
-      <p v-if="productLoader.error.value" class="small text-danger mt-3 mb-0">{{ productLoader.error.value }}</p>
-      <p v-else-if="products && !products.length" class="small text-secondary mt-3 mb-0">찾는 상품이 없어요. 다른 말로 검색해 보세요.</p>
-      <div v-else-if="products" class="list-group product-list mt-3" data-test="products">
-        <button v-for="p in products" :key="p.id" type="button" class="list-group-item list-group-item-action" @click="pickProduct(p)">
-          {{ p.name }} <span class="small text-secondary">{{ p.kind_name }}</span>
-        </button>
-      </div>
-    </template>
   </div></div>
 
   <p v-if="!params" class="text-secondary" data-test="guide">{{ guide }}</p>
@@ -257,41 +277,46 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
         <span v-if="isOld" class="badge text-bg-warning ms-1" data-test="old">오래된 가격</span>
       </p>
 
-      <NearbyMap v-if="showMap" :center="here" :places="data.results" :selected="selected" @select="selectFromMap" @fail="mapFailed = true" />
+      <!-- 넓은 화면: 지도는 왼쪽에 고정, 목록은 오른쪽. 좁은 화면이나 지도가 없을 때는 위에서 아래로 -->
+      <div :class="{ 'map-layout': showMap && !mapFailed }">
+        <NearbyMap v-if="showMap" ref="mapPane" class="map-pane" :center="here" :places="data.results" :selected="selected" @select="selectFromMap" @fail="mapFailed = true" />
 
-      <ol v-if="data.results.length" class="list-unstyled d-grid gap-2">
-        <li v-for="r in data.results" :id="`nearby-${r.id}`" :key="r.id" class="card" :class="{ 'border-primary': r.id === selected }" data-test="result"><div class="card-body d-flex justify-content-between gap-3">
-          <div>
-            <div class="fw-bold">{{ r.name }} <span class="badge text-bg-light">{{ r.store_type_display || r.business_group }}</span></div>
-            <div v-if="r.menu_name" class="small">{{ r.menu_name }}</div>
-            <div class="small text-secondary">
-              <template v-if="r.distance_km !== null">{{ r.distance_km.toFixed(1) }}km · </template>{{ r.address }}
-              <button v-if="showMap && !mapFailed" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="selected = r.id">지도에서 보기</button>
-            </div>
-            <div class="small text-moi">{{ r.reason }}</div>
-          </div>
-          <div class="text-end text-nowrap">
-            <div class="fw-bold">{{ won(r.price) }}</div>
-            <div v-if="r.saving" class="small text-positive">{{ won(r.saving) }} 절약</div>
-            <span v-if="r.is_sale" class="badge text-bg-success">할인</span>
-            <span v-if="r.is_plus_one" class="badge text-bg-success ms-1">1+1</span>
-          </div>
-        </div></li>
-      </ol>
-      <EmptyState v-else-if="onlyPriceBlocked" icon="bi-check-circle" message="내가 낸 금액보다 싼 곳이 없어요.">
-        <button class="btn btn-sm btn-outline-secondary" data-test="clear-price" @click="myPrice = ''">금액 빼고 보기</button>
-      </EmptyState>
-      <EmptyState v-else icon="bi-shop" :message="emptyMessage" />
+        <div>
+          <ol v-if="data.results.length" class="list-unstyled d-grid gap-2">
+            <li v-for="r in data.results" :id="`nearby-${r.id}`" :key="r.id" class="card" :class="{ 'border-primary': r.id === selected }" data-test="result"><div class="card-body d-flex justify-content-between gap-3">
+              <div>
+                <div class="fw-bold">{{ r.name }} <span class="badge text-bg-light">{{ r.store_type_display || r.business_group }}</span></div>
+                <div v-if="r.menu_name" class="small">{{ r.menu_name }}</div>
+                <div class="small text-secondary">
+                  <template v-if="r.distance_km !== null">{{ r.distance_km.toFixed(1) }}km · </template>{{ r.address }}
+                  <button v-if="showMap && !mapFailed" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="showOnMap(r.id)">지도에서 보기</button>
+                </div>
+                <div class="small text-moi">{{ r.reason }}</div>
+              </div>
+              <div class="text-end text-nowrap">
+                <div class="fw-bold">{{ won(r.price) }}</div>
+                <div v-if="r.saving" class="small text-positive">{{ won(r.saving) }} 절약</div>
+                <span v-if="r.is_sale" class="badge text-bg-success">할인</span>
+                <span v-if="r.is_plus_one" class="badge text-bg-success ms-1">1+1</span>
+              </div>
+            </div></li>
+          </ol>
+          <EmptyState v-else-if="onlyPriceBlocked" icon="bi-check-circle" message="내가 산 가격보다 싼 곳이 없어요.">
+            <button class="btn btn-sm btn-outline-secondary" data-test="clear-price" @click="myPrice = ''">산 가격 빼고 보기</button>
+          </EmptyState>
+          <EmptyState v-else icon="bi-shop" :message="emptyMessage" />
 
-      <p v-if="data.count + data.excluded_by_price < 3" class="small text-secondary mt-3 mb-0" data-test="few">
-        비교할 곳이 적어요. <template v-if="!byLocation">가까운 다른 시·군·구도 골라 보세요.</template>
-        <button v-if="widerRadius" type="button" class="btn btn-sm btn-outline-secondary" data-test="wider" @click="radius[cond.tab] = widerRadius">{{ widerRadius }}km로 넓히기</button>
-        <template v-if="!isShop"> 생필품은 참가격이 조사한 매장만 나와요.</template>
-      </p>
-      <p v-if="data.excluded_no_location" class="small text-secondary mt-3 mb-0" data-test="no-location">
-        위치 정보가 없는 전국 {{ data.excluded_no_location.toLocaleString('ko-KR') }}곳은 거리를 알 수 없어 뺐어요. 지역으로 찾으면 함께 나와요.
-      </p>
-      <p class="small text-secondary mt-3 mb-0">{{ data.notice }}<template v-if="byLocation"> 거리는 직선거리예요. 내 위치는 저장하지 않아요.</template></p>
+          <p v-if="data.count + data.excluded_by_price < 3" class="small text-secondary mt-3 mb-0" data-test="few">
+            비교할 곳이 적어요. <template v-if="!byLocation">가까운 다른 시·군·구도 골라 보세요.</template>
+            <button v-if="widerRadius" type="button" class="btn btn-sm btn-outline-secondary" data-test="wider" @click="radius[cond.tab] = widerRadius">{{ widerRadius }}km로 넓히기</button>
+            <template v-if="!isShop"> 생필품은 참가격이 조사한 매장만 나와요.</template>
+          </p>
+          <p v-if="data.excluded_no_location" class="small text-secondary mt-3 mb-0" data-test="no-location">
+            위치 정보가 없는 전국 {{ data.excluded_no_location.toLocaleString('ko-KR') }}곳은 거리를 알 수 없어 뺐어요. 지역으로 찾으면 함께 나와요.
+          </p>
+          <p class="small text-secondary mt-3 mb-0">{{ data.notice }}<template v-if="byLocation"> 거리는 직선거리예요. 내 위치는 저장하지 않아요.</template></p>
+        </div>
+      </div>
     </template>
   </LoadState>
   <DataSource :sources="[isShop ? '행정안전부 착한가격업소 현황 (공공데이터포털)' : '한국소비자원 참가격']" />
@@ -299,5 +324,26 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
 
 <style scoped>
 .my-price { width: 90px; }
+.steps { display: grid; gap: 1rem; }
+.step { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.5rem; align-items: start; }
+.step-label { font-weight: 600; font-size: 0.875rem; line-height: 2rem; white-space: nowrap; }
+.step-label span {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 0.35rem;
+  border-radius: 50%; background: var(--moi-primary); color: #fff; font-size: 0.72rem;
+}
+.step-more { grid-column: 2; }
+.step-more:empty { display: none; }
+@media (max-width: 575.98px) { /* 휴대폰: 지도가 너무 아래로 밀리지 않게 줄이고, 메뉴·상품 목록은 넓게 */
+  .steps { gap: 0.6rem; }
+  .step { grid-template-columns: 4.7rem minmax(0, 1fr); gap: 0.35rem; }
+  .step-label { font-size: 0.8rem; }
+  .step-label span { width: 17px; height: 17px; margin-right: 0.25rem; }
+  .step-more { grid-column: 1 / -1; }
+}
 .product-list { max-height: 280px; overflow-y: auto; }
+.map-pane { scroll-margin-top: 80px; } /* 위쪽 메뉴에 가리지 않게 */
+@media (min-width: 992px) {
+  .map-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; align-items: start; }
+  .map-pane { position: sticky; top: 80px; } /* 목록을 내려도 지도가 보이게 */
+}
 </style>
