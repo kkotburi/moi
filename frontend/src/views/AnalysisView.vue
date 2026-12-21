@@ -85,23 +85,25 @@ watch(() => [period.start, period.end], load, { immediate: true })
 
       <div class="col-lg-4">
         <div class="card h-100"><div class="card-body">
-          <h6 class="fw-bold">또래 가구와 비교</h6>
+          <h6 class="fw-bold" data-test="bench-title">{{ bench?.available ? `같은 ${SIZE[bench.household_size]} 가구와 비교` : '같은 인원 가구와 비교' }}</h6>
           <template v-if="bench?.available">
             <p class="small text-secondary">
-              {{ SIZE[bench.household_size] }} 가구 월평균 ({{ bench.year }}년) vs 내 지출 (30일 환산)
+              {{ bench.year }}년 월평균과 내 지출(한 달로 치면)을 비교해요.
               <RouterLink v-if="auth.user" :to="{ name: 'settings', query: { next: '/analysis' } }" class="ms-1">가구원 수 바꾸기</RouterLink>
             </p>
             <div v-for="g in bench.groups" :key="g.key" class="mb-3">
               <div class="d-flex justify-content-between small">
                 <span>{{ g.label }}</span>
-                <span :class="diffClass(g.diff_rate)">{{ signedPercent(g.diff_rate) }}</span>
+                <!-- 기록이 없는 것을 '-100%' 아낀 것처럼 보이지 않게 -->
+                <span v-if="!g.my_monthly" class="text-secondary" data-test="no-record">기록 없음</span>
+                <span v-else :class="diffClass(g.diff_rate)">{{ signedPercent(g.diff_rate) }}</span>
               </div>
               <div class="progress mb-1" style="height: 7px"><div class="progress-bar bg-success" :style="{ width: barWidth(g) }"></div></div>
               <div class="progress" style="height: 7px"><div class="progress-bar bg-secondary" :style="{ width: avgWidth(g) }"></div></div>
               <div class="d-flex justify-content-between small text-secondary"><span>나 {{ won(g.my_monthly) }}</span><span>평균 {{ won(g.average) }}</span></div>
             </div>
             <p v-if="bench.excluded_categories.length" class="small text-secondary mb-0">
-              통계 항목과 맞지 않아 뺀 카테고리: {{ bench.excluded_categories.join(', ') }}
+              비교할 통계가 없는 항목: {{ bench.excluded_categories.join(', ') }}
             </p>
             <DataSource :sources="[`국가데이터처 KOSIS 가계동향조사 (${bench.source})`]" />
           </template>

@@ -38,6 +38,12 @@ const spanName = computed(() => (usage.value?.span !== 'week' ? '기간 전체' 
 const canPrev = computed(() => month.value > monthOf(props.startOn))
 const canNext = computed(() => month.value < monthOf(props.endOn))
 
+// 참여한 날부터 오늘(끝났으면 마지막 날)까지. 성공·미달성·미기록을 더한 날과 같음
+const passedDays = computed(() => {
+  const s = data.value.summary
+  return s.success_days + s.failed_days + s.missing_days
+})
+
 // 기록할 수 있는 날: 서버가 알려 준 first_day ~ last_day
 function recordable(iso) {
   const s = data.value?.summary
@@ -223,7 +229,7 @@ load()
         </div>
         <div class="progress my-2" style="height: 8px"><div class="progress-bar" :style="{ width: `${data.summary.progress * 100}%` }"></div></div>
         <p class="small mb-2" data-test="counts">성공 {{ data.summary.success_days }}일 · 미달성 {{ data.summary.failed_days }}일 · 미기록 {{ data.summary.missing_days }}일</p>
-        <p class="small text-secondary mb-3">전체 {{ data.summary.challenge_days }}일 중 기록 가능 {{ data.summary.total_days }}일 (참여한 날부터)</p>
+        <p class="small text-secondary mb-3" data-test="passed">내 참여 기간 {{ data.summary.total_days }}일 중 {{ passedDays }}일 지남<template v-if="data.summary.total_days < data.summary.challenge_days"> (전체 {{ data.summary.challenge_days }}일 중 참여한 날부터)</template></p>
         <div v-if="usage" class="usage small mb-3" data-test="usage">
           <div class="d-flex justify-content-between">
             <span>{{ spanName }} 목표</span><strong :class="usage.used > usage.limit ? 'text-negative' : ''">{{ show(usage.used) }} / {{ show(usage.limit) }}</strong>

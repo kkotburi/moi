@@ -45,6 +45,7 @@ describe('성공 캘린더', () => {
     expect(day(w, '2026-12-20').attributes('disabled')).toBeDefined() // 미래
     expect(w.get('[data-test=success]').text()).toBe('1 / 14일')
     expect(w.get('[data-test=counts]').text()).toBe('성공 1일 · 미달성 1일 · 미기록 3일')
+    expect(w.get('[data-test=passed]').text()).toBe('내 참여 기간 14일 중 5일 지남')
   })
 
   it('일주일·기간 전체 목표는 지금까지 더한 값과 남은 값을 보여 줌', async () => {

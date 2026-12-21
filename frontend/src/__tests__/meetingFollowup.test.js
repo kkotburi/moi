@@ -43,6 +43,19 @@ describe('소비 분석', () => {
     )
   })
 
+  it("같은 인원 가구와 비교할 때, 기록이 없는 곳은 '-100%'가 아니라 '기록 없음'으로 보임", async () => {
+    fetchInflation.mockResolvedValue({ data: { available: false, message: '' } })
+    fetchBenchmark.mockResolvedValue({ data: { available: true, year: 2025, household_size: 1, source: '', excluded_categories: [], groups: [
+      { key: 'telecom', label: '통신', my_monthly: 0, average: 90000, diff_rate: -1 },
+      { key: 'transport', label: '교통', my_monthly: 95000, average: 190000, diff_rate: -0.5 }] } })
+    const w = mount(AnalysisView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-test=bench-title]').text()).toBe('같은 1인 가구와 비교')
+    expect(w.findAll('[data-test=no-record]')).toHaveLength(1)
+    expect(w.text()).not.toContain('-100')
+    expect(w.text()).toContain('-50.0%')
+  })
+
   it('고정비만 빼고 생필품도 똑같이 줄여보기로 안내함', async () => {
     fetchInflation.mockResolvedValue({ data: { available: false, message: '' } })
     const row = (category, code, name, amount) => ({ category, code, name, amount, ratio: 0.2, color: '#000' })

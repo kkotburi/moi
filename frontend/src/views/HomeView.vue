@@ -14,7 +14,7 @@ const auth = useAuthStore()
 const popular = ref([])
 const recommended = ref([])
 const summary = ref(null)
-const joinedCount = ref(0)
+const ongoingCount = ref(0) // 참여한 챌린지 중 지금 진행 중인 것
 const joinedPath = computed(() => (auth.user
   ? { name: 'profile', params: { username: auth.user.username } }
   : { name: 'challenges', query: { joined: 'true' } })) // 내 정보를 아직 못 불러왔을 때
@@ -40,15 +40,25 @@ async function loadPopular() {
   if (res) popular.value = res.data.results.slice(0, 3)
 }
 
+async function countOngoing() {
+  let count = 0
+  for (let page = 1, more = true; more; page += 1) {
+    const { data } = await fetchChallenges({ joined: 'true', page })
+    count += data.results.filter((c) => c.status === 'ongoing').length
+    more = !!data.next
+  }
+  return count
+}
+
 async function loadMine() {
   if (!auth.isLoggedIn) return
   try {
-    const [rec, sum, joined] = await Promise.all([
-      fetchRecommendations(3), fetchSummary(), fetchChallenges({ joined: 'true' }),
+    const [rec, sum, ongoing] = await Promise.all([
+      fetchRecommendations(3), fetchSummary(), countOngoing(),
     ])
     recommended.value = rec.data
     summary.value = sum.data
-    joinedCount.value = joined.data.count
+    ongoingCount.value = ongoing
   } catch {
     // 내 요약을 못 불러오면 그 칸만 비워 둠 (아래 인기 챌린지 칸에서 연결 오류를 보여 줌)
   }
@@ -136,9 +146,9 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
       <RouterLink :to="joinedPath" class="card h-100 card-link-hover text-reset text-decoration-none" data-test="joined-link">
         <div class="card-body">
           <span class="stat-icon positive mb-2"><i class="bi bi-flag"></i></span>
-          <div class="stat-label">참여 중인 챌린지</div>
-          <div class="fs-5 fw-bold">{{ joinedCount }}개</div>
-          <span class="small fw-bold text-moi">목록 보기 →</span>
+          <div class="stat-label">진행 중인 챌린지</div>
+          <div class="fs-5 fw-bold">{{ ongoingCount }}개</div>
+          <span class="small fw-bold text-moi">참여한 챌린지 보기 →</span>
         </div>
       </RouterLink>
     </div>
