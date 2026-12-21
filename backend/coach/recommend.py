@@ -28,7 +28,8 @@ MAX_SUMMARY = 400
 MAX_REASON = 120
 MAX_TIP = 60
 MAX_TIPS = 3
-EXTRA_TOOLS = ['find_joinable_challenges', 'search_community_tips', 'find_cheap_restaurants', 'search_products']
+# 서버가 먼저 계산해 넘기는 두 단계의 화면 이름
+SEED_LABELS = {'analyze_spending_patterns': '소비 패턴 분석', 'build_challenge_candidates': '챌린지 규칙 후보'}
 AMOUNT = re.compile(r'(\d[\d,]*(?:\.\d+)?)\s*(만\s*)?원')
 
 SYSTEM_PROMPT = """너는 소비 습관 서비스 '모이'의 챌린지 추천 Agent다. 오늘은 {today}다.
@@ -186,19 +187,19 @@ def _popular(user):
 
 
 def _step(name, arguments, ok=True):
-    return {'tool': name, 'label': TOOLS[name]['label'] if name in TOOLS else name,
+    return {'tool': name, 'label': SEED_LABELS[name],
             'arguments': json.dumps(arguments, ensure_ascii=False), 'ok': ok}
 
 
 def _ask_ai(user, ctx, messages, steps):
     """보조 도구 호출 반복 → 마지막 답(content). AI 서버를 쓸 수 없으면 AIUnavailable."""
-    specs = tool_specs(EXTRA_TOOLS)
+    specs = tool_specs()
     for step in range(MAX_STEPS + 1):
         last = step == MAX_STEPS
         result = call_ai('/chat', {'messages': messages, 'tools': specs, 'tool_choice': 'none' if last else 'auto'},
                          timeout=settings.COACH_AI_TIMEOUT)
         ctx.add_usage(result.get('usage'))
-        calls = [] if last else [c for c in result.get('tool_calls', []) if c['function']['name'] in EXTRA_TOOLS]
+        calls = [] if last else [c for c in result.get('tool_calls', []) if c['function']['name'] in TOOLS]
         calls = calls[:MAX_CALLS_PER_STEP]
         if not calls:
             return result.get('content', '')

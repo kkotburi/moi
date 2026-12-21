@@ -47,5 +47,5 @@ class PasswordCheckThrottle(UserRateThrottle):
 
 
 class CoachThrottle(UserRateThrottle):
-    """AI 소비 코치: 질문 한 번에 AI 를 여러 번 부르므로 따로 제한"""
+    """AI 챌린지 추천: 추천 한 번에 AI 를 여러 번 부르므로 따로 제한"""
     scope = 'coach'

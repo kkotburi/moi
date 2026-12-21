@@ -28,16 +28,3 @@ describe('로그인 유지', () => {
     expect(localStorage.getItem('moi-token')).toBeNull()
   })
 })
-
-describe('AI 코치 대화 정리', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    localStorage.setItem('moi-token', 'abc')
-    sessionStorage.setItem('moi-coach', '[{"role":"user","content":"내 지출"}]')
-  })
-
-  it('로그아웃하면 코치 대화를 지움', () => {
-    useAuthStore().clear()
-    expect(sessionStorage.getItem('moi-coach')).toBeNull()
-  })
-})

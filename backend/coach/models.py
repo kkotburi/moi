@@ -24,9 +24,8 @@ class Embedding(models.Model):
 
 class AgentRun(models.Model):
     """AI Agent 실행 기록 (본인만 조회). 입력·Tool 호출 단계·출력·토큰 사용량·상태를 남깁니다."""
-    KIND_CHAT = 'chat'
     KIND_CHALLENGE = 'challenge_recommendation'
-    KIND_CHOICES = [(KIND_CHAT, '소비 코치 대화'), (KIND_CHALLENGE, '챌린지 추천')]
+    KIND_CHOICES = [(KIND_CHALLENGE, '챌린지 추천')]
     STATUS_OK = 'ok'
     STATUS_FALLBACK = 'fallback'        # AI 실패·형식 오류 → 규칙 기반 결과
     STATUS_INSUFFICIENT = 'insufficient'  # 기록이 적어 AI 를 부르지 않음

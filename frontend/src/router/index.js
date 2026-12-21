@@ -21,7 +21,6 @@ const routes = [
   { path: '/mbti', name: 'mbti', component: () => import('@/views/MbtiView.vue'), meta: { requiresAuth: true } },
   // 간이 검사는 로그인 없이도 해 볼 수 있음 (결과 저장은 가입한 뒤)
   { path: '/mbti/quiz', name: 'mbti-quiz', component: () => import('@/views/MbtiQuizView.vue') },
-  { path: '/coach', name: 'coach', component: () => import('@/views/CoachView.vue'), meta: { requiresAuth: true } },
   // 시뮬레이션은 하나로 합침: 예전 주소(/simulation)는 규칙 시뮬레이션으로 보냄
   { path: '/simulation', redirect: { name: 'challenge-plan' } },
   // 챌린지

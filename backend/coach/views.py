@@ -1,37 +1,14 @@
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from django.shortcuts import get_object_or_404
-from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from common.ai import AIUnavailable
 from common.period import parse_period
 from common.throttles import CoachThrottle
 
-from . import agent, recommend
+from . import recommend
 from .models import AgentRun
-from .serializers import AgentRunDetailSerializer, AgentRunSerializer, AskSerializer
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-@throttle_classes([CoachThrottle])
-def ask(request):
-    """AI 소비 코치에게 질문. 본문: {"message": "...", "history": [{"role": "user"|"assistant", "content": "..."}]}"""
-    form = AskSerializer(data=request.data)
-    if not form.is_valid():
-        raise ValidationError(form.errors)
-    message = form.validated_data['message']
-    try:
-        result = agent.answer(request.user, message, form.validated_data['history'])
-    except AIUnavailable:
-        AgentRun.objects.create(user=request.user, kind=AgentRun.KIND_CHAT, status=AgentRun.STATUS_ERROR,
-                                input={'message': message}, output={'detail': 'AI 서버 연결 실패'})
-        return Response({'detail': 'AI 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.'}, status=503)
-    AgentRun.objects.create(user=request.user, kind=AgentRun.KIND_CHAT, status=AgentRun.STATUS_OK,
-                            input={'message': message}, steps=result['steps'], usage=result['usage'],
-                            output={'answer': result['answer'], 'links': result['links']})
-    return Response(result)
+from .serializers import AgentRunDetailSerializer, AgentRunSerializer
 
 
 @api_view(['POST'])
