@@ -80,6 +80,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/frontend-audit-1220` | `origin/fix/challenges-rules-validation` | 12/20 전체 점검 반영: 직접 만든 챌린지의 성공 캘린더, 챌린지·로그인 화면 오류와 불편한 점 수정, 줄이기 안내 통일, 커뮤니티 fixture (열려 있는 #11~#26을 모두 합친 위에서 작업, 앞 PR이 모두 병합된 뒤 마지막에 병합) | [#27](https://github.com/kkotburi/moi/pull/27) |
 | `fix/frontend-review-1221` | `origin/develop` | 12/21 화면 검토 반영: 예정 지출, 착한가격 메뉴, 탭·30분 자동 로그아웃과 토큰 만료, 프로필·설정 이동과 칸별 알림, 시뮬레이션·만들기·캘린더 화면 흔들림, 모바일 메뉴·참여자 위치, 대화형 AI 소비 코치 삭제 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1221) |
 | `refactor/backend-unused-apps` | `origin/develop` | 화면에서 쓰지 않는 앱(`community`, `simulations`)과 AI 실행 기록 조회 API 삭제, AI 추천의 내부 오류 문구 숨김과 식당 검색 기본 지역 전국, README를 실제 화면에 맞춤 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Fbackend-unused-apps) |
+| `feat/prices-nearby` | `origin/develop` | 주변 절약 판매처(`/nearby`): 매장별 가격·좌표 저장, 지역이나 현재 위치에서 같은 상품·메뉴를 싸게 파는 곳 비교, 카카오맵, 소비 분석 연결 카드, 위치·금액 로그 가리기, 명세서 v3 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-nearby) |
 
 ## 구성
 
@@ -152,6 +153,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 8 | **챌린지**: 개인 생성(제목·카테고리·무엇을·얼마동안·얼마나·모임 설정), 모임 참여, 멤버만 글쓰기, 댓글은 누구나, **AI 관련성 판단**, 기본 추천 | `challenges` | `/challenges` |
 | 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 가격 선그래프, 더 싼 비슷한 상품 | `prices` | `/products` |
 | 데이터 | **착한가격**: 정부 지정 착한가격업소(식당·이미용 등 전체 업종)를 시도·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
+| 데이터 | **주변 절약 판매처**: 고른 시·군·구나 현재 위치 근처에서 같은 상품·메뉴를 싸게 파는 곳을 최저가·가까운 순·균형 추천으로, 내가 낸 금액보다 얼마 싼지, 지도(카카오맵 키가 있을 때) | `prices` | `/nearby` |
 | 데이터 | **또래 소비 비교**(같은 가구원 수 평균), **나의 물가상승률** | `stats` | `/analysis` |
 | AI | **AI 챌린지 추천**: 가계부 소비 패턴을 분석해 지킬 만한 챌린지 규칙을 1~3개 추천 (RAG + Agent) | `coach` | `/challenges/recommend` |
 
@@ -227,9 +229,10 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 품목 / 상품 목록 | GET | `kinds/` `products/?search=&kind=` |
 | 상품 상세 (매장 종류별 가격, 가격 변화, 더 싼 상품) | GET | `products/{id}/` |
 | 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |
+| 주변 절약 판매처: 생필품 / 착한가격업소 / 고를 수 있는 메뉴 | GET | `nearby/product-offers/?product=&sido=&sigungu=&my_price=` `nearby/good-price-shops/?business_type=&q=&sido=&sigungu=&my_price=` `nearby/menu-options/?business_type=&sido=&sigungu=` (지역 대신 `lat=&lng=&radius_km=&mode=balanced`) |
 | 또래 소비 비교 / 나의 물가상승률 | GET | `analysis/benchmark/?start=&end=` `analysis/inflation/?start=&end=` |
 
-- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`). 가입 전 중복 확인은 같은 IP로 시간당 60회까지 (`AVAILABILITY_THROTTLE_RATE`).
+- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`). 가입 전 중복 확인은 같은 IP로 시간당 60회까지 (`AVAILABILITY_THROTTLE_RATE`). 주변 절약 판매처는 같은 IP로 분당 60회까지 (`NEARBY_THROTTLE_RATE`).
 - 메일 설정이 없어 비밀번호 찾기·이메일 인증 주소는 열지 않았습니다.
 - 방장이 탈퇴하면 챌린지는 남고 가장 먼저 들어온 멤버가 방장이 됩니다.
 
@@ -282,12 +285,20 @@ python -X utf8 manage.py collect_data
 |---|---|---|
 | `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 3개·문항 15개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
 | `import_shops [경로.csv] [--base-date 2026-09-30]` | 착한가격업소 CSV. 메뉴 가격이 범위면 낮은 값, '시가'면 제외. 다시 넣어도 중복 없음 | GoodPriceShop, ShopMenu |
-| `fetch_prices [--weeks 4] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
+| `fetch_prices [--weeks 4] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약. 매장별 가격은 상품마다 최근 조사일 2번만 남김 | Kind, Product, PriceSummary, Store, StoreProductPrice |
 | `fetch_price_index [--months 25]` | 소비자물가지수 901Y009 월별 | PriceIndex |
 | `fetch_household [--check]` | 가구원수별 월평균 지출 (1·2·3인, 묶음표에 있는 항목만) | HouseholdSpending |
 
 - 참가격은 하루 호출 한도가 2,000회입니다. 가격 조회는 **상품 수 × 조사일 수**만큼 부르므로 상품 557개면 조사일 2~3번이 적당합니다.
 - 받은 데이터를 fixture로 남기려면 `python -X utf8 manage.py dumpdata prices stats --indent 2 -o data_fixture.json` (PowerShell의 `>`는 글자가 깨질 수 있어 `-o`를 씁니다).
+
+### 주변 절약 판매처의 좌표와 지도
+
+- **참가격 판매점:** `python -X utf8 manage.py fetch_prices --stores-only`로 주소와 좌표만 받을 수 있습니다. 원본에 쓸 수 있는 좌표가 있는 곳은 방문할 수 있는 623곳 중 74곳뿐입니다(2026-12-21 확인). 나머지는 `backend/data/raw/store_coords.csv`(열: `entpId,위도,경도`)를 두고 다시 실행하면 채워집니다.
+- **착한가격업소:** 원본에 좌표가 없습니다. CSV에 `위도`, `경도` 열을 채워 `import_shops`로 다시 넣으면, 그때부터 외식·서비스 탭에도 현재 위치 버튼이 나옵니다. 그 전에는 지역으로만 찾습니다.
+- 좌표는 도로명주소 위치정보처럼 저장해도 되는 공공 데이터로 만듭니다. 좌표가 없는 곳은 위치 검색에서 빠지고, 화면에 빠진 수를 알려 줍니다.
+- **지도:** `frontend/.env`의 `VITE_KAKAO_MAP_KEY`에 카카오맵 JavaScript 키를 넣으면 나옵니다. 비우면 목록만 나옵니다. 지도를 켜면 내 위치 주변의 지도를 카카오 서버에서 받아 옵니다.
+- 현재 위치는 브라우저 정책상 `localhost`나 HTTPS에서만 쓸 수 있습니다.
 
 ### 실제 데이터 fixture (NF1303)
 
@@ -371,6 +382,7 @@ python -X utf8 manage.py loaddata categories community_sample
 
 - SQLite는 사용자가 적을 때만 쓰세요. 사용자가 많아지면 PostgreSQL로 바꾸는 것을 권합니다(챌린지 정원 잠금도 그대로 동작).
 - AI 프록시는 외부에 열지 말고 백엔드 서버 안에서만(`127.0.0.1`) 접근하게 둡니다.
+- 주변 절약 판매처 요청 주소에는 사용자 위치(`lat`, `lng`)와 내가 낸 금액(`my_price`)이 붙습니다. 개발 서버 로그에서는 가려지지만, 배포할 때는 웹 서버·앱 서버 접속 로그에서도 `/api/v1/nearby/`의 쿼리를 빼야 합니다(예: Nginx `log_format`에서 `$request` 대신 `$request_method $uri`, gunicorn `--access-logformat`에서 `%(q)s`를 뺌).
 - 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다. 시연용 샘플 계정은 남기고 가격·통계 예시만 지우려면 `collect_data`로 실제 데이터를 받은 뒤 `load_sample --clear-data`를 씁니다.
 
 ## 추후 (기능 목록의 [추후])
