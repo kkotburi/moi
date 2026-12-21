@@ -10,7 +10,7 @@ vi.mock('@/api/accounts', () => ({
 }))
 vi.mock('@/api/challenges', () => ({ fetchChallenges: vi.fn(), fetchAuthoredPosts: vi.fn() }))
 
-const { fetchProfile } = await import('@/api/accounts')
+const { fetchFollowers, fetchProfile } = await import('@/api/accounts')
 const { fetchChallenges, fetchAuthoredPosts } = await import('@/api/challenges')
 const { default: ProfileView } = await import('@/views/ProfileView.vue')
 
@@ -67,5 +67,28 @@ describe('프로필 목록 탭', () => {
     const w = await render()
     expect(w.find('[data-test=tab-liked]').exists()).toBe(false)
     expect(w.get('[data-test=tab-empty]').text()).toBe('참여 중인 챌린지가 없어요.')
+  })
+
+  it('챌린지 숫자를 누르면 참여한 챌린지 목록으로', async () => {
+    const w = await render()
+    await w.get('[data-test=tab-posts]').trigger('click')
+    await w.get('[data-test=count-challenges]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test=tab-joined]').classes()).toContain('active')
+    expect(fetchChallenges).toHaveBeenLastCalledWith({ member: 'me', page: 1 })
+  })
+
+  it('팔로워 목록을 연 채 팔로우하면 목록에도 바로 나옴', async () => {
+    route.params = { username: 'other' }
+    const other = { username: 'other', nickname: '남', bio: '', follower_count: 0, following_count: 0, challenge_count: 0, is_following: false }
+    fetchProfile.mockResolvedValueOnce({ data: other }).mockResolvedValue({ data: { ...other, follower_count: 1, is_following: true } })
+    fetchFollowers.mockResolvedValueOnce({ data: [] }).mockResolvedValue({ data: [{ id: 1, username: 'me', nickname: '나' }] })
+    const w = await render()
+    await w.findAll('.count-box')[0].trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test=people]').text()).toContain('아직 없어요.')
+    await w.findAll('button').find((b) => b.text() === '팔로우').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test=people]').findAll('li')).toHaveLength(1)
   })
 })

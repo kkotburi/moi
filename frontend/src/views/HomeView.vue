@@ -15,6 +15,9 @@ const popular = ref([])
 const recommended = ref([])
 const summary = ref(null)
 const joinedCount = ref(0)
+const joinedPath = computed(() => (auth.user
+  ? { name: 'profile', params: { username: auth.user.username } }
+  : { name: 'challenges', query: { joined: 'true' } })) // 내 정보를 아직 못 불러왔을 때
 
 const FEATURES = [
   { to: '/ledger', icon: 'bi-journal-text', title: '가계부', desc: '기간을 정해 지출을 기록하고 계획·충동 소비를 나눠 봐요.' },
@@ -128,8 +131,8 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
       </div></div>
     </div>
     <div class="col-md-3 col-6">
-      <!-- 참여 중인 챌린지 목록 → 상세로 (12/19 회의) -->
-      <RouterLink :to="{ name: 'challenges', query: { joined: 'true' } }" class="card h-100 card-link-hover text-reset text-decoration-none" data-test="joined-link">
+      <!-- 내 프로필의 '참여한 챌린지' 목록으로 (프로필의 첫 탭) -->
+      <RouterLink :to="joinedPath" class="card h-100 card-link-hover text-reset text-decoration-none" data-test="joined-link">
         <div class="card-body">
           <span class="stat-icon positive mb-2"><i class="bi bi-flag"></i></span>
           <div class="stat-label">참여 중인 챌린지</div>
