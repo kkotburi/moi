@@ -134,7 +134,7 @@ class InputLimitTests(APITestCase):
         tomorrow = timezone.localdate() + timedelta(days=1)
         base = {'category': self.cat.id, 'title': 'x', 'amount': 1000, 'spent_on': str(timezone.localdate())}
         self.assertEqual(self.client.post('/api/v1/expenses/', base).status_code, 201)
-        self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'spent_on': str(tomorrow)}).status_code, 400)
+        self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'spent_on': str(tomorrow)}).status_code, 201)
         self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'amount': 100_000_001}).status_code, 400)
 
     def test_challenge_limits(self):
@@ -143,3 +143,47 @@ class InputLimitTests(APITestCase):
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 100_000_001}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'end_on': '2028-01-02'}).status_code, 400)  # 367일
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 30000}).status_code, 201)
+
+
+class UpcomingExpenseTests(APITestCase):
+    """미래 지출: 저장은 되지만 그 날짜가 되기 전에는 어떤 합계에도 들어가지 않음"""
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        self.user = get_user_model().objects.create_user('up', password='x', nickname='예정')
+        self.cat = Category.objects.create(code='cafe', name='카페·간식')
+        self.client.force_authenticate(self.user)
+        self.today = timezone.localdate()
+        self.start, self.later = self.today - timedelta(days=9), self.today + timedelta(days=5)
+        for day, amount in ((self.today, 5000), (self.later, 70000)):
+            res = self.client.post('/api/v1/expenses/', {'category': self.cat.id, 'title': 'x', 'amount': amount, 'spent_on': str(day)})
+            self.assertEqual(res.status_code, 201, res.data)
+        self.period = {'start': str(self.start), 'end': str(self.later)}
+
+    def test_summary_counts_until_today_and_list_shows_all(self):
+        self.assertEqual(self.client.get('/api/v1/expenses/', self.period).data['count'], 2)
+        data = self.client.get('/api/v1/analysis/summary/', self.period).data
+        self.assertEqual((data['total'], data['count'], data['days']), (5000, 1, 10))
+        self.assertEqual([d['date'] for d in data['daily']], [str(self.today)])
+        self.assertEqual(data['upcoming'], {'count': 1, 'amount': 70000, 'last_date': str(self.later)})
+
+    def test_period_entirely_in_future(self):
+        data = self.client.get('/api/v1/analysis/summary/', {'start': str(self.later), 'end': str(self.later)}).data
+        self.assertEqual((data['total'], data['days']), (0, 1))
+
+    def test_counted_when_the_day_comes(self):
+        from unittest import mock
+        with mock.patch('django.utils.timezone.localdate', return_value=self.later):
+            data = self.client.get('/api/v1/analysis/summary/', self.period).data
+        self.assertEqual((data['total'], data['days'], data['upcoming']['count']), (75000, 15, 0))
+
+    def test_patterns_and_simulation(self):
+        from .patterns import analyze
+        result = analyze(self.user, self.start, self.later)
+        self.assertEqual((result['total'], result['days']), (5000, 10))
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cat.id, **self.period}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['baseline']['base_cost'], res.data['days']), (5000, 10))
+        res = self.client.post('/api/v1/simulations/preview/', {**self.period, 'items': [{'category': None, 'target_amount': 1000}]}, format='json')
+        self.assertEqual(res.data['past_total'], 5000)

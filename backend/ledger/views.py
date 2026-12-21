@@ -7,7 +7,7 @@ from common.period import parse_period
 
 from .models import Category, Expense
 from .serializers import CategorySerializer, ExpenseSerializer
-from .services import daily_totals, summarize
+from .services import daily_totals, summarize, upcoming
 
 
 class CategoryListView(generics.ListAPIView):
@@ -42,8 +42,9 @@ class ExpenseViewSet(viewsets.ModelViewSet):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def analysis_summary(request):
-    """기간 요약: 총지출, 카테고리별 금액·비율, 계획·충동 금액, 날짜별 합계"""
+    """기간 요약: 총지출, 카테고리별 금액·비율, 계획·충동 금액, 날짜별 합계 (오늘까지), 예정 지출"""
     start, end = parse_period(request.query_params)
     data = summarize(request.user, start, end)
     data['daily'] = daily_totals(request.user, start, end)
+    data['upcoming'] = upcoming(request.user)
     return Response(data)

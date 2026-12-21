@@ -5,7 +5,7 @@ import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { firstDayOfMonth, percent, today, won } from '@/utils/format'
+import { addDays, firstDayOfMonth, percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { formProblem } from '@/utils/formCheck'
 import FormAlert from '@/components/FormAlert.vue'
@@ -25,7 +25,10 @@ const list = ref({ results: [], next: null, previous: null })
 const summary = ref(null)
 const submitting = ref(false)
 const removingId = ref(null)
-const justAdded = ref(false) // 새 기록을 추가한 직후 '분석 보기' 안내
+const justAdded = ref('') // 새 기록을 추가한 직후 안내: '' | 'spent'(분석 보기) | 'upcoming'(예정 지출)
+// 미래 지출: 저장은 하되 그 날짜가 되기 전에는 합계에 넣지 않음 (합계는 서버가 오늘까지만 더함)
+const isUpcoming = (date) => date > today()
+const MAX_PERIOD_DAYS = 366 // 서버가 받는 가장 긴 기간
 // 기간·카테고리·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
 const { error, run } = useLoader('가계부를 불러오지 못했어요.')
 
@@ -86,7 +89,7 @@ async function load() {
 
 async function submit(event) {
   if (submitting.value) return
-  justAdded.value = false
+  justAdded.value = ''
   formError.value = formProblem(event.target)
   if (formError.value) return
   const { id, ...body } = form
@@ -94,7 +97,7 @@ async function submit(event) {
   try {
     if (id) await updateExpense(id, body)
     else await createExpense(body)
-    justAdded.value = !id
+    if (!id) justAdded.value = isUpcoming(body.spent_on) ? 'upcoming' : 'spent'
     Object.assign(form, emptyForm(), { category: body.category })
     await load()
   } catch (e) {
@@ -102,6 +105,14 @@ async function submit(event) {
   } finally {
     submitting.value = false
   }
+}
+
+// 내일부터 마지막 예정 지출까지로 기간을 바꿔 목록에서 보여 줌
+function showUpcoming() {
+  const tomorrow = addDays(today(), 1)
+  const last = summary.value?.upcoming?.last_date || tomorrow
+  const limit = addDays(tomorrow, MAX_PERIOD_DAYS - 1)
+  Object.assign(period, { start: tomorrow, end: last < limit ? last : limit, category: '' })
 }
 
 function edit(expense) {
@@ -172,7 +183,10 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
           </select>
           <input v-model="form.title" class="form-control mb-2" maxlength="50" placeholder="내용 (예: 점심)" required data-label="내용" />
           <input v-model.number="form.amount" type="number" min="1" :max="MAX_AMOUNT" class="form-control mb-2" placeholder="금액 (원)" required data-label="금액" />
-          <input v-model="form.spent_on" type="date" :max="today()" class="form-control mb-2" required data-label="날짜" />
+          <input v-model="form.spent_on" type="date" class="form-control mb-2" required data-label="날짜" data-test="spent-on" />
+          <p v-if="form.spent_on && isUpcoming(form.spent_on)" class="small text-secondary mb-2" data-test="upcoming-hint">
+            아직 오지 않은 날짜예요. 예정 지출로 저장하고, 그날이 되면 합계에 넣어요.
+          </p>
           <div class="btn-group w-100 mb-2" role="group" aria-label="소비 종류">
             <button type="button" class="btn btn-sm" :class="form.is_planned ? 'btn-moi' : 'btn-outline-secondary'"
                     :aria-pressed="form.is_planned" data-test="planned" @click="form.is_planned = true">계획한 소비</button>
@@ -186,7 +200,11 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
             <button v-if="form.id" type="button" class="btn btn-outline-secondary" @click="Object.assign(form, emptyForm()); formError = ''">취소</button>
           </div>
         </form>
-        <p v-if="justAdded && !form.id" class="small mb-0 mt-3 text-success" data-test="added">
+        <p v-if="justAdded === 'upcoming' && !form.id" class="small mb-0 mt-3 text-success" data-test="added-upcoming">
+          <i class="bi bi-check-circle me-1"></i>예정 지출로 저장했어요.
+          <button type="button" class="btn btn-sm btn-link p-0 align-baseline fw-semibold" @click="showUpcoming">예정 지출 보기 →</button>
+        </p>
+        <p v-else-if="justAdded && !form.id" class="small mb-0 mt-3 text-success" data-test="added">
           <i class="bi bi-check-circle me-1"></i>기록했어요. <RouterLink to="/analysis" class="fw-semibold">이번 달 분석 보기 →</RouterLink>
         </p>
       </div></div>
@@ -204,13 +222,18 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
         <p v-if="error" class="text-danger small">{{ error }}</p>
         <div v-if="summary" class="row">
           <div class="col-md-5 mb-3">
-            <div class="text-secondary small">기간 총지출 ({{ summary.days }}일)</div>
+            <div class="text-secondary small">{{ isUpcoming(period.end) ? '오늘까지 총지출' : '기간 총지출' }} ({{ isUpcoming(period.start) ? 0 : summary.days }}일)</div>
             <div class="stat-value">{{ won(summary.total) }}</div>
             <div class="small text-secondary">계획 {{ won(summary.planned_amount) }} · 충동 {{ won(summary.impulse_amount) }}</div>
             <div class="small text-secondary" data-test="fixed-total">고정비 {{ won(fixedTotal) }} · 그 외 {{ won(summary.total - fixedTotal) }}</div>
           </div>
           <div class="col-md-7"><CategoryBars :rows="summary.by_category" /></div>
         </div>
+        <p v-if="summary?.upcoming?.count" class="picked small mb-2 d-flex flex-wrap gap-2 align-items-center" data-test="upcoming">
+          <span><i class="bi bi-calendar-plus me-1"></i><strong>예정 지출</strong> {{ summary.upcoming.count }}건 · {{ won(summary.upcoming.amount) }}</span>
+          <span class="text-secondary">그 날짜가 되면 합계에 들어가요.</span>
+          <button type="button" class="btn btn-sm btn-link p-0 ms-auto" data-test="show-upcoming" @click="showUpcoming">보기</button>
+        </p>
         <p v-if="summary && picked" class="picked small mb-2" data-test="picked-total">
           <strong>{{ picked.name }}</strong> {{ won(picked.amount) }} · {{ picked.count }}건 · 전체 지출의 {{ percent(picked.ratio) }}
         </p>
@@ -239,7 +262,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
       <div v-if="list.results.length" class="list-group">
         <template v-for="d in days" :key="d.date">
           <div class="list-group-item day-head d-flex justify-content-between small" data-test="day-head">
-            <span class="fw-semibold">{{ d.date }}</span><span class="text-secondary">{{ won(d.total) }}</span>
+            <span class="fw-semibold">{{ d.date }}<span v-if="isUpcoming(d.date)" class="badge text-bg-info ms-2" data-test="upcoming-badge">예정</span></span><span class="text-secondary">{{ won(d.total) }}</span>
           </div>
         <div v-for="e in d.items" :key="e.id" class="list-group-item d-flex align-items-center gap-3">
           <span class="badge" :style="{ background: e.category_color }">{{ e.category_name }}</span>

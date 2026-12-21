@@ -7,6 +7,8 @@ from collections import defaultdict
 from datetime import timedelta
 from statistics import median
 
+from common.period import passed_days
+
 from .models import Category, Expense
 
 # 고정비 성격: 매달 정해진 돈이 나가 결제 습관으로는 줄지 않음 → 줄이기 추천·습관 챌린지 대상에서 뺌.
@@ -29,14 +31,14 @@ def _rate(part, whole):
 
 
 def analyze(user, start, end):
-    days = (end - start).days + 1
-    rows = list(Expense.objects.filter(user=user, spent_on__range=(start, end))
+    days = passed_days(start, end)  # 미래의 예정 지출은 합계에 넣지 않음
+    rows = list(Expense.objects.counted(user, start, end)
                 .values_list('category_id', 'spent_on', 'amount', 'is_planned'))
     prev_end = start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=days - 1)
     previous = defaultdict(int)
-    for category_id, amount in Expense.objects.filter(
-            user=user, spent_on__range=(prev_start, prev_end)).values_list('category_id', 'amount'):
+    for category_id, amount in Expense.objects.counted(
+            user, prev_start, prev_end).values_list('category_id', 'amount'):
         previous[category_id] += amount
 
     total = sum(r[2] for r in rows)

@@ -1,4 +1,3 @@
-from django.utils import timezone
 from rest_framework import serializers
 
 from common.limits import MAX_AMOUNT
@@ -24,8 +23,3 @@ class ExpenseSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('created_at', 'updated_at')
         extra_kwargs = {'amount': {'max_value': MAX_AMOUNT}}
-
-    def validate_spent_on(self, value):
-        if value > timezone.localdate():
-            raise serializers.ValidationError('오늘 이후 날짜는 기록할 수 없어요.')
-        return value
