@@ -10,7 +10,7 @@ const { useAuthStore } = await import('@/stores/auth')
 describe('로그인 유지', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    localStorage.setItem('moi-token', 'abc')
+    sessionStorage.setItem('moi-token', 'abc')
   })
 
   it('서버가 잠깐 꺼져도 로그인은 유지', async () => {
@@ -25,6 +25,6 @@ describe('로그인 유지', () => {
     const auth = useAuthStore()
     await auth.loadMe()
     expect(auth.isLoggedIn).toBe(false)
-    expect(localStorage.getItem('moi-token')).toBeNull()
+    expect(sessionStorage.getItem('moi-token')).toBeNull()
   })
 })

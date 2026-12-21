@@ -266,3 +266,63 @@ class AvatarTests(APITestCase):
         self.assertEqual(len(self.stored()), 1)
         self.assertEqual(self.client.delete('/api/v1/accounts/withdraw/', {'password': 'x'}).status_code, 204)
         self.assertEqual(self.stored(), [])
+
+
+class IdleTokenTests(APITestCase):
+    """오래 쓰지 않은 토큰은 만료되고, 쓰는 동안에는 이어짐"""
+    ME = '/api/v1/accounts/user/'
+    BODY = {'username': 'idle', 'password': 'test-pass-1234'}
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()  # 로그인 횟수 제한이 다른 테스트에서 이어지지 않게
+        self.user = User.objects.create_user('idle', password='test-pass-1234', nickname='쉼')
+
+    def login(self):
+        key = self.client.post('/api/v1/accounts/login/', self.BODY).data['key']
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {key}')
+        return key
+
+    def used(self, **ago):
+        from datetime import timedelta
+        from django.utils import timezone
+        User.objects.filter(pk=self.user.pk).update(token_used_at=timezone.now() - timedelta(**ago))
+
+    def test_expires_when_idle_and_login_gives_new_key(self):
+        from rest_framework.authtoken.models import Token
+        old = self.login()
+        self.used(minutes=36)
+        res = self.client.get(self.ME)
+        self.assertEqual(res.status_code, 401)
+        self.assertFalse(Token.objects.filter(key=old).exists())
+        self.client.credentials()
+        self.assertNotEqual(self.login(), old)
+        self.assertEqual(self.client.get(self.ME).status_code, 200)
+
+    def test_login_does_not_revive_expired_token(self):
+        old = self.login()
+        self.used(minutes=36)
+        self.client.credentials()  # 만료된 토큰을 보내지 않고 바로 다시 로그인
+        self.assertNotEqual(self.login(), old)
+
+    def test_use_extends_and_second_login_keeps_key(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        key = self.login()
+        self.used(minutes=30)
+        self.assertEqual(self.client.get(self.ME).status_code, 200)
+        self.user.refresh_from_db()
+        self.assertLess(timezone.now() - self.user.token_used_at, timedelta(minutes=1))
+        self.client.credentials()
+        self.assertEqual(self.login(), key)  # 다른 탭·기기에서 로그인해도 쓰던 쪽이 끊기지 않음
+
+    def test_old_token_without_record_uses_created_time(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rest_framework.authtoken.models import Token
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+        self.assertEqual(self.client.get(self.ME).status_code, 200)
+        User.objects.filter(pk=self.user.pk).update(token_used_at=None)
+        Token.objects.filter(pk=token.pk).update(created=timezone.now() - timedelta(days=3))
+        self.assertEqual(self.client.get(self.ME).status_code, 401)

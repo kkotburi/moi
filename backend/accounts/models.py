@@ -20,6 +20,8 @@ class User(AbstractUser):
     fixed_cost_codes = models.JSONField('고정비 카테고리', null=True, blank=True)
     # 프로필 사진: accounts/avatar.py 가 256px JPEG로 다시 저장한 파일만 들어옴
     avatar = models.ImageField('프로필 사진', upload_to='avatars/', blank=True)
+    # 오래 쓰지 않은 로그인을 끊는 데 씀 (accounts/tokens.py)
+    token_used_at = models.DateTimeField('토큰을 마지막으로 쓴 때', null=True, blank=True, editable=False)
     followings = models.ManyToManyField(
         'self', symmetrical=False, related_name='followers', blank=True,
     )

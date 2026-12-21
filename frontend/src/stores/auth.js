@@ -1,17 +1,16 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as api from '@/api/accounts'
-import { TOKEN_KEY } from '@/api/client'
+import { readToken, writeToken } from '@/utils/session'
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref(localStorage.getItem(TOKEN_KEY))
+  const token = ref(readToken())
   const user = ref(null)
   const isLoggedIn = computed(() => !!token.value)
 
   function setToken(key) {
     token.value = key
-    if (key) localStorage.setItem(TOKEN_KEY, key)
-    else localStorage.removeItem(TOKEN_KEY)
+    writeToken(key)
   }
 
   function clear() {

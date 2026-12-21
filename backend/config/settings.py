@@ -131,7 +131,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ---------------------------------------------------------------- DRF
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'accounts.tokens.IdleTokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
@@ -158,7 +158,11 @@ REST_AUTH = {
     'PASSWORD_CHANGE_SERIALIZER': 'accounts.serializers.PasswordChangeSerializer',
     'OLD_PASSWORD_FIELD_ENABLED': True,  # 비밀번호를 바꿀 때 현재 비밀번호를 서버에서도 확인 (기본값은 확인하지 않음)
     'SESSION_LOGIN': False,
+    'TOKEN_CREATOR': 'accounts.tokens.create_token',
 }
+# 마지막으로 쓴 때부터 이만큼 지나면 로그인 토큰 만료. 화면은 30분에 로그아웃하고(frontend/src/utils/session.js),
+# 화면이 쓰고 있다고 서버에 알리는 간격(최대 5분)만큼 여유를 둠
+TOKEN_IDLE_SECONDS = 35 * 60
 ACCOUNT_LOGIN_METHODS = {'username'}
 ACCOUNT_SIGNUP_FIELDS = ['username*', 'email', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = 'none'
