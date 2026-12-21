@@ -170,6 +170,11 @@ async function selectFromMap(id) {
   await nextTick()
   document.getElementById(`nearby-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
+const mapPane = ref(null)
+function showOnMap(id) {
+  selected.value = id
+  mapPane.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) // 휴대폰에서는 지도가 목록 위에 있어 화면 밖일 수 있음
+}
 const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.excluded_by_price > 0)
 </script>
 
@@ -257,41 +262,46 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
         <span v-if="isOld" class="badge text-bg-warning ms-1" data-test="old">오래된 가격</span>
       </p>
 
-      <NearbyMap v-if="showMap" :center="here" :places="data.results" :selected="selected" @select="selectFromMap" @fail="mapFailed = true" />
+      <!-- 넓은 화면: 지도는 왼쪽에 고정, 목록은 오른쪽. 좁은 화면이나 지도가 없을 때는 위에서 아래로 -->
+      <div :class="{ 'map-layout': showMap && !mapFailed }">
+        <NearbyMap v-if="showMap" ref="mapPane" class="map-pane" :center="here" :places="data.results" :selected="selected" @select="selectFromMap" @fail="mapFailed = true" />
 
-      <ol v-if="data.results.length" class="list-unstyled d-grid gap-2">
-        <li v-for="r in data.results" :id="`nearby-${r.id}`" :key="r.id" class="card" :class="{ 'border-primary': r.id === selected }" data-test="result"><div class="card-body d-flex justify-content-between gap-3">
-          <div>
-            <div class="fw-bold">{{ r.name }} <span class="badge text-bg-light">{{ r.store_type_display || r.business_group }}</span></div>
-            <div v-if="r.menu_name" class="small">{{ r.menu_name }}</div>
-            <div class="small text-secondary">
-              <template v-if="r.distance_km !== null">{{ r.distance_km.toFixed(1) }}km · </template>{{ r.address }}
-              <button v-if="showMap && !mapFailed" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="selected = r.id">지도에서 보기</button>
-            </div>
-            <div class="small text-moi">{{ r.reason }}</div>
-          </div>
-          <div class="text-end text-nowrap">
-            <div class="fw-bold">{{ won(r.price) }}</div>
-            <div v-if="r.saving" class="small text-positive">{{ won(r.saving) }} 절약</div>
-            <span v-if="r.is_sale" class="badge text-bg-success">할인</span>
-            <span v-if="r.is_plus_one" class="badge text-bg-success ms-1">1+1</span>
-          </div>
-        </div></li>
-      </ol>
-      <EmptyState v-else-if="onlyPriceBlocked" icon="bi-check-circle" message="내가 낸 금액보다 싼 곳이 없어요.">
-        <button class="btn btn-sm btn-outline-secondary" data-test="clear-price" @click="myPrice = ''">금액 빼고 보기</button>
-      </EmptyState>
-      <EmptyState v-else icon="bi-shop" :message="emptyMessage" />
+        <div>
+          <ol v-if="data.results.length" class="list-unstyled d-grid gap-2">
+            <li v-for="r in data.results" :id="`nearby-${r.id}`" :key="r.id" class="card" :class="{ 'border-primary': r.id === selected }" data-test="result"><div class="card-body d-flex justify-content-between gap-3">
+              <div>
+                <div class="fw-bold">{{ r.name }} <span class="badge text-bg-light">{{ r.store_type_display || r.business_group }}</span></div>
+                <div v-if="r.menu_name" class="small">{{ r.menu_name }}</div>
+                <div class="small text-secondary">
+                  <template v-if="r.distance_km !== null">{{ r.distance_km.toFixed(1) }}km · </template>{{ r.address }}
+                  <button v-if="showMap && !mapFailed" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="showOnMap(r.id)">지도에서 보기</button>
+                </div>
+                <div class="small text-moi">{{ r.reason }}</div>
+              </div>
+              <div class="text-end text-nowrap">
+                <div class="fw-bold">{{ won(r.price) }}</div>
+                <div v-if="r.saving" class="small text-positive">{{ won(r.saving) }} 절약</div>
+                <span v-if="r.is_sale" class="badge text-bg-success">할인</span>
+                <span v-if="r.is_plus_one" class="badge text-bg-success ms-1">1+1</span>
+              </div>
+            </div></li>
+          </ol>
+          <EmptyState v-else-if="onlyPriceBlocked" icon="bi-check-circle" message="내가 낸 금액보다 싼 곳이 없어요.">
+            <button class="btn btn-sm btn-outline-secondary" data-test="clear-price" @click="myPrice = ''">금액 빼고 보기</button>
+          </EmptyState>
+          <EmptyState v-else icon="bi-shop" :message="emptyMessage" />
 
-      <p v-if="data.count + data.excluded_by_price < 3" class="small text-secondary mt-3 mb-0" data-test="few">
-        비교할 곳이 적어요. <template v-if="!byLocation">가까운 다른 시·군·구도 골라 보세요.</template>
-        <button v-if="widerRadius" type="button" class="btn btn-sm btn-outline-secondary" data-test="wider" @click="radius[cond.tab] = widerRadius">{{ widerRadius }}km로 넓히기</button>
-        <template v-if="!isShop"> 생필품은 참가격이 조사한 매장만 나와요.</template>
-      </p>
-      <p v-if="data.excluded_no_location" class="small text-secondary mt-3 mb-0" data-test="no-location">
-        위치 정보가 없는 전국 {{ data.excluded_no_location.toLocaleString('ko-KR') }}곳은 거리를 알 수 없어 뺐어요. 지역으로 찾으면 함께 나와요.
-      </p>
-      <p class="small text-secondary mt-3 mb-0">{{ data.notice }}<template v-if="byLocation"> 거리는 직선거리예요. 내 위치는 저장하지 않아요.</template></p>
+          <p v-if="data.count + data.excluded_by_price < 3" class="small text-secondary mt-3 mb-0" data-test="few">
+            비교할 곳이 적어요. <template v-if="!byLocation">가까운 다른 시·군·구도 골라 보세요.</template>
+            <button v-if="widerRadius" type="button" class="btn btn-sm btn-outline-secondary" data-test="wider" @click="radius[cond.tab] = widerRadius">{{ widerRadius }}km로 넓히기</button>
+            <template v-if="!isShop"> 생필품은 참가격이 조사한 매장만 나와요.</template>
+          </p>
+          <p v-if="data.excluded_no_location" class="small text-secondary mt-3 mb-0" data-test="no-location">
+            위치 정보가 없는 전국 {{ data.excluded_no_location.toLocaleString('ko-KR') }}곳은 거리를 알 수 없어 뺐어요. 지역으로 찾으면 함께 나와요.
+          </p>
+          <p class="small text-secondary mt-3 mb-0">{{ data.notice }}<template v-if="byLocation"> 거리는 직선거리예요. 내 위치는 저장하지 않아요.</template></p>
+        </div>
+      </div>
     </template>
   </LoadState>
   <DataSource :sources="[isShop ? '행정안전부 착한가격업소 현황 (공공데이터포털)' : '한국소비자원 참가격']" />
@@ -300,4 +310,9 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
 <style scoped>
 .my-price { width: 90px; }
 .product-list { max-height: 280px; overflow-y: auto; }
+.map-pane { scroll-margin-top: 80px; } /* 위쪽 메뉴에 가리지 않게 */
+@media (min-width: 992px) {
+  .map-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; align-items: start; }
+  .map-pane { position: sticky; top: 80px; } /* 목록을 내려도 지도가 보이게 */
+}
 </style>

@@ -85,6 +85,8 @@ watch(() => props.selected, focus)
 
 <style scoped>
 .map { height: 320px; border-radius: var(--moi-radius); border: 1px solid var(--moi-border); overflow: hidden; }
+/* 넓은 화면에서는 목록 왼쪽에 세워 두므로 화면 높이에 맞춰 키움 (NearbyView 의 map-layout) */
+@media (min-width: 992px) { .map { height: clamp(320px, 100vh - 150px, 560px); } }
 /* 카카오맵이 넣는 요소라 :deep 으로 */
 .map :deep(.my-spot) {
   width: 16px; height: 16px; border-radius: 50%; background: var(--moi-negative);
