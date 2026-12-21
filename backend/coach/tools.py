@@ -4,11 +4,12 @@
 - 데이터를 바꾸는 도구는 없습니다. 챌린지 참여 같은 일은 화면에서 사용자가 직접 합니다.
 - 결과는 AI 에 다시 보내므로 꼭 필요한 값만 짧게 돌려줍니다 (토큰 절약).
 """
-from django.db.models import Min, Q
+from django.db.models import Q
 
 from challenges import rules
 from challenges.services import active_member_exists, joinable_challenges
-from prices.models import GoodPriceShop, Product
+from prices.models import Product
+from prices.nearby import is_limited, menu_matcher, menus_of, normalize_menu
 from prices.services import RESTAURANT_TYPES, alternatives, price_table
 
 from . import rag
@@ -20,27 +21,31 @@ class ToolError(Exception):
 
 # ------------------------------------------------------------------ 도구 본체
 def find_cheap_restaurants(user, ctx, region='', max_price=None, food='', limit=5):
-    qs = GoodPriceShop.objects.filter(business_type__in=RESTAURANT_TYPES)
+    """업소마다 조건에 맞는 가장 싼 메뉴 하나로 비교 (메뉴 규칙은 주변 절약 판매처와 같음: prices/nearby.py)"""
+    menus = menus_of(RESTAURANT_TYPES)
     region = (region or '').strip()
     if region:
-        qs = qs.filter(Q(sido__icontains=region) | Q(sigungu__icontains=region) | Q(address__icontains=region))
-    food = (food or '').strip()
-    if food:
-        qs = qs.filter(Q(business_type__icontains=food) | Q(menus__name__icontains=food))
+        menus = menus.filter(Q(shop__sido__icontains=region) | Q(shop__sigungu__icontains=region)
+                             | Q(shop__address__icontains=region))
     if max_price:
-        qs = qs.filter(menus__price__lte=int(max_price))
+        menus = menus.filter(price__lte=int(max_price))
+    food = (food or '').strip()
+    matches = menu_matcher(food)
     limit = max(1, min(int(limit or 5), 8))
-    shops = qs.annotate(cheapest=Min('menus__price')).order_by('cheapest', 'id').distinct()[:limit]
-    rows = []
-    for shop in shops.prefetch_related('menus'):
-        menus = sorted(shop.menus.all(), key=lambda m: m.order)[:2]
-        rows.append({
-            'name': shop.name, 'area': f'{shop.sido} {shop.sigungu}', 'type': shop.business_type,
-            'address': shop.address, 'menus': [{'name': m.name, 'price': m.price} for m in menus],
-        })
-    if not rows:
+    picked = {}
+    for menu in menus.select_related('shop').order_by('price', 'shop_id', 'order').iterator():
+        name = normalize_menu(menu.name)
+        of_type = food and food in menu.shop.business_type and not is_limited(name)  # 음식 대신 '한식' 같은 업종
+        if menu.shop_id not in picked and (of_type or matches(name)):
+            picked[menu.shop_id] = menu
+            if len(picked) == limit:
+                break
+    if not picked:
         return {'message': '조건에 맞는 착한가격 식당이 없어요. 지역이나 가격 조건을 넓혀 보세요.'}
-    return {'source': '행정안전부 착한가격업소', 'region': region or '전국', 'shops': rows}
+    return {'source': '행정안전부 착한가격업소', 'region': region or '전국', 'shops': [{
+        'name': menu.shop.name, 'area': f'{menu.shop.sido} {menu.shop.sigungu}', 'type': menu.shop.business_type,
+        'address': menu.shop.address, 'menus': [{'name': menu.name, 'price': menu.price}],
+    } for menu in picked.values()]}
 
 
 def search_products(user, ctx, query, limit=3):
@@ -132,7 +137,7 @@ def find_joinable_challenges(user, ctx, category, rule_type='', limit=3):
 TOOLS = {
     'find_cheap_restaurants': {
         'fn': find_cheap_restaurants, 'label': '착한가격업소',
-        'description': '정부 지정 착한가격 식당을 대표 메뉴 가격이 싼 순서로 찾음. 지역을 안 정하면 전국',
+        'description': '정부 지정 착한가격 식당을 조건에 맞는 메뉴 가격이 싼 순서로 찾음. 지역을 안 정하면 전국',
         'parameters': {
             'region': {'type': 'string', 'description': '시도나 시군구 이름. 예: 구미, 대구 수성구'},
             'max_price': {'type': 'integer', 'description': '이 가격(원) 이하 메뉴가 있는 곳만'},

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import GoodPriceShop, Kind, PriceSummary, Product, ShopMenu
+from .models import GoodPriceShop, Kind, PriceSummary, Product, ShopMenu, Store
 
 
 @admin.register(Kind)
@@ -20,6 +20,13 @@ class ProductAdmin(admin.ModelAdmin):
 class PriceSummaryAdmin(admin.ModelAdmin):
     list_display = ('product', 'store_type', 'surveyed_on', 'median_price', 'store_count')
     list_filter = ('store_type', 'surveyed_on')
+
+
+@admin.register(Store)
+class StoreAdmin(admin.ModelAdmin):
+    list_display = ('source_id', 'name', 'store_type', 'sido', 'sigungu', 'is_physical')
+    list_filter = ('store_type', 'is_physical', 'sido')
+    search_fields = ('name', 'address')
 
 
 class ShopMenuInline(admin.TabularInline):

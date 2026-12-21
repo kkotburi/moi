@@ -144,8 +144,20 @@ REST_FRAMEWORK = {
         'login': os.getenv('LOGIN_THROTTLE_RATE', '5/min'),  # 같은 IP + 같은 아이디
         'login_ip': os.getenv('LOGIN_IP_THROTTLE_RATE', '60/hour'),  # 같은 IP
         'availability': os.getenv('AVAILABILITY_THROTTLE_RATE', '60/hour'),  # 가입 화면 중복 확인 (같은 IP)
+        'nearby': os.getenv('NEARBY_THROTTLE_RATE', '60/min'),  # 주변 절약 판매처 추천 (같은 IP)
         'password_check': os.getenv('PASSWORD_CHECK_THROTTLE_RATE', '5/min'),  # 탈퇴 전 비밀번호 확인 (사용자별)
     },
+}
+
+# ---------------------------------------------------------------- 로그
+# 개발 서버 접속 로그에서 위치·내가 낸 금액을 가림. 배포할 때는 웹 서버(Nginx 등)의 접속 로그에서도 가려야 함 (README 배포 절)
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'filters': {'mask_private': {'()': 'common.logs.MaskPrivateParams'}},
+    'formatters': {'server': {'()': 'django.utils.log.ServerFormatter', 'format': '[{server_time}] {message}', 'style': '{'}},
+    'handlers': {'server': {'class': 'logging.StreamHandler', 'formatter': 'server', 'filters': ['mask_private']}},
+    'loggers': {'django.server': {'handlers': ['server'], 'level': 'INFO', 'propagate': False}},
 }
 
 # ---------------------------------------------------------------- 회원 (dj-rest-auth + allauth)

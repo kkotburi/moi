@@ -53,6 +53,24 @@ describe('소비 분석', () => {
     expect(w.get('[data-test=reduce]').findAll('a').map((a) => a.text())).toEqual(['생필품 줄여보기', '외식 줄여보기'])
   })
 
+  it('가격을 비교할 수 있는 카테고리만 많이 쓴 순서로 2개까지 주변 절약 판매처로 안내함', async () => {
+    fetchInflation.mockResolvedValue({ data: { available: false, message: '' } })
+    const row = (code, name, amount) => ({ category: code, code, name, amount, ratio: 0.2, color: '#000' })
+    const summary = (rows) => ({ data: { total: 1, days: 20, count: 5, impulse_amount: 0, by_category: rows } })
+    fetchSummary.mockResolvedValue(summary([
+      row('delivery', '배달', 90000), row('groceries', '생필품', 30000), row('cafe', '카페·간식', 40000), row('eating_out', '외식', 20000)]))
+    const link = { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' }
+    const w = mount(AnalysisView, { global: { stubs: { RouterLink: link } } })
+    await flushPromises()
+    const links = w.get('[data-test=nearby-card]').findAll('a')
+    expect(links.map((a) => a.text())).toEqual(['카페·간식 40,000원 · 싼 곳 찾기', '생필품 30,000원 · 싼 곳 찾기'])
+    expect(JSON.parse(links[0].attributes('data-to')).query).toEqual({ tab: 'shop', business_type: '카페·빵집·기타 음식' })
+    fetchSummary.mockResolvedValue(summary([row('delivery', '배달', 90000)]))
+    const w2 = mount(AnalysisView, { global: { stubs } })
+    await flushPromises()
+    expect(w2.find('[data-test=nearby-card]').exists()).toBe(false)
+  })
+
   it('기록이 없어 내 물가가 없으면 문장을 보이지 않음', async () => {
     fetchInflation.mockResolvedValue({ data: { available: true, base_month: '2026-11', overall_rate: 0.018, my_rate: null, groups: [] } })
     const w = mount(AnalysisView, { global: { stubs } })

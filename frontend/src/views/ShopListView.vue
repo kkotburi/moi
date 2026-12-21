@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { fetchShopFilters, fetchShops } from '@/api/prices'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -46,6 +46,13 @@ async function load() {
   if (res) data.value = res.data
 }
 
+// 지금 고른 조건을 들고 같은 메뉴끼리 비교하는 화면으로 (전국·전체 업종은 거기서 고름)
+const nearbyLink = computed(() => {
+  const { sido, sigungu, business_type } = filters
+  const picked = Object.entries({ sido, sigungu, business_type }).filter(([, value]) => value)
+  return { name: 'nearby', query: { tab: 'shop', ...Object.fromEntries(picked) } }
+})
+
 function search() {
   filters.q = keyword.value.trim()
   filters.page = 1
@@ -62,7 +69,9 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="착한가격" icon="bi-shop" subtitle="정부와 지자체가 지정한 저렴한 가게예요. 가격은 대표 메뉴(1번 메뉴) 기준으로 걸러요." />
+  <PageHeader title="착한가격" icon="bi-shop" subtitle="정부와 지자체가 지정한 저렴한 가게예요. 가격은 대표 메뉴(1번 메뉴) 기준으로 걸러요.">
+    <RouterLink :to="nearbyLink" class="btn btn-sm btn-outline-secondary" data-test="nearby"><i class="bi bi-geo-alt me-1"></i>같은 메뉴 가격 비교</RouterLink>
+  </PageHeader>
 
   <div class="card mb-3"><div class="card-body">
     <div class="d-flex flex-wrap gap-2">

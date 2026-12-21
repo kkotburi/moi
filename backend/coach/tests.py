@@ -92,6 +92,14 @@ class ToolTests(Fixture):
         ShopMenu.objects.create(shop=seoul, name='국밥', price=6000, order=1)
         out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', '{}')
         self.assertEqual([s['name'] for s in out['shops']], ['서울집', '싼집', '비싼집'])
+        # 메뉴 규칙은 주변 절약 판매처와 같음: 표기가 달라도 찾고, 잘못 적힌 값(6원)은 뺌
+        ShopMenu.objects.create(shop=seoul, name='김치찌게', price=6500, order=2)
+        ShopMenu.objects.create(shop=pricey, name='김치찌개', price=6, order=2)
+        out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', json.dumps({'food': '김치찌개'}))
+        self.assertEqual([s['menus'] for s in out['shops']],
+                         [[{'name': '김치찌게', 'price': 6500}], [{'name': '김치찌개', 'price': 7000}]])
+        out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', json.dumps({'food': '한식'}))
+        self.assertEqual(len(out['shops']), 3)
 
 
 class RagTests(Fixture):

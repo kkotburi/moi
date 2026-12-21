@@ -17,6 +17,7 @@ const routes = [
   { path: '/products', name: 'products', component: () => import('@/views/ProductListView.vue') },
   { path: '/products/:id', name: 'product', component: () => import('@/views/ProductDetailView.vue') },
   { path: '/shops', name: 'shops', component: () => import('@/views/ShopListView.vue') },
+  { path: '/nearby', name: 'nearby', component: () => import('@/views/NearbyView.vue') },
   // 소비 MBTI
   { path: '/mbti', name: 'mbti', component: () => import('@/views/MbtiView.vue'), meta: { requiresAuth: true } },
   // 간이 검사는 로그인 없이도 해 볼 수 있음 (결과 저장은 가입한 뒤)
