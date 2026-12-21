@@ -8,6 +8,7 @@
 Agent 는 조회·계산만 합니다. 챌린지 생성·참여는 사용자가 화면에서 직접 합니다.
 """
 import json
+import logging
 import re
 
 from django.conf import settings
@@ -21,6 +22,8 @@ from ledger.patterns import analyze
 from .agent import MAX_CALLS_PER_STEP, MAX_TOOL_RESULT, Context, run_tool
 from .models import AgentRun
 from .tools import TOOLS, candidate_payload, joinable_rows, pattern_payload, tool_specs
+
+logger = logging.getLogger(__name__)
 
 MAX_STEPS = 3
 MAX_PICKS = 3
@@ -256,7 +259,8 @@ def recommend_challenges_run(user, start, end):
         except AIUnavailable:
             status, notice, picks = AgentRun.STATUS_FALLBACK, 'AI 서버에 연결하지 못해 규칙 기반 추천을 보여 줘요.', None
         except InvalidReply as exc:
-            status, notice, picks = AgentRun.STATUS_FALLBACK, f'AI 응답을 쓸 수 없어 규칙 기반 추천을 보여 줘요. ({exc})', None
+            logger.warning('AI 추천 응답을 쓸 수 없음: %s', exc)
+            status, notice, picks = AgentRun.STATUS_FALLBACK, 'AI 응답을 쓸 수 없어 규칙 기반 추천을 보여 줘요.', None
         if picks is None:
             picks = fallback_picks(candidates)
         by_id = {c['id']: c for c in candidates}

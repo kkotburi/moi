@@ -298,24 +298,21 @@ class QueryCountTests(APITestCase):
 
     def make(self, n):
         from challenges.models import Challenge, Membership
-        from community.models import Post
         for i in range(n):
             ch = Challenge.objects.create(creator=self.user, title=f'c{i}', what='x', start_on='2026-12-01', end_on='2027-01-31')
             Membership.objects.create(challenge=ch, user=self.user)
             ch.like_users.add(self.user)
-            Post.objects.create(author=self.user, title=f'p{i}', content='x').like_users.add(self.user)
 
     def test_list_queries_do_not_grow(self):
         self.user = User.objects.create_user('q', password='x', nickname='큐')
         self.client.force_authenticate(self.user)
         self.make(2)
-        few = [self.count_queries(u) for u in ('/api/v1/challenges/', '/api/v1/posts/')]
+        few = self.count_queries('/api/v1/challenges/')
         self.make(8)
-        many = [self.count_queries(u) for u in ('/api/v1/challenges/', '/api/v1/posts/')]
+        many = self.count_queries('/api/v1/challenges/')
         self.assertEqual(few, many)
         res = self.client.get('/api/v1/challenges/').data['results'][0]
         self.assertTrue(res['is_member'] and res['is_liked'])
-        self.assertTrue(self.client.get('/api/v1/posts/').data['results'][0]['is_liked'])
 
 
 class RulePreviewTests(APITestCase):
@@ -937,7 +934,7 @@ class SoloLeavePrivateTests(APITestCase):
         self.assertEqual(self.client.delete(url).status_code, 404)
         self.assertEqual(self.client.post(f'{posts}999/likes/').status_code, 404)
 
-    def test_post_length_limit_is_shared(self):
+    def test_post_length_limit(self):
         from common.limits import MAX_POST_LENGTH
         posts = f'/api/v1/challenges/{self.team}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': ''}):
@@ -945,11 +942,6 @@ class SoloLeavePrivateTests(APITestCase):
             too_long = self.client.post(posts, {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)}, format='json')
             blank = self.client.post(posts, {'title': 't', 'content': '   '}, format='json')
         self.assertEqual((ok.status_code, too_long.status_code, blank.status_code), (201, 400, 400))
-        self.assertEqual(self.client.post('/api/v1/posts/', {'title': 't', 'content': 'a' * MAX_POST_LENGTH},
-                                          format='json').status_code, 201)
-        self.assertEqual(self.client.post('/api/v1/posts/',
-                                          {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)},
-                                          format='json').status_code, 400)
 
 
 class MbtiRecommendTests(APITestCase):

@@ -86,6 +86,12 @@ class ToolTests(Fixture):
         out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants',
                              json.dumps({'region': '구미', 'max_price': 8000}))
         self.assertEqual([s['name'] for s in out['shops']], ['싼집'])
+        # 지역을 안 정하면 착한가격 화면처럼 전국에서 찾음
+        seoul = GoodPriceShop.objects.create(name='서울집', sido='서울특별시', sigungu='중구', business_type='한식',
+                                             address='중구 어딘가', base_date=date(2026, 9, 30))
+        ShopMenu.objects.create(shop=seoul, name='국밥', price=6000, order=1)
+        out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', '{}')
+        self.assertEqual([s['name'] for s in out['shops']], ['서울집', '싼집', '비싼집'])
 
 
 class RagTests(Fixture):
@@ -242,6 +248,7 @@ class ChallengeRecommendationTests(APITestCase):
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.data['status'], 'fallback')
             self.assertTrue(res.data['notice'])
+            self.assertNotIn('JSON', res.data['notice'])  # 내부 오류 문구는 로그에만
             self.assertEqual([c['candidate_id'] for c in res.data['recommendations']], expected)
         self.assertEqual(AgentRun.objects.filter(status='fallback').count(), 2)
 
@@ -254,21 +261,14 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual(data['recommendations'], [])
         self.assertIn('1건', data['notice'])
 
-    def test_api_rules_and_runs_are_private(self):
+    def test_api_rules(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post(self.url, self.body, format='json').status_code, 401)
         self.assertEqual(self.post(body={'start': self.body['start']}).status_code, 400)
         self.assertEqual(self.post(body={'start': self.body['end'], 'end': self.body['start']}).status_code, 400)
         with mock.patch('coach.recommend.call_ai', side_effect=AIUnavailable('down')):
             run_id = self.post().data['run_id']
-        self.client.force_authenticate(self.user)
-        listed = self.client.get('/api/v1/coach/runs/').data
-        self.assertEqual([r['id'] for r in listed], [run_id])
-        self.assertEqual(self.client.get(f'/api/v1/coach/runs/{run_id}/').data['steps'][0]['tool'],
-                         'analyze_spending_patterns')
-        self.client.force_authenticate(self.other)
-        self.assertEqual(self.client.get('/api/v1/coach/runs/').data, [])
-        self.assertEqual(self.client.get(f'/api/v1/coach/runs/{run_id}/').status_code, 404)
+        self.assertEqual(AgentRun.objects.get(pk=run_id).user, self.user)
 
     def test_step_limit_forces_answer_without_tools(self):
         loop = [reply(tool_calls=[tool_call('find_joinable_challenges', {'category': 'cafe'}, f'c{i}')])

@@ -27,12 +27,8 @@ api_v1 = [
     path('surveys/', include('surveys.urls')),
     # 가계부: categories/, expenses/, analysis/
     path('', include('ledger.urls')),
-    # 시뮬레이션
-    path('simulations/', include('simulations.urls')),
     # 챌린지: challenges/, recommendations/
     path('', include('challenges.urls')),
-    # 커뮤니티
-    path('posts/', include('community.urls')),
     # 외부 데이터: kinds/, products/, shops/ (참가격·착한가격업소)
     path('', include('prices.urls')),
     # 통계 비교: analysis/benchmark/, analysis/inflation/ (가계동향·물가지수)

@@ -45,9 +45,7 @@ class SampleDataTests(APITestCase):
     def test_load_twice_and_clear(self):
         from django.core.management import call_command
         from io import StringIO
-        from community.models import Post
         from prices.models import GoodPriceShop, Product
-        from simulations.models import Simulation
         from django.utils import timezone
         from stats.models import HouseholdSpending
 
@@ -55,9 +53,7 @@ class SampleDataTests(APITestCase):
         call_command('load_sample', stdout=StringIO())  # 다시 실행해도 겹치지 않음
         demo = get_user_model().objects.get(username='demo')
         self.assertTrue(demo.expenses.exists())
-        # 화면에서 볼 수 없는 커뮤니티 글·저장한 시뮬레이션과 예시 가게는 만들지 않음
-        self.assertFalse(Post.objects.exists())
-        self.assertFalse(Simulation.objects.exists())
+        # 예시 가게는 만들지 않음
         self.assertFalse(GoodPriceShop.objects.exists())
         # 규칙 모임 3개: 기록값은 각자의 가계부로 계산, 기록은 시작일 ~ 오늘 안
         from challenges.logs import ledger_value
@@ -101,7 +97,6 @@ class SampleDataTests(APITestCase):
     def test_clear_data_keeps_sample_users_and_real_data(self):
         from django.core.management import call_command
         from io import StringIO
-        from community.models import Post
         from prices.models import GoodPriceShop, Product
         import datetime
         from stats.models import HouseholdSpending, PriceIndex
@@ -110,12 +105,10 @@ class SampleDataTests(APITestCase):
         real = Product.objects.create(source_id='1520', name='실제 상품',
                                       kind=Product.objects.first().kind)
         real_index = PriceIndex.objects.create(item_code='T', item_name='총지수', year_month=datetime.date(2026, 11, 1), value=100)
-        posts = Post.objects.count()
         out = StringIO()
         call_command('load_sample', '--clear-data', stdout=out)
         self.assertIn('상품', out.getvalue())
         self.assertTrue(get_user_model().objects.filter(username='demo').exists())
-        self.assertEqual(Post.objects.count(), posts)
         self.assertEqual(list(Product.objects.values_list('pk', flat=True)), [real.pk])
         self.assertFalse(GoodPriceShop.objects.filter(name__endswith=' (예시)').exists())
         self.assertFalse(HouseholdSpending.objects.exists())
@@ -185,5 +178,3 @@ class UpcomingExpenseTests(APITestCase):
         res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cat.id, **self.period}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual((res.data['baseline']['base_cost'], res.data['days']), (5000, 10))
-        res = self.client.post('/api/v1/simulations/preview/', {**self.period, 'items': [{'category': None, 'target_amount': 1000}]}, format='json')
-        self.assertEqual(res.data['past_total'], 5000)

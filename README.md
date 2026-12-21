@@ -79,6 +79,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/prices-survey-dates` | `origin/develop` | 참가격 2주 조사일 대응(가격 없는 날 건너뜀), 가계동향 통계표 DT_1L9U105로 교체, `load_sample --clear-data` | [#28](https://github.com/kkotburi/moi/pull/28) |
 | `fix/frontend-audit-1220` | `origin/fix/challenges-rules-validation` | 12/20 전체 점검 반영: 직접 만든 챌린지의 성공 캘린더, 챌린지·로그인 화면 오류와 불편한 점 수정, 줄이기 안내 통일, 커뮤니티 fixture (열려 있는 #11~#26을 모두 합친 위에서 작업, 앞 PR이 모두 병합된 뒤 마지막에 병합) | [#27](https://github.com/kkotburi/moi/pull/27) |
 | `fix/frontend-review-1221` | `origin/develop` | 12/21 화면 검토 반영: 예정 지출, 착한가격 메뉴, 탭·30분 자동 로그아웃과 토큰 만료, 프로필·설정 이동과 칸별 알림, 시뮬레이션·만들기·캘린더 화면 흔들림, 모바일 메뉴·참여자 위치, 대화형 AI 소비 코치 삭제 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1221) |
+| `refactor/backend-unused-apps` | `origin/develop` | 화면에서 쓰지 않는 앱(`community`, `simulations`)과 AI 실행 기록 조회 API 삭제, AI 추천의 내부 오류 문구 숨김과 식당 검색 기본 지역 전국, README를 실제 화면에 맞춤 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Fbackend-unused-apps) |
 
 ## 구성
 
@@ -142,8 +143,8 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 번호 | 기능 | 백엔드 앱 | 화면 |
 |:---:|---|---|---|
 | 1 | 회원가입, 로그인, 로그아웃, 회원탈퇴, 프로필 수정, 비밀번호 변경 | `accounts` | `/signup` `/login` `/settings` |
-| 2 | 게시글 작성·상세·목록·수정·삭제 | `community` | `/community` |
-| 3 | 댓글, 좋아요, 팔로우 (팔로우한 사람 글만 보기) | `community`, `accounts` | `/community/:id` `/profiles/:username` |
+| 2 | **커뮤니티(챌린지 게시판)**: 게시글 작성·상세·목록·수정·삭제 | `challenges` | `/challenges/:id` `/challenges/:id/posts/:postId` |
+| 3 | 댓글, 좋아요, 팔로우 | `challenges`, `accounts` | `/challenges/:id/posts/:postId` `/profiles/:username` |
 | 4 | 가계부 입력, **기간(시작일~종료일) 지정** 조회·요약 | `ledger` | `/ledger` |
 | 5 | 가계부 데이터 기반 **AI 소비 MBTI** 판단 | `surveys` | `/mbti` |
 | 6 | **간이 검사**로 MBTI 판단 (로그인 없이도 해 보고, 가입하면 결과 저장) | `surveys` | `/mbti/quiz` |
@@ -166,7 +167,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **예정 지출**: 가계부에 미래 날짜도 적을 수 있습니다. 목록에는 '예정'으로 보이고, 그 날짜가 되기 전에는 가계부·분석·시뮬레이션·추천·MBTI 분석의 합계에 넣지 않습니다 (`Expense.objects.counted`). 요약의 `days`도 오늘까지만 셉니다.
 - **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
 - **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
-  - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않습니다. 앱을 정리할지는 팀 확인 중입니다.
+  - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 화면에서 쓰지 않던 예전 앱 `simulations`와 `community`는 12/21에 지웠고, 기존 DB의 테이블은 `migrate`가 정리합니다 (`ledger/0002`).
 - **성공 캘린더**: 규칙이나 목표(금액·횟수)가 있는 챌린지는 매일 값을 적고 성공을 봅니다 (`challenges/logs.py`). 규칙 챌린지는 그날 값으로, 직접 만든 챌린지는 정한 기준(하루·일주일·기간 전체) 안에서 그날까지 더한 값이 목표 이하이면 성공입니다. 일주일은 시작일부터 7일씩 세고, 목표 금액은 기간 전체로 셉니다. 값은 가계부에서 불러올 수 있습니다. 기록이 생기면 카테고리·시작일·목표는 못 바꿉니다.
 - **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
@@ -206,8 +207,6 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
 | 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |
-| 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
-| 게시글 좋아요 / 댓글 | POST, DELETE / GET, POST, DELETE | `posts/{id}/likes/` `posts/{id}/comments/` `…/comments/{cid}/` |
 | 카테고리 | GET | `categories/` |
 | 가계부 | GET, POST / GET, PATCH, DELETE | `expenses/?start=&end=&category=` `expenses/{id}/` |
 | 기간 요약 | GET | `analysis/summary/?start=&end=` |
@@ -216,15 +215,15 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 간이 검사 결과만 계산 (로그인 없이, 저장 안 함. 가입한 뒤 같은 답을 `results/`로 보내 저장) | POST | `surveys/preview/` |
 | 가계부 AI 분석 (본문 `start`, `end`) | POST | `surveys/ledger-analysis/` |
 | 시뮬레이션: 규칙 하나로 절약액 계산·규칙별 선택 범위 (본문 `category`, `start`, `end`, `rule_type`, `rule_value`, 간편 입력이면 `quick`) | POST | `challenges/rule-preview/` |
-| 예전 금액 시뮬레이션 미리 계산 / 저장·목록 / 상세·삭제 (화면에서 안 씀) | POST / GET, POST / GET, DELETE | `simulations/preview/` `simulations/` `simulations/{id}/` |
 | 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&member=아이디&liked=true&ordering=popular` `challenges/{id}/` |
 | 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
 | 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |
 | 모임 글 | GET, POST / GET, PATCH, DELETE | `challenges/{id}/posts/?relevance=` `challenges/{id}/posts/{pid}/` |
 | 한 사람이 쓴 모임 글 (프로필 '작성한 글'. 공개 글만, 본인이면 비공개 메모·혼자 하기 글도) | GET | `challenge-posts/?author=아이디` |
+| 모임 글 좋아요 | POST, DELETE | `challenges/{id}/posts/{pid}/likes/` |
 | 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
 | 추천 챌린지 | GET | `recommendations/challenges/?limit=3` |
-| AI 챌린지 추천 (본문 `start`, `end`) / 내 실행 기록 | POST / GET | `coach/challenge-recommendations/` `coach/runs/` `coach/runs/{id}/` |
+| AI 챌린지 추천 (본문 `start`, `end`). 실행 기록은 관리자 화면에서 봄 | POST | `coach/challenge-recommendations/` |
 | 품목 / 상품 목록 | GET | `kinds/` `products/?search=&kind=` |
 | 상품 상세 (매장 종류별 가격, 가격 변화, 더 싼 상품) | GET | `products/{id}/` |
 | 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |

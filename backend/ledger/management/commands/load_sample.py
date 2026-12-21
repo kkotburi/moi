@@ -103,7 +103,7 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ 지우기
     def clear(self):
-        # 사용자를 지우면 가계부·챌린지·글·댓글·MBTI 결과가 함께 지워짐 (예전 버전이 만든 커뮤니티 글·시뮬레이션도)
+        # 사용자를 지우면 가계부·챌린지·글·댓글·MBTI 결과가 함께 지워짐
         User.objects.filter(username__in=[u[0] for u in USERS]).delete()
         self.clear_data()
 
