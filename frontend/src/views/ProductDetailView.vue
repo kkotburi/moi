@@ -40,6 +40,9 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
         <template v-if="data.product.volume">용량 {{ data.product.volume }}{{ data.product.unit_display }}</template>
         <template v-if="data.product.maker"> · {{ data.product.maker }}</template>
       </p>
+      <RouterLink :to="{ name: 'nearby', query: { product: data.product.id } }" class="btn btn-sm btn-outline-secondary mt-3" data-test="nearby">
+        <i class="bi bi-geo-alt me-1"></i>우리 지역에서 싼 매장 찾기
+      </RouterLink>
     </div></div>
 
     <div class="row g-4">

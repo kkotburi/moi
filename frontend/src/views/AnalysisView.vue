@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { fetchBenchmark, fetchInflation, fetchSummary } from '@/api/ledger'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
+import NearbySavingCard from '@/components/NearbySavingCard.vue'
 import DataSource from '@/components/DataSource.vue'
 import { firstDayOfMonth, percent, today, won } from '@/utils/format'
 import { isFixedCost } from '@/utils/categories'
@@ -131,6 +132,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
         </div></div>
       </div>
     </div>
+    <NearbySavingCard v-if="summary" :rows="summary.by_category" />
   </LoadState>
 </template>
 

@@ -8,3 +8,13 @@ export const DEFAULT_FIXED_COST_CODES = ['subscription', 'telecom']
 export const fixedCodesOf = (user) => user?.fixed_cost_codes ?? DEFAULT_FIXED_COST_CODES
 
 export const isFixedCost = (code, user) => fixedCodesOf(user).includes(code)
+
+// 주변 절약 판매처(/nearby)에서 비교할 수 있는 카테고리 → 처음에 고를 탭·업종.
+// 업종 이름은 백엔드 prices/services.py 의 BUSINESS_GROUPS 와 같아야 함
+const NEARBY_QUERY = {
+  groceries: { tab: 'product' },
+  eating_out: { tab: 'shop' },
+  cafe: { tab: 'shop', business_type: '카페·빵집·기타 음식' },
+  shopping: { tab: 'shop', business_type: '이·미용' },
+}
+export const nearbyQueryOf = (code) => NEARBY_QUERY[code]
