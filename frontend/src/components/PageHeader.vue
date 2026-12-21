@@ -16,7 +16,7 @@ defineProps({
         <p v-if="subtitle" class="text-secondary small mb-0">{{ subtitle }}</p>
       </div>
     </div>
-    <div class="d-flex gap-2 flex-shrink-0"><slot /></div>
+    <div class="d-flex flex-wrap gap-2"><slot /></div>
   </header>
 </template>
 

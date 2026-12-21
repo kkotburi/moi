@@ -10,36 +10,40 @@ import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
 
 const SAVED_KEY = 'moi-shop-sido'
+
+// 시·도는 드롭다운에서 하나만 고름 (12/19 유저테스트). 예전에 칩으로 여러 개 골라 저장한 값은 첫 번째만 씀
+function savedSido() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_KEY))
+    if (Array.isArray(saved)) return saved[0] || ''
+    if (typeof saved === 'string') return saved
+  } catch { /* 저장값이 깨졌으면 전체 */ }
+  return '' // 처음 열면 전국을 보여 줌
+}
+
 const options = ref({ sido: [], sigungu: [], business_type: [] })
 const filters = reactive({
-  sido: JSON.parse(localStorage.getItem(SAVED_KEY) || '["경상북도","대구광역시"]'),
-  sigungu: '', business_type: '', restaurant: true, max_price: '', q: '', page: 1,
+  sido: savedSido(), // '' = 전체 시·도
+  sigungu: '', business_type: '', max_price: '', q: '', page: 1,
 })
 const keyword = ref('')
 const data = ref({ results: [], next: null, previous: null, count: 0 })
 
 async function loadOptions() {
-  try { options.value = (await fetchShopFilters(filters.sido.join(','))).data } catch { /* 필터 목록만 비워 둠 */ }
+  try { options.value = (await fetchShopFilters(filters.sido)).data } catch { /* 필터 목록만 비워 둠 */ }
 }
 
 const { loading, error, run } = useLoader()
 
 async function load() {
   const params = { page: filters.page }
-  if (filters.sido.length) params.sido = filters.sido.join(',')
+  if (filters.sido) params.sido = filters.sido
   if (filters.sigungu) params.sigungu = filters.sigungu
   if (filters.business_type) params.business_type = filters.business_type
-  else if (filters.restaurant) params.restaurant = 'true'
   if (filters.max_price) params.max_price = filters.max_price
   if (filters.q) params.q = filters.q
   const res = await run(() => fetchShops(params))
   if (res) data.value = res.data
-}
-
-function toggleSido(sido) {
-  const i = filters.sido.indexOf(sido)
-  if (i >= 0) filters.sido.splice(i, 1)
-  else filters.sido.push(sido)
 }
 
 function search() {
@@ -48,37 +52,32 @@ function search() {
 }
 
 onMounted(loadOptions)
-watch(() => [...filters.sido], (value) => {
+watch(() => filters.sido, (value) => {
   localStorage.setItem(SAVED_KEY, JSON.stringify(value))
   filters.sigungu = ''
   loadOptions()
 })
-watch(() => [filters.sido.length, filters.sigungu, filters.business_type, filters.restaurant, filters.max_price], () => { filters.page = 1 })
+watch(() => [filters.sido, filters.sigungu, filters.business_type, filters.max_price], () => { filters.page = 1 })
 watch(() => JSON.stringify(filters), load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="착한가격 식당·가게" icon="bi-shop" subtitle="정부와 지자체가 지정한 저렴한 가게예요. 가격은 대표 메뉴(1번 메뉴) 기준으로 걸러요." />
+  <PageHeader title="착한가격" icon="bi-shop" subtitle="정부와 지자체가 지정한 저렴한 가게예요. 가격은 대표 메뉴(1번 메뉴) 기준으로 걸러요." />
 
   <div class="card mb-3"><div class="card-body">
-    <div class="mb-2 d-flex flex-wrap gap-1">
-      <button v-for="s in options.sido" :key="s" class="btn btn-sm"
-              :class="filters.sido.includes(s) ? 'btn-success' : 'btn-outline-success'" @click="toggleSido(s)">{{ s }}</button>
-      <span v-if="!options.sido.length" class="small text-secondary">지역 데이터가 없어요.</span>
-    </div>
     <div class="d-flex flex-wrap gap-2">
+      <select v-model="filters.sido" class="form-select form-select-sm w-auto" aria-label="시·도" data-test="sido">
+        <option value="">전체 시·도</option>
+        <option v-for="s in options.sido" :key="s" :value="s">{{ s }}</option>
+      </select>
       <select v-model="filters.sigungu" class="form-select form-select-sm w-auto">
         <option value="">전체 시·군·구</option>
         <option v-for="s in options.sigungu" :key="s" :value="s">{{ s }}</option>
       </select>
-      <select v-model="filters.business_type" class="form-select form-select-sm w-auto">
-        <option value="">{{ filters.restaurant ? '식당 전체' : '전체 업종' }}</option>
+      <select v-model="filters.business_type" class="form-select form-select-sm w-auto" aria-label="업종" data-test="business-type">
+        <option value="">전체 업종</option>
         <option v-for="t in options.business_type" :key="t" :value="t">{{ t }}</option>
       </select>
-      <div class="form-check align-self-center">
-        <input id="restaurant" v-model="filters.restaurant" type="checkbox" class="form-check-input" />
-        <label for="restaurant" class="form-check-label small">식당만</label>
-      </div>
       <div class="input-group input-group-sm w-auto">
         <input v-model.number="filters.max_price" type="number" min="0" step="1000" class="form-control" placeholder="최대 가격" style="width: 110px" />
         <span class="input-group-text">원 이하</span>
@@ -97,7 +96,7 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
         <div class="card h-100"><div class="card-body">
           <div class="d-flex justify-content-between">
             <h6 class="fw-bold mb-1">{{ shop.name }}</h6>
-            <span class="badge text-bg-light">{{ shop.business_type }}</span>
+            <span class="badge text-bg-light">{{ shop.business_group }}</span>
           </div>
           <p class="small text-secondary mb-2">{{ shop.address }}</p>
           <ul class="list-unstyled small mb-0">
@@ -109,7 +108,7 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
         </div></div>
       </div>
     </div>
-    <EmptyState v-else icon="bi-shop" message="조건에 맞는 가게가 없어요. (데이터가 없다면 착한가격업소 CSV를 넣어 주세요)" />
+    <EmptyState v-else icon="bi-shop" message="조건에 맞는 가게가 없어요. 지역이나 가격 조건을 바꿔 보세요." />
     <Pagination :page="filters.page" :has-next="!!data.next" :has-prev="!!data.previous" @change="(p) => (filters.page = p)" />
   </LoadState>
   <DataSource :sources="['행정안전부 착한가격업소 현황 (공공데이터포털)']" />

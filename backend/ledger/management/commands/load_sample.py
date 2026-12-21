@@ -2,10 +2,12 @@
 
     python manage.py load_sample          # 샘플 데이터 넣기 (이미 있으면 지우고 다시 만듦)
     python manage.py load_sample --clear  # 샘플 데이터만 지우기
+    python manage.py load_sample --clear-data  # 외부 데이터 샘플만 지우기 (샘플 사용자·글은 그대로)
 
-- 사용자·가계부·챌린지·게시글·시뮬레이션·MBTI 결과
-- API 키가 없어도 화면을 볼 수 있도록 생필품 가격·착한가격 가게·가계동향·물가지수 예시 값
+- 사용자·가계부·챌린지·모임 글·MBTI 결과
+- API 키가 없어도 화면을 볼 수 있도록 생필품 가격·가계동향·물가지수 예시 값
   (가격·통계는 실제 값이 아닌 예시입니다. 실제 데이터는 collect_data 로 받으세요)
+- 착한가격 가게는 만들지 않습니다. 저장소에 실제 데이터가 있으니 `loaddata good_price_shops` 로 넣으세요
 
 샘플 계정 아이디·비밀번호는 README 의 '샘플 데이터' 절에 있습니다.
 날짜는 실행한 날을 기준으로 만들어서, 언제 실행해도 '이번 달'·'최근 30일' 화면이 채워집니다.
@@ -20,11 +22,11 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from challenges.models import Challenge, ChallengeComment, ChallengePost, Membership
-from community.models import Comment, Post
+from challenges.logs import ledger_value
+from challenges.models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
+from challenges.rules import rule_text
 from ledger.models import Category, Expense
-from prices.models import GoodPriceShop, Kind, PriceSummary, Product, ShopMenu
-from simulations.models import Simulation, SimulationItem
+from prices.models import GoodPriceShop, Kind, PriceSummary, Product
 from stats.models import HouseholdSpending, PriceIndex
 from surveys.models import SpendingType, SurveyResult
 
@@ -34,15 +36,15 @@ SAMPLE_PASSWORD = 'moi-sample-1234'
 MAIN_USER = 'demo'
 # (아이디, 닉네임, 소개, 가구원 수, 소비 MBTI)
 USERS = [
-    (MAIN_USER, '모이데모', '사회초년생, 한 달 30만 원 모으기 도전 중', 1, 'PVXS'),
-    ('sample_jiwon', '알뜰지원', '장보기 전에 냉장고 사진부터 찍어요', 2, 'PVOS'),
-    ('sample_minho', '커피끊는민호', '카페값만 줄여도 적금 하나', 1, 'IEXT'),
-    ('sample_seoyeon', '도시락서연', '점심 도시락 1년째', 1, 'PVXT'),
-    ('sample_junho', '배달졸업준호', '배달앱 지운 지 50일', 3, 'IEOS'),
-    ('sample_hana', '가계부요정', '매일 밤 10분 가계부', 2, 'PEXS'),
+    (MAIN_USER, '모이데모', '사회초년생, 한 달 30만 원 모으기 도전 중', 1, 'PVX'),
+    ('sample_jiwon', '알뜰지원', '장보기 전에 냉장고 사진부터 찍어요', 2, 'PVO'),
+    ('sample_minho', '커피끊는민호', '카페값만 줄여도 적금 하나', 1, 'IEX'),
+    ('sample_seoyeon', '도시락서연', '점심 도시락 1년째', 1, 'PVX'),
+    ('sample_junho', '배달졸업준호', '배달앱 지운 지 50일', 3, 'IEO'),
+    ('sample_hana', '가계부요정', '매일 밤 10분 가계부', 2, 'PEX'),
 ]
 SAMPLE_SOURCE = '샘플 데이터(예시 값, 실제 통계 아님)'
-SAMPLE_SHOP_SUFFIX = ' (예시)'
+SAMPLE_SHOP_SUFFIX = ' (예시)'  # 예전 버전이 만든 예시 가게를 지울 때만 씀
 
 # 카테고리별 지출 패턴: (며칠마다, 최소, 최대, 충동 확률, 내용 예시)
 PATTERNS = {
@@ -63,9 +65,16 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--clear', action='store_true', help='샘플 데이터만 지우고 끝냅니다')
+        parser.add_argument('--clear-data', action='store_true',
+                            help='가격·가게·통계 샘플만 지웁니다 (collect_data 로 실제 데이터를 받은 뒤)')
 
     @transaction.atomic
     def handle(self, *args, **options):
+        if options['clear_data']:
+            counts = self.clear_data()
+            self.stdout.write(self.style.SUCCESS(
+                '외부 데이터 샘플을 지웠어요: ' + ', '.join(f'{label} {n}건' for label, n in counts.items())))
+            return
         self.clear()
         if options['clear']:
             self.stdout.write(self.style.SUCCESS('샘플 데이터를 지웠어요.'))
@@ -79,29 +88,36 @@ class Command(BaseCommand):
         users = self.make_users()
         self.make_expenses(users)
         challenges = self.make_challenges(users)
-        self.make_posts(users)
-        self.make_simulations(users[MAIN_USER])
+        challenges += self.make_rule_challenges(users)
         self.make_prices()
-        self.make_shops()
         self.make_stats()
 
         self.stdout.write(self.style.SUCCESS(
             f'샘플 데이터를 넣었어요: 사용자 {len(users)}명, 가계부 {Expense.objects.filter(user__in=users.values()).count()}건, '
-            f'챌린지 {len(challenges)}개, 게시글 {Post.objects.filter(author__in=users.values()).count()}개, '
-            f'상품 {Product.objects.filter(source_id__startswith="SAMPLE").count()}개, '
-            f'가게 {GoodPriceShop.objects.filter(name__endswith=SAMPLE_SHOP_SUFFIX).count()}곳'
+            f'챌린지 {len(challenges)}개, 모임 글 {ChallengePost.objects.filter(author__in=users.values()).count()}개, '
+            f'상품 {Product.objects.filter(source_id__startswith="SAMPLE").count()}개'
         ))
+        if not GoodPriceShop.objects.exists():
+            self.stdout.write('착한가격 가게가 비어 있어요. 실제 데이터 넣기: python -X utf8 manage.py loaddata good_price_shops')
         self.stdout.write(f'로그인: 아이디 {MAIN_USER} (비밀번호는 README 의 샘플 데이터 절 참고)')
 
     # ------------------------------------------------------------------ 지우기
     def clear(self):
-        # 사용자를 지우면 가계부·챌린지·글·댓글·시뮬레이션·MBTI 결과가 함께 지워짐
+        # 사용자를 지우면 가계부·챌린지·글·댓글·MBTI 결과가 함께 지워짐 (예전 버전이 만든 커뮤니티 글·시뮬레이션도)
         User.objects.filter(username__in=[u[0] for u in USERS]).delete()
-        Product.objects.filter(source_id__startswith='SAMPLE').delete()
-        Kind.objects.filter(code__startswith='SAMPLE', products__isnull=True).delete()
-        GoodPriceShop.objects.filter(name__endswith=SAMPLE_SHOP_SUFFIX).delete()
-        HouseholdSpending.objects.filter(source=SAMPLE_SOURCE).delete()
-        PriceIndex.objects.filter(item_code__startswith='SAMPLE').delete()
+        self.clear_data()
+
+    def clear_data(self):
+        """가격·가게·통계 샘플만 지웁니다. 실제 수집 데이터와 샘플 사용자는 그대로 둡니다."""
+        def deleted(queryset, model):
+            return queryset.delete()[1].get(model._meta.label, 0)
+        return {
+            '상품': deleted(Product.objects.filter(source_id__startswith='SAMPLE'), Product),  # 가격 요약도 함께 지워짐
+            '품목': deleted(Kind.objects.filter(code__startswith='SAMPLE', products__isnull=True), Kind),
+            '가게': deleted(GoodPriceShop.objects.filter(name__endswith=SAMPLE_SHOP_SUFFIX), GoodPriceShop),
+            '가계동향': deleted(HouseholdSpending.objects.filter(source=SAMPLE_SOURCE), HouseholdSpending),
+            '물가지수': deleted(PriceIndex.objects.filter(item_code__startswith='SAMPLE'), PriceIndex),
+        }
 
     # ------------------------------------------------------------------ 도우미
     def at(self, days_ago, hour=None):
@@ -182,7 +198,7 @@ class Command(BaseCommand):
              '매일 카페 지출을 인증해요.\n텀블러를 쓰거나 집에서 내려 마시면 칭찬 댓글!', -6, 14, 30000, '2주 동안 3만 원 이하', 10,
              [MAIN_USER, 'sample_seoyeon', 'sample_hana', 'sample_jiwon'], 5),
             ('sample_junho', '배달앱 없이 한 달', 'delivery', '배달 주문하지 않기',
-             '배달앱을 지우고 한 달 버티기. 직접 요리한 사진으로 인증해요.', -10, 30, 0, '배달 0회', None,
+             '배달앱을 지우고 한 달 버티기. 직접 요리한 사진으로 인증해요.', -10, 30, 0, '기간 동안 0회 이하', None,
              ['sample_minho', 'sample_seoyeon'], 4),
             ('sample_seoyeon', '점심 도시락 챌린지', 'eating_out', '점심 외식 대신 도시락',
              '주 3회 이상 도시락을 싸서 인증해요. 반찬 레시피 공유 환영!', -3, 21, 60000, '3주 외식비 6만 원 이하', 8,
@@ -193,22 +209,24 @@ class Command(BaseCommand):
             (MAIN_USER, '구독 서비스 정리하기', 'subscription', '안 쓰는 구독 해지',
              '안 쓰는 구독을 하나씩 해지하고 아낀 금액을 공유해요.', -40, 30, 20000, '월 구독료 2만 원 이하', 6,
              ['sample_hana', 'sample_minho'], 6),
-            ('sample_hana', '무지출 데이 주 2회', None, '하루 지출 0원 만들기',
-             '일주일에 이틀은 한 푼도 쓰지 않기. 무지출 데이에 한 일을 공유해요.', 1, 14, 0, '주 2회 무지출', None,
+            ('sample_hana', '무료 전시로 주말 보내기', 'culture', '돈 안 드는 문화생활 찾기',
+             '주말마다 무료 전시·공연·도서관 행사를 찾아가고 후기를 공유해요.', 1, 14, 10000, '2주 문화비 1만 원 이하', None,
              ['sample_jiwon', 'sample_junho'], 3),
         ]
         challenges = []
         for creator, title, cat, what, desc, start, days, amount, text, cap, members, likes in specs:
             start_on = self.today + timedelta(days=start)
             challenge = Challenge.objects.create(
-                creator=u[creator], title=title, category=self.cats.get(cat) if cat else None, what=what,
+                creator=u[creator], title=title, category=self.cats[cat], what=what,
                 description=desc, start_on=start_on, end_on=start_on + timedelta(days=days - 1),
                 target_amount=amount or None, target_text=text, max_members=cap,
+                **({} if amount else {'target_count': 0, 'target_count_unit': 'total'}),  # 금액 0 = 0회 목표 (배달)
             )
             self.backdate(challenge, max(-start, 0) + self.rng.randint(2, 6))
             for name in [creator, *members]:
                 Membership.objects.create(challenge=challenge, user=u[name])
             challenge.like_users.add(*self.rng.sample(list(u.values()), min(likes, len(u))))
+            self.make_logs(challenge)
             challenges.append(challenge)
 
         posts = {
@@ -246,39 +264,50 @@ class Command(BaseCommand):
                     ChallengeComment.objects.filter(pk=comment.pk).update(created_at=self.at(max(days_ago - 1, 0)))
         return challenges
 
-    # ------------------------------------------------------------------ 커뮤니티
-    def make_posts(self, users):
-        specs = [
-            ('sample_jiwon', '장보기 전에 냉장고 사진 찍기 추천해요', '마트에서 "집에 있었나?" 고민할 때 사진을 보면 돼요.\n중복 구매가 확 줄어서 한 달에 3만 원은 아낀 것 같아요.', 12, 2),
-            ('sample_hana', '가계부 3개월 써 보니 보이는 것들', '1. 카페·간식이 생각보다 커요\n2. 충동 소비는 주로 금요일 밤\n3. 고정비(구독·통신)부터 줄이는 게 제일 쉬워요', 9, 4),
-            ('sample_minho', '카페 대신 캡슐 커피, 1년 계산해 봤어요', '하루 한 잔 기준 카페 4,500원 vs 캡슐 700원.\n1년이면 약 138만 원 차이네요. 머신값 빼도 이득!', 7, 6),
-            (MAIN_USER, '사회초년생 첫 적금 추천 받아요', '월 30만 원씩 넣으려고 하는데 다들 어떻게 시작하셨나요?\n먼저 지출부터 줄이는 중이에요.', 5, 1),
-            ('sample_seoyeon', '도시락 반찬 일주일 9천 원 레시피', '멸치볶음, 계란말이, 시금치 무침, 어묵볶음.\n주말에 1시간 투자하면 평일 점심 해결!', 8, 9),
-            ('sample_junho', '배달앱 지운 지 50일 후기', '처음 2주가 제일 힘들었어요. 지금은 배달비 아까워서 못 시키겠어요.\n한 달 배달비가 15만 원 → 0원.', 11, 12),
-            ('sample_hana', '착한가격업소 가 보신 분?', '동네 착한가격 식당에서 김치찌개 6천 원에 먹었어요. 맛도 좋았어요!', 3, 15),
-            ('sample_jiwon', '편의점 1+1 진짜 이득일까?', '단가를 따져 보니 마트 묶음이 더 싼 경우가 많더라고요. 생필품 가격 비교 메뉴 꼭 써 보세요.', 4, 20),
-        ]
-        comments = ['오 좋은 팁이네요!', '저도 해 볼게요', '공감해요 ㅎㅎ', '저장해 둡니다', '덕분에 동기부여 됐어요', '혹시 더 자세히 알려 주실 수 있나요?']
-        everyone = list(users.values())
-        for author, title, content, likes, days_ago in specs:
-            post = Post.objects.create(author=users[author], title=title, content=content)
-            when = self.at(days_ago)
-            Post.objects.filter(pk=post.pk).update(created_at=when, updated_at=when)
-            post.like_users.add(*self.rng.sample(everyone, min(likes, len(everyone))))
-            for user in self.rng.sample([x for x in everyone if x.username != author], self.rng.randint(1, 4)):
-                comment = Comment.objects.create(post=post, author=user, content=self.rng.choice(comments))
-                Comment.objects.filter(pk=comment.pk).update(created_at=self.at(max(days_ago - 1, 0)))
+    def make_logs(self, challenge):
+        """멤버별 일일 기록: 시작일 ~ 오늘, 값은 각자의 가계부에서 계산하고 가끔 빠뜨림"""
+        last = min(self.today, challenge.end_on)
+        members = list(challenge.memberships.select_related('user'))
+        if last < challenge.start_on:
+            return
+        Membership.objects.filter(challenge=challenge).update(joined_at=self.at((self.today - challenge.start_on).days, 9))
+        logs = []
+        for member in members:
+            for offset in range((last - challenge.start_on).days + 1):
+                day = challenge.start_on + timedelta(days=offset)
+                if self.rng.random() >= 0.15:
+                    logs.append(ChallengeLog(challenge=challenge, user=member.user, date=day,
+                                             value=ledger_value(challenge, member.user, day)['value']))
+        ChallengeLog.objects.bulk_create(logs)
 
-    # ------------------------------------------------------------------ 시뮬레이션
-    def make_simulations(self, user):
-        start, end = self.today - timedelta(days=29), self.today
-        for title, cuts in [('카페·배달 줄이기', {'cafe': 0.5, 'delivery': 0.6}), ('외식 20% 줄이기', {'eating_out': 0.2})]:
-            simulation = Simulation.objects.create(user=user, title=title, start_on=start, end_on=end)
-            for code, rate in cuts.items():
-                past = sum(user.expenses.filter(category__code=code, spent_on__range=(start, end)).values_list('amount', flat=True))
-                if past:
-                    SimulationItem.objects.create(simulation=simulation, category=self.cats[code],
-                                                  past_amount=past, target_amount=round(past * (1 - rate), -2))
+    def make_rule_challenges(self, users):
+        """하루 규칙으로 성공을 판정하는 모임 3개와 멤버별 일일 기록"""
+        u = users
+        # (만든 사람, 제목, 카테고리, 규칙, 목표값, 시작(오늘 기준 일), 기간, 정원, 멤버)
+        specs = [
+            ('sample_minho', '3천 원 커피 탐험대', 'cafe', 'max_unit_price', 3000, -9, 14, 10,
+             [MAIN_USER, 'sample_hana', 'sample_jiwon']),
+            ('sample_junho', '배달 없는 날 2주', 'delivery', 'max_count', 0, -5, 14, 8,
+             ['sample_minho', 'sample_seoyeon']),
+            ('sample_seoyeon', '점심 만 원 클럽', 'eating_out', 'max_daily_amount', 10000, -12, 30, 12,
+             [MAIN_USER, 'sample_hana']),
+        ]
+        challenges = []
+        for creator, title, cat, rule_type, value, start, days, cap, members in specs:
+            start_on = self.today + timedelta(days=start)
+            text = rule_text(self.cats[cat].name, rule_type, value)
+            challenge = Challenge.objects.create(
+                creator=u[creator], title=title, category=self.cats[cat], what=text, target_text=text,
+                description=f'매일 성공 캘린더에 기록해요. 목표: {text}', start_on=start_on,
+                end_on=start_on + timedelta(days=days - 1), max_members=cap, rule_type=rule_type, rule_value=value,
+            )
+            self.backdate(challenge, -start + 1)
+            for name in [creator, *members]:
+                Membership.objects.create(challenge=challenge, user=u[name])
+            self.make_logs(challenge)
+            challenge.like_users.add(*self.rng.sample(list(u.values()), 3))
+            challenges.append(challenge)
+        return challenges
 
     # ------------------------------------------------------------------ 생필품 가격 (예시 값)
     def make_prices(self):
@@ -318,34 +347,6 @@ class Command(BaseCommand):
                         store_count=self.rng.randint(5, 40),
                     ))
         PriceSummary.objects.bulk_create(summaries)
-
-    # ------------------------------------------------------------------ 착한가격 가게 (예시 값)
-    def make_shops(self):
-        # 가게 화면의 기본 지역(대구·경북)을 많이 넣음
-        areas = [('대구광역시', '중구'), ('대구광역시', '수성구'), ('대구광역시', '북구'), ('경상북도', '구미시'),
-                 ('경상북도', '포항시'), ('경상북도', '경산시'), ('서울특별시', '마포구'), ('부산광역시', '부산진구')]
-        types = {
-            '한식': [('김치찌개', 6000, 8000), ('된장찌개', 6000, 7500), ('제육볶음', 7000, 9000), ('비빔밥', 6000, 8000)],
-            '중식': [('짜장면', 5000, 6500), ('짬뽕', 6000, 7500), ('볶음밥', 6000, 7500)],
-            '분식': [('김밥', 2500, 3500), ('떡볶이', 3500, 5000), ('라면', 3500, 4500)],
-            '경양식·일식': [('돈가스', 7000, 9000), ('우동', 5500, 7000)],
-            '이·미용': [('커트', 8000, 12000), ('염색', 20000, 30000)],
-            '세탁': [('와이셔츠', 1500, 2500), ('정장 한 벌', 6000, 8000)],
-        }
-        names = ['정다운', '행복', '엄마손', '골목', '시장', '든든', '착한', '한결']
-        menus = []
-        base_date = self.today.replace(day=1)
-        for i in range(40):
-            sido, sigungu = areas[i % len(areas)]
-            business = list(types)[i % len(types)]
-            label = {'한식': '식당', '중식': '반점', '분식': '분식', '경양식·일식': '돈가스', '이·미용': '미용실', '세탁': '세탁소'}[business]
-            shop = GoodPriceShop.objects.create(
-                name=f'{names[i % len(names)]} {label}{SAMPLE_SHOP_SUFFIX}', sido=sido, sigungu=sigungu,
-                business_type=business, address=f'{sido} {sigungu} 예시로 {i + 1}', base_date=base_date,
-            )
-            for order, (menu, low, high) in enumerate(self.rng.sample(types[business], min(3, len(types[business]))), start=1):
-                menus.append(ShopMenu(shop=shop, name=menu, price=round(self.rng.randint(low, high), -2), order=order))
-        ShopMenu.objects.bulk_create(menus)
 
     # ------------------------------------------------------------------ 가계동향·물가지수 (예시 값)
     def make_stats(self):

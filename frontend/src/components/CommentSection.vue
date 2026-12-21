@@ -6,15 +6,25 @@ import UserLink from './UserLink.vue'
 import UserAvatar from './UserAvatar.vue'
 import { relativeTime } from '@/utils/format'
 
-defineProps({ comments: { type: Array, default: () => [] } })
-const emit = defineEmits(['submit', 'delete'])
+const props = defineProps({
+  comments: { type: Array, default: () => [] },
+  // 부모가 @submit 으로 넘긴 등록 함수. 성공하면 true 를 돌려줌 (끝날 때까지 기다리려고 emit 대신 함수로 받음)
+  onSubmit: { type: Function, required: true },
+})
+const emit = defineEmits(['delete'])
 const auth = useAuthStore()
 const content = ref('')
+const sending = ref(false)
 
-function submit() {
-  if (!content.value.trim()) return
-  emit('submit', content.value.trim())
-  content.value = ''
+async function submit() {
+  const text = content.value.trim()
+  if (!text || sending.value) return
+  sending.value = true
+  try {
+    if (await props.onSubmit(text)) content.value = '' // 실패하면 입력을 남겨 다시 보낼 수 있게
+  } finally {
+    sending.value = false
+  }
 }
 </script>
 
@@ -25,10 +35,10 @@ function submit() {
     <form v-if="auth.isLoggedIn" class="comment-form mb-4" @submit.prevent="submit">
       <UserAvatar v-if="auth.user" :user="auth.user" :size="34" />
       <input v-model="content" class="form-control" maxlength="300" placeholder="따뜻한 응원이나 질문을 남겨 주세요" />
-      <button class="btn btn-moi text-nowrap" :disabled="!content.trim()">등록</button>
+      <button type="submit" class="btn btn-moi text-nowrap" :disabled="sending || !content.trim()">등록</button>
     </form>
     <p v-else class="small text-secondary mb-4">
-      댓글을 쓰려면 <RouterLink to="/login" class="fw-semibold">로그인</RouterLink>해 주세요.
+      댓글을 쓰려면 <RouterLink :to="{ name: 'login', query: { next: $route?.fullPath } }" class="fw-semibold">로그인</RouterLink>해 주세요.
     </p>
 
     <div v-for="c in comments" :key="c.id" class="comment">
@@ -37,7 +47,7 @@ function submit() {
         <div class="d-flex align-items-center gap-2">
           <UserLink :user="c.author" class="fw-semibold small text-reset" />
           <span class="small text-secondary">{{ relativeTime(c.created_at) }}</span>
-          <button v-if="auth.user?.id === c.author.id" class="btn btn-link btn-sm p-0 ms-auto text-secondary"
+          <button v-if="auth.user?.id === c.author.id" type="button" class="btn btn-link btn-sm p-0 ms-auto text-secondary"
                   @click="emit('delete', c.id)"><i class="bi bi-trash3"></i></button>
         </div>
         <p class="pre-wrap mb-0 mt-1">{{ c.content }}</p>

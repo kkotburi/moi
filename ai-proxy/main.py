@@ -3,7 +3,7 @@
 Django 만 서버 안(127.0.0.1)에서 이 서버를 부릅니다. AI 키는 여기 .env 에만 둡니다.
 - POST /mbti       가계부 기간 요약 → 소비 MBTI 유형 코드와 이유
 - POST /relevance  챌린지 정보 + 모임 글 → 관련 있는지와 이유
-- POST /chat       AI 소비 코치(Agent)의 한 단계: 대화 + 도구 목록 → 답 또는 도구 호출 요청
+- POST /chat       챌린지 추천 Agent의 한 단계: 대화 + 도구 목록 → 답 또는 도구 호출 요청
 - POST /embed      RAG 검색용 문장 임베딩
 - GET  /health     살아 있는지 확인
 

@@ -1,8 +1,7 @@
 import axios from 'axios'
 import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
-
-export const TOKEN_KEY = 'moi-token'
+import { readToken } from '@/utils/session'
 
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_BASE || '/api/v1',
@@ -10,7 +9,7 @@ const client = axios.create({
 
 // 로그인 토큰 자동 첨부
 client.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY)
+  const token = readToken()
   if (token) config.headers.Authorization = `Token ${token}`
   return config
 })

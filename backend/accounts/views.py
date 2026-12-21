@@ -1,17 +1,40 @@
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from dj_rest_auth.views import LoginView
 
-from common.throttles import LoginIPThrottle, LoginThrottle
+from allauth.account.adapter import get_adapter
+from django.core.exceptions import ValidationError as DjangoValidationError
+
+from common.throttles import AvailabilityThrottle, LoginIPThrottle, LoginThrottle, PasswordCheckThrottle
 
 from .serializers import ProfileSerializer, UserBriefSerializer
 
 User = get_user_model()
+
+
+def _wrong_password(request):
+    """본문의 password 가 내 비밀번호와 다르면 400 응답, 맞으면 None"""
+    password = request.data.get('password', '')
+    if isinstance(password, str) and request.user.check_password(password):
+        return None
+    return Response({'password': ['비밀번호가 맞지 않아요.']}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PasswordCheckView(APIView):
+    """비밀번호가 맞는지만 확인 (12/19 유저테스트 프로필 9): 맞으면 204, 틀리면 400.
+
+    설정 화면이 이 결과로 탈퇴 버튼을 켭니다. 실제 탈퇴도 비밀번호를 다시 확인합니다.
+    """
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [PasswordCheckThrottle]
+
+    def post(self, request):
+        return _wrong_password(request) or Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class WithdrawView(APIView):
@@ -19,11 +42,48 @@ class WithdrawView(APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request):
-        password = request.data.get('password', '')
-        if not request.user.check_password(password):
-            return Response({'password': ['비밀번호가 맞지 않아요.']}, status=status.HTTP_400_BAD_REQUEST)
+        wrong = _wrong_password(request)
+        if wrong:
+            return wrong
         request.user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _username_result(value):
+    if User.objects.filter(username__iexact=value).exists():  # 가입할 때와 같게 대소문자를 가리지 않음
+        return {'available': False, 'message': '이미 사용 중인 아이디예요.'}
+    try:
+        get_adapter().clean_username(value)  # 가입할 때와 같은 형식 검사
+    except DjangoValidationError as e:
+        return {'available': False, 'message': e.messages[0]}
+    return {'available': True, 'message': '사용할 수 있는 아이디예요.'}
+
+
+def _nickname_result(value):
+    if len(value) > 20:
+        return {'available': False, 'message': '닉네임은 20자까지 쓸 수 있어요.'}
+    if User.objects.filter(nickname=value).exists():
+        return {'available': False, 'message': '이미 사용 중인 닉네임이에요.'}
+    return {'available': True, 'message': '사용할 수 있는 닉네임이에요.'}
+
+
+@api_view(['GET'])
+@permission_classes([])
+@throttle_classes([AvailabilityThrottle])
+def availability(request):
+    """가입 전에 아이디·닉네임을 쓸 수 있는지 미리 확인 (12/19 회의 유저 5): ?username=&nickname=
+
+    보낸 것만 확인해서 {"username": {"available": bool, "message": "..."}} 처럼 돌려줍니다.
+    실제 가입(accounts/signup/)도 같은 검사를 다시 하므로 여기 결과는 안내용입니다.
+    """
+    result = {}
+    for field, check in (('username', _username_result), ('nickname', _nickname_result)):
+        if field in request.query_params:
+            value = request.query_params[field].strip()
+            result[field] = check(value) if value else {'available': False, 'message': '입력해 주세요.'}
+    if not result:
+        return Response({'detail': 'username 이나 nickname 을 보내 주세요.'}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(result)
 
 
 @api_view(['GET'])

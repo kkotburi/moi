@@ -205,6 +205,7 @@ main > div > h4.fw-bold,
   border-radius: 99px; padding: 0.35rem 0.85rem; font-size: 0.85rem; font-weight: 600;
 }
 .chip:hover { background: #f2f4f7; }
+.chip:disabled { opacity: 0.6; cursor: not-allowed; }
 .chip.active { background: var(--moi-navy); border-color: var(--moi-navy); color: #fff; }
 .search { position: relative; min-width: 220px; }
 .search i { position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: var(--moi-text-sub); }
@@ -216,3 +217,6 @@ main > div > h4.fw-bold,
   border: 1px solid var(--moi-border); background: #fff; color: #4e5968; font-weight: 600;
 }
 .like-btn.on { background: var(--moi-negative-soft); border-color: #f6c9ca; color: var(--moi-negative); }
+
+/* 입력 검사에서 걸린 칸 (utils/formCheck.js). 맞게 고치면 풀림 */
+.form-control[aria-invalid='true']:invalid, .form-select[aria-invalid='true']:invalid { border-color: var(--moi-negative); }

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -19,3 +20,30 @@ class Embedding(models.Model):
 
     def __str__(self):
         return f'{self.source_type}:{self.source_id}'
+
+
+class AgentRun(models.Model):
+    """AI Agent 실행 기록 (본인만 조회). 입력·Tool 호출 단계·출력·토큰 사용량·상태를 남깁니다."""
+    KIND_CHALLENGE = 'challenge_recommendation'
+    KIND_CHOICES = [(KIND_CHALLENGE, '챌린지 추천')]
+    STATUS_OK = 'ok'
+    STATUS_FALLBACK = 'fallback'        # AI 실패·형식 오류 → 규칙 기반 결과
+    STATUS_INSUFFICIENT = 'insufficient'  # 기록이 적어 AI 를 부르지 않음
+    STATUS_ERROR = 'error'
+    STATUS_CHOICES = [(STATUS_OK, '성공'), (STATUS_FALLBACK, 'AI 실패 대체'),
+                      (STATUS_INSUFFICIENT, '기록 부족'), (STATUS_ERROR, '오류')]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='agent_runs')
+    kind = models.CharField(max_length=30, choices=KIND_CHOICES)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+    input = models.JSONField(default=dict)
+    steps = models.JSONField(default=list)
+    output = models.JSONField(default=dict)
+    usage = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ('-created_at', '-id')
+
+    def __str__(self):
+        return f'{self.user_id}:{self.kind}:{self.status}'

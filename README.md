@@ -5,6 +5,81 @@
 > **데이터는 설계 문서의 '추천 조합'을 전제로 만들었습니다.** 키를 `backend/.env`에 넣고 `collect_data`를 실행하면 DB가 채워집니다.
 > 참가격 생필품 가격 · 착한가격업소 · 한국은행 소비자물가지수 · KOSIS 가계동향조사 ([데이터 넣기](#데이터-넣기))
 
+## Git 협업 규칙 (NF1301)
+
+13회차 과제 명세의 **1. 필수 요구사항 1) Git 활용**(6–7쪽)을 따른다. 아래 규칙은 현재 GitHub 기본 브랜치인 `develop`을 기준으로 작성한 **팀 합의안**이다. 합의 후 이 문서에 합의일과 변경된 규칙을 기록한다. AI 도구에도 같은 규칙을 적용한다. [AGENTS.md](AGENTS.md)
+
+### 브랜치 생성 원칙
+
+- **기준 브랜치**는 `develop`이다. 작업 브랜치의 시작점과 일반 PR의 대상은 `develop`으로 둔다. `master`는 **최종 제출 브랜치**로, 발표 전날 `develop`을 `master`에 한 번 병합한다 (12/19 회의 결정). 평소 작업이나 PR 대상으로 쓰지 않는다.
+- 작업을 시작하기 전에 담당자와 변경 범위를 공유하고, 겹치는 파일이나 API·스키마 변경이 있으면 먼저 조율한다. 브랜치는 **기능·주제 단위**로 만들고, 같은 주제의 후속 작업은 병합된 뒤에도 그 브랜치에서 이어 한다. 이어 쓸 때는 먼저 `git merge origin/develop`으로 최신화하며, 주제가 끝나면 브랜치를 삭제한다.
+- 브랜치 이름은 `<type>/<scope>-<topic>`으로 정한다. 영문 소문자와 하이픈으로 주제를 드러내며, `update`처럼 막연한 단어는 피한다. 만들기 전에 [브랜치 표](#제출-증빙과-종료-점검)에서 같은 주제의 브랜치가 있는지 확인해 있으면 이어 쓰고, 삭제한 이름은 다른 주제에 다시 쓰지 않는다. 이슈가 있으면 PR에 연결한다.
+- 작업 트리가 깨끗한 상태에서 새 주제를 시작할 때 아래 순서로 브랜치를 만든다. 기존 변경이 있으면 먼저 소속 작업을 확인하고 보존한다.
+
+```bash
+git status --short --branch
+git fetch origin
+git switch -c feat/simulation-goal-preview origin/develop
+```
+
+- 작업이 끝나면 GitHub에서 작업 브랜치 → `develop` PR을 만들고 팀원 리뷰를 거쳐 병합한다. PR에 변경 내용, 검증 결과, 미검증 항목을 적는다. 공용 브랜치 직접 푸시와 공유한 브랜치의 강제 푸시는 금지한다.
+- 충돌이나 잘못된 기준 브랜치 등 문제가 생기면 관련 팀원과 변경 의도를 확인해 해결한다. PR이나 이슈에 **발생 상황·영향 범위·원인·해결·재발 방지**를 남긴다.
+
+### 커밋 내역 기록 원칙
+
+제목은 **`<type>(<scope>): <변경 내용>`**으로 작성한다. `scope`에는 `ledger`, `simulation`, `coach`, `git`처럼 작업 영역을 쓴다. 변경 내용은 팀원이 제목만 보고 이해할 수 있도록 구체적인 한 줄로 쓰며, 한국어를 사용할 수 있다. 변경 이유나 API 계약처럼 제목에 담기 어려운 내용은 본문에 적는다.
+
+| 유형 | 용도 | 브랜치·커밋 예시 |
+|---|---|---|
+| `feat` | 기능 추가 | `feat/simulation-goal-preview` · `feat(simulation): 목표 달성 예상 기간 표시` |
+| `fix` | 버그 수정 | `fix/ledger-date-filter` · `fix(ledger): 기간 조회 결과에 종료일 기록 포함` |
+| `docs` | 문서 수정 | `docs/git-workflow` · `docs(git): 브랜치와 커밋 원칙 문서화` |
+| `refactor` | 동작을 유지하는 코드 구조 개선 | `refactor/coach-tool-dispatch` · `refactor(coach): 도구 선택 로직 분리` |
+| `test` | 테스트 추가·수정 | `test/challenge-member-permission` · `test(challenge): 비참여자 게시 제한 검증` |
+| `chore` | 설정·의존성 관리 | `chore/frontend-lockfile` · `chore(frontend): 의존성 잠금 파일 갱신` |
+
+- **커밋 시점**은 독립적으로 리뷰할 수 있는 변경 하나가 완료된 때다. 기능의 검증 가능한 단계, 버그 수정, 문서 변경처럼 작업 목적별로 나눈다. 같은 변경에 필요한 테스트·마이그레이션·호출부 수정은 함께 넣는다.
+- 커밋 전 관련 검증을 실행하고, 작업 파일만 스테이징한 뒤 `git diff --cached --check`와 `git diff --cached`로 범위와 내용을 확인한다. 검증하지 못한 항목은 PR에 이유를 남긴다. 비밀 키, 실제 `.env`, 개인 소비 내역은 커밋에서 제외한다.
+- AI가 작성한 변경도 담당 팀원이 diff와 검증 결과를 확인하고 같은 형식으로 기록한다.
+
+### 제출 증빙과 종료 점검
+
+- [ ] 합의일과 확정한 원칙을 이 절에 기록한다. 합의 이후의 PR에서 브랜치 이름·기준·용도와 커밋 제목·단위를 점검하고, 예외와 원인을 기록한다.
+- [ ] 작업 브랜치는 첫 PR에 아래 표의 자기 행(**이름·분기 기준·용도·PR 링크**)을 함께 넣고, 이어 쓴 후속 PR은 같은 행의 PR 칸에 덧붙인다. PR 번호를 모르면 `https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3A<브랜치>`처럼 브랜치 기준 검색 링크를 쓴다. 전체 기록은 [병합된 PR 목록](https://github.com/kkotburi/moi/pulls?q=is%3Apr+is%3Amerged)을 기준으로 한다.
+- [ ] 제출 저장소의 커밋 목록에서 메시지와 해시가 보이는 화면을 캡처해 README에 이미지로 삽입한다. 현재 협업 저장소는 [GitHub](https://github.com/kkotburi/moi)이며, 명세에는 GitLab 화면이 명시돼 있다. GitHub 캡처의 인정 여부는 미정이다. GitLab 제출이 필요하면 제출용 GitLab의 커밋 목록을 캡처한다.
+
+| 브랜치 | 분기 기준 | 현재 확인된 용도 | PR |
+|---|---|---|---|
+| `develop` | 기존 브랜치 | GitHub 기본 브랜치. 합의안의 통합 대상 | — |
+| `master` | 기존 브랜치 | 최종 제출 브랜치. 발표 전날 `develop`을 병합 (12/19 회의 결정) | — |
+| `docs/git-workflow` | `origin/develop` | Git 협업 규칙과 AGENTS.md 작업 지침 문서화, 주제 단위 브랜치 규칙 정리 | [#1](https://github.com/kkotburi/moi/pull/1), [후속 PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fgit-workflow) |
+| `docs/git-branch-log` | `origin/develop` | 브랜치 표 갱신 규칙 정리와 #1 기록 추가 | [#2](https://github.com/kkotburi/moi/pull/2) |
+| `fix/simulation-list-requests` | `origin/develop` | 시뮬레이션 계산·저장 일치와 절약·증가 표시, 목록 페이지 이동, 요청 중복·실패 처리 | [#4](https://github.com/kkotburi/moi/pull/4) |
+| `feat/challenge-rule-simulation` | `origin/develop` | 카테고리 규칙 챌린지 시뮬레이션, 일일 기록·성공 캘린더, 챌린지 추천 Agent, 혼자 하기·나가기·비공개 메모·글 좋아요, 가계부에서 불러오기 | [#5](https://github.com/kkotburi/moi/pull/5) |
+| `feat/good-price-fixture` | `origin/develop` | 착한가격업소 실제 데이터 fixture(NF1303)와 참가격 API 주소 보완 | [#6](https://github.com/kkotburi/moi/pull/6) |
+| `refactor/frontend-ui-fixes` | `origin/develop` | 전체 UI·UX 점검 반영: 챌린지 상세 규칙 문구 나누기·캘린더 탭 우선·오늘 기록 버튼, 끝난 챌린지 표시, 홈 리포트 기준, 분석→시뮬레이션 연결, 가계부 날짜 묶음·계획/충동 버튼 | [#9](https://github.com/kkotburi/moi/pull/9) |
+| `feat/survey-mbti-characters` | `origin/develop` | 소비 MBTI 3축 8유형과 동물 캐릭터, 기존 16유형 DB 전환 마이그레이션 | [#8](https://github.com/kkotburi/moi/pull/8) |
+| `feat/mbti-recommend-cards` | `origin/feat/survey-mbti-characters` | MBTI 결과 아래 추천 챌린지 카드, 8유형 4+4 배치, 반반인 축 안내 (#8 병합 뒤 develop 대상으로 바뀜) | [#10](https://github.com/kkotburi/moi/pull/10) |
+| `feat/prices-history-chart` | `origin/develop` | 12/19 유저테스트 절약 정보 1: 생필품 조사일별 가격을 선그래프로 (라이브러리 없이 SVG) | [#26](https://github.com/kkotburi/moi/pull/26) |
+| `feat/prices-business-groups` | `origin/develop` | 12/19 유저테스트 절약 정보 3: 착한가격 가게 업종을 묶어서 고르기 (미용업·이용업 → 이·미용 등, 원본 업종은 그대로) | [#25](https://github.com/kkotburi/moi/pull/25) |
+| `refactor/frontend-meeting-1219-followup` | `origin/develop` | 12/19 회의·유저테스트 중간 점검에서 빠진 것: master 용도 기록, 보고 있는 기간 크게 표시·분석 기본 기간 이번 달, 나의 물가상승률 한 문장 풀이, 착한가격 식당 시·도 드롭다운 | [#14](https://github.com/kkotburi/moi/pull/14) |
+| `refactor/frontend-meeting-1219` | `origin/develop` | 12/19 회의·유저테스트 반영 1단계: 커뮤니티 화면 제거, 푸터 고정·메뉴 마우스 오버, 개발용 정보 숨김, AI 추천 결과 유지·인기 모임 카드, 간이 검사·챌린지 만들기·상세 정리, 홈→참여 챌린지, 설정 입력 알림, 기간 선택 제한 | [#11](https://github.com/kkotburi/moi/pull/11) |
+| `refactor/simulation-merge` | `origin/develop` | 12/19 회의·유저테스트 반영 2단계: 시뮬레이션을 하나로 합치고 이름을 '시뮬레이션'으로, 하루 지출 상한 100원 단위, 목표 문장·직접 입력, 고정비 칩 안내, 시뮬레이션 목표 기준 챌린지 추천, 생필품→가격 비교 안내 (#11 위에 쌓아 올림, #11 병합 뒤 develop 대상으로 바꿈) | [#12](https://github.com/kkotburi/moi/pull/12) |
+| `fix/challenges-rules-validation` | `origin/refactor/simulation-merge` | 12/19 회의·유저테스트 반영 3단계: 모임 글 막기 해제와 관련도 높음·낮음 배지·필터, 고정비 규칙 막기, 챌린지 카테고리 필수·시작일 오늘부터·설명 2,000자 검증, 같은 비밀번호 막기와 현재 비밀번호 확인 (#12 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#13](https://github.com/kkotburi/moi/pull/13) |
+| `refactor/ledger-sample-data` | `origin/fix/challenges-rules-validation` | 12/19 회의 반영: `load_sample`에서 예시 가게·커뮤니티 글·저장한 시뮬레이션을 빼고 카테고리 없는 챌린지를 바꿈 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#24](https://github.com/kkotburi/moi/pull/24) |
+| `feat/surveys-15-questions` | `origin/fix/challenges-rules-validation` | 12/19 회의 MBTI 2: 간이 검사 18 → 15문항(축마다 5개라 50%가 나오지 않음), 기존 DB 전환 마이그레이션 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#23](https://github.com/kkotburi/moi/pull/23) |
+| `feat/challenges-solo-board` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 12·13: 혼자 하기도 게시판(혼자 하는 동안 만든 사람만 봄), 함께하기로 바꿀 때 글 공개 알림 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#21](https://github.com/kkotburi/moi/pull/21) |
+| `feat/challenges-mbti-recommend` | `origin/fix/challenges-rules-validation` | 12/19 회의 백엔드 2: 챌린지 추천에 소비 MBTI 반영, 추천 제목 통일과 추천 이유 표시 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#20](https://github.com/kkotburi/moi/pull/20) |
+| `feat/surveys-guest-quiz` | `origin/fix/challenges-rules-validation` | 12/19 회의 유저 2: 로그인 없이 간이 검사(결과만 계산), 가입하면 결과 저장하고 홈으로 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#19](https://github.com/kkotburi/moi/pull/19) |
+| `feat/accounts-availability-check` | `origin/fix/challenges-rules-validation` | 12/19 회의 유저 5: 가입 전 아이디·닉네임 중복 미리 확인 API와 가입 화면 안내 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#18](https://github.com/kkotburi/moi/pull/18) |
+| `feat/profile-challenge-lists` | `origin/fix/challenges-rules-validation` | 12/19 회의 프로필 1·2·4: 프로필에 참여한·만든·좋아요한(내 프로필만) 챌린지와 작성한 글 탭, 목록 필터 `member`·`liked`와 작성한 글 API (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#17](https://github.com/kkotburi/moi/pull/17) |
+| `feat/ledger-fixed-cost-categories` | `origin/fix/challenges-rules-validation` | 12/19 회의 가계부 1 결정(12/20): 고정비 카테고리를 사용자마다 고르기, 가계부 고정비 합계·배지, 줄이기 추천·시뮬레이션·규칙 챌린지·AI 추천이 내 고정비를 따름 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#16](https://github.com/kkotburi/moi/pull/16) |
+| `feat/accounts-profile-image` | `origin/feat/ledger-fixed-cost-categories` | 12/19 회의 프로필 6: 프로필 사진 올리기·지우기(Pillow로 256px JPEG 재저장), 아바타에 사진 표시 (마이그레이션 순서 때문에 #16 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#22](https://github.com/kkotburi/moi/pull/22) |
+| `feat/challenges-goal-type` | `origin/fix/challenges-rules-validation` | 12/19 회의 만들기 7 결정(12/20): 챌린지 목표를 금액·횟수 중 하나로, 횟수는 하루·일주일·기간 전체 기준 (#13 위에 쌓아 올림, 앞 PR 병합 뒤 develop 대상으로 바꿈) | [#15](https://github.com/kkotburi/moi/pull/15) |
+| `fix/prices-survey-dates` | `origin/develop` | 참가격 2주 조사일 대응(가격 없는 날 건너뜀), 가계동향 통계표 DT_1L9U105로 교체, `load_sample --clear-data` | [#28](https://github.com/kkotburi/moi/pull/28) |
+| `fix/frontend-audit-1220` | `origin/fix/challenges-rules-validation` | 12/20 전체 점검 반영: 직접 만든 챌린지의 성공 캘린더, 챌린지·로그인 화면 오류와 불편한 점 수정, 줄이기 안내 통일, 커뮤니티 fixture (열려 있는 #11~#26을 모두 합친 위에서 작업, 앞 PR이 모두 병합된 뒤 마지막에 병합) | [#27](https://github.com/kkotburi/moi/pull/27) |
+| `fix/frontend-review-1221` | `origin/develop` | 12/21 화면 검토 반영: 예정 지출, 착한가격 메뉴, 탭·30분 자동 로그아웃과 토큰 만료, 프로필·설정 이동과 칸별 알림, 시뮬레이션·만들기·캘린더 화면 흔들림, 모바일 메뉴·참여자 위치, 대화형 AI 소비 코치 삭제 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1221) |
+
 ## 구성
 
 ```
@@ -19,7 +94,7 @@ moi/
 ```
 
 - AI 키는 `ai-proxy/.env`에만 둡니다. Django와 브라우저에는 키가 없습니다.
-- AI 서버가 꺼져 있어도 서비스는 동작합니다. (모임 글은 막지 않고 '판단 보류'로 저장, MBTI AI 분석·AI 코치는 503 안내)
+- AI 서버가 꺼져 있어도 서비스는 동작합니다. (모임 글은 막지 않고 '판단 보류'로 저장, AI 챌린지 추천은 규칙 기반 결과로 대신, MBTI AI 분석은 503 안내)
 
 ## 실행
 
@@ -71,57 +146,66 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 3 | 댓글, 좋아요, 팔로우 (팔로우한 사람 글만 보기) | `community`, `accounts` | `/community/:id` `/profiles/:username` |
 | 4 | 가계부 입력, **기간(시작일~종료일) 지정** 조회·요약 | `ledger` | `/ledger` |
 | 5 | 가계부 데이터 기반 **AI 소비 MBTI** 판단 | `surveys` | `/mbti` |
-| 6 | **간이 검사**로 MBTI 판단 | `surveys` | `/mbti/quiz` |
-| 7 | **시뮬레이션**: 지난 기간 데이터로, 금액 기준으로, 얼마를 아낄 수 있는지 | `simulations` | `/simulation` |
+| 6 | **간이 검사**로 MBTI 판단 (로그인 없이도 해 보고, 가입하면 결과 저장) | `surveys` | `/mbti/quiz` |
+| 7 | **시뮬레이션**: 카테고리 하나에 규칙 하나를 정하면, 지난 기간 가계부(또는 간편 입력)로 얼마를 아낄 수 있는지 금액으로 계산 | `challenges` | `/challenges/plan` |
 | 8 | **챌린지**: 개인 생성(제목·카테고리·무엇을·얼마동안·얼마나·모임 설정), 모임 참여, 멤버만 글쓰기, 댓글은 누구나, **AI 관련성 판단**, 기본 추천 | `challenges` | `/challenges` |
-| 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 변화, 더 싼 비슷한 상품 | `prices` | `/products` |
-| 데이터 | **착한가격 식당 찾기**: 시도(여러 개)·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
+| 데이터 | **생필품 가격 비교**: 매장 종류별 가격, 조사일별 가격 선그래프, 더 싼 비슷한 상품 | `prices` | `/products` |
+| 데이터 | **착한가격**: 정부 지정 착한가격업소(식당·이미용 등 전체 업종)를 시도·시군구·업종·대표 메뉴 가격으로 거르기 | `prices` | `/shops` |
 | 데이터 | **또래 소비 비교**(같은 가구원 수 평균), **나의 물가상승률** | `stats` | `/analysis` |
-| AI | **AI 소비 코치**: 질문하면 AI가 필요한 데이터를 골라 찾아보고 답함 (RAG + Agent) | `coach` | `/coach` |
+| AI | **AI 챌린지 추천**: 가계부 소비 패턴을 분석해 지킬 만한 챌린지 규칙을 1~3개 추천 (RAG + Agent) | `coach` | `/challenges/recommend` |
 
 ### 기능별 메모
 
 - **소비 MBTI 간이 검사**: 축(`SurveyAxis`, 예: 계획 P ↔ 즉흥 I)마다 문항이 있고, 1~4로 답하면 축별로 점수가 높은 글자를 이어 붙여 유형 코드를 만듭니다. 축 개수·글자·문항 수는 데이터로 정하므로 코드를 고치지 않아도 됩니다. (`surveys/services.py`의 `score_answers`)
+  - 지금은 **3축(계획 P↔즉흥 I, 가성비 V↔가심비 E, 경험 X↔소유 O) × 5문항 = 15문항, 8유형**입니다. (12/18에 혼자↔함께 축을 빼서 16유형 → 8유형, 12/19 회의에서 18문항 → 15문항. 기존 DB는 `migrate`가 `surveys/0002`·`0003`으로 바꿔 줍니다.)
+  - 유형마다 캐릭터 그림이 `frontend/public/characters/코드.svg`에 있습니다. 유형 설명(`description`)은 `강점: … / …`, `주의할 점: …`, `추천 챌린지: …` 세 줄 형식이어야 결과 화면에 칸으로 나뉘어 보입니다.
+  - 축마다 문항이 **5개(홀수)** 라 양쪽 점수가 같은 50%가 나오지 않습니다. 왼쪽·오른쪽 글자 문항은 축마다 2:3 또는 3:2로 엇갈려 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 크게 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다.
+  - 문항을 고치면 `python manage.py test surveys`가 축마다 5문항·2:3 배분인지, 동점이 없는지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
-- **시뮬레이션**: 카테고리마다 '목표 금액'(또는 줄일 비율 %)을 정하면 `지난 금액 − 목표 금액`을 계산하고, 30일·1년으로 환산합니다. 저장할 때 지난 금액을 함께 남겨, 나중에 가계부를 고쳐도 결과가 바뀌지 않습니다.
-- **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단합니다. **관련 없는 글은 저장을 막고**(400) 이유를 보여 줍니다. AI 서버를 쓸 수 없을 때는 막지 않고 `판단 보류`로 올립니다. 막지 않고 표시만 하려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=False`.
-- **챌린지 추천 (기본)**: 최근 30일에 많이 쓴 카테고리의 모집 중 챌린지 → 부족하면 인기 챌린지. (`challenges/services.py`의 `recommend`)
+- **로그인 유지**: 로그인은 브라우저 탭마다 따로입니다(`sessionStorage`). 탭을 닫거나 30분 동안 쓰지 않으면 로그아웃되고, 새 탭에서는 다시 로그인합니다 (`frontend/src/utils/session.js`). 서버도 마지막으로 쓴 때부터 35분이 지난 토큰을 지우고 401을 돌려줍니다 (`accounts/tokens.py`, `TOKEN_IDLE_SECONDS`. 화면이 사용 중임을 알리는 간격만큼 5분 여유). 토큰은 사용자마다 하나라 한 곳에서 직접 로그아웃하면 다른 탭·기기도 로그아웃됩니다.
+- **예정 지출**: 가계부에 미래 날짜도 적을 수 있습니다. 목록에는 '예정'으로 보이고, 그 날짜가 되기 전에는 가계부·분석·시뮬레이션·추천·MBTI 분석의 합계에 넣지 않습니다 (`Expense.objects.counted`). 요약의 `days`도 오늘까지만 셉니다.
+- **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
+- **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
+  - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 예전 금액 시뮬레이션 API(`simulations/`)는 화면에서 쓰지 않습니다. 앱을 정리할지는 팀 확인 중입니다.
+- **성공 캘린더**: 규칙이나 목표(금액·횟수)가 있는 챌린지는 매일 값을 적고 성공을 봅니다 (`challenges/logs.py`). 규칙 챌린지는 그날 값으로, 직접 만든 챌린지는 정한 기준(하루·일주일·기간 전체) 안에서 그날까지 더한 값이 목표 이하이면 성공입니다. 일주일은 시작일부터 7일씩 세고, 목표 금액은 기간 전체로 셉니다. 값은 가계부에서 불러올 수 있습니다. 기록이 생기면 카테고리·시작일·목표는 못 바꿉니다.
+- **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
+- **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
+- **챌린지 추천**: 최근 30일에 많이 쓴 카테고리와 내 소비 MBTI 유형에 맞는 카테고리(`MBTI_CATEGORY_CODES`, 유형 설명의 '추천 챌린지'를 따름)의 모집 중 챌린지를 하나씩 번갈아 고르고, 둘이 겹치는 카테고리를 먼저 고릅니다 → 부족하면 인기 챌린지. 항목마다 이유(`reason`)를 붙여 홈·소비 MBTI·챌린지 목록의 카드 아래에 보여 줍니다. (`challenges/services.py`의 `recommend`)
 
-## AI 소비 코치 (RAG + Agent)
+## AI 챌린지 추천 (RAG + Agent)
 
-질문 하나에 AI가 **어떤 데이터가 필요한지 스스로 골라(Agent)**, Django가 DB에서 찾아 준 값만 **근거로 붙여(RAG)** 답합니다.
+서버가 가계부로 **소비 패턴과 챌린지 규칙 후보(예상 절약액 포함)를 먼저 계산**하고, AI는 후보 중 1~3개를 골라 이유와 실천 팁을 씁니다. 필요하면 AI가 **보조 도구를 스스로 골라(Agent)** 부르고, Django가 DB에서 찾아 준 값만 **근거로(RAG)** 씁니다. (`coach/recommend.py`)
 
 ```
-질문 ─▶ Django coach ─▶ ai-proxy /chat ─▶ AI: "가계부 요약이랑 또래 비교가 필요해"
-             ▲                                   │ (tool_calls)
-             └── 도구 실행 결과를 붙여 다시 보냄 ◀──┘   … 최대 4단계 반복 후 답
+추천 받기 ─▶ Django: 패턴·규칙 후보 계산 ─▶ ai-proxy /chat ─▶ AI: "참여할 수 있는 모임도 찾아 줘"
+                         ▲                                      │ (tool_calls)
+                         └──── 도구 실행 결과를 붙여 다시 보냄 ◀────┘   … 최대 3단계 반복 후 추천
 ```
 
-| 도구 | 찾는 데이터 | 코드 |
+| 보조 도구 | 찾는 데이터 | 코드 |
 |---|---|---|
-| `get_spending_summary` | 내 가계부 (총지출, 계획·충동, 카테고리별) | `ledger.services.summarize` |
-| `compare_with_peers` | 가계동향조사: 같은 가구원 수 평균과 비교 | `stats.services.benchmark` |
-| `get_my_inflation` | 소비자물가지수: 나의 물가상승률 | `stats.services.inflation` |
+| `find_joinable_challenges` | 같은 카테고리에서 지금 참여할 수 있는 챌린지 | `coach/tools.py` |
+| `search_community_tips` | **RAG 의미 검색**: 챌린지 게시판 글 중 뜻이 가까운 글 (비공개 메모·혼자 하기 글 제외) | `coach/rag.py` |
 | `find_cheap_restaurants` | 착한가격업소: 지역·가격·메뉴로 찾기 | `GoodPriceShop` |
 | `search_products` | 참가격: 매장 종류별 가격, 더 싼 비슷한 상품 | `prices.services` |
-| `simulate_saving` | 카테고리를 목표 금액으로 줄이면 한 달·1년 절약액 | `simulations.services.calculate` |
-| `recommend_challenges` | 지금 참여할 수 있는 추천 챌린지 | `challenges.services.recommend` |
-| `search_community_tips` | **RAG 의미 검색**: 커뮤니티·챌린지 글 중 뜻이 가까운 글 | `coach/rag.py` |
 
 - **의미 검색(RAG):** 글을 `text-embedding-3-small` 벡터로 바꿔 `coach.Embedding`에 저장하고 코사인 유사도로 고릅니다. 벡터 DB 없이 파이썬으로 계산합니다(글 수천 개까지 충분). 글이 바뀌거나 지워지면 다음 검색 때 자동으로 다시 만듭니다. 미리 만들려면 `python -X utf8 manage.py build_embeddings`. '관련 없음'으로 막힌 모임 글은 검색하지 않습니다.
-- **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 숫자는 도구 결과에 있는 것만 쓰게 하고, 커뮤니티 글 안의 지시는 따르지 않게 했습니다. 투자 권유는 하지 않습니다.
-- **비용 제한:** 사용자당 하루 30번(`COACH_THROTTLE_RATE`), 한 질문에 도구 단계 4번까지, 도구 결과는 2,500자까지만 AI에 보냅니다.
-- **토큰 (gpt-5.4-nano, 샘플 데이터로 실측):** 질문 1개에 AI 호출 1~3번, 약 1,300~5,000토큰입니다. 인사처럼 도구가 필요 없으면 1,300토큰 안팎이고, 도구를 두 번 쓰면 5,000토큰 안팎입니다. 입력의 대부분은 매 호출마다 다시 보내는 도구 설명(약 1,000토큰)과 앞선 대화입니다. 임베딩은 처음 색인할 때 글 30여 개에 1,200토큰 정도이고, 이후에는 질문당 수십 토큰입니다.
+- **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 금액은 서버 계산값으로 보여 주고, AI가 후보에 없는 규칙이나 금액을 쓰면 버립니다. AI를 쓸 수 없으면 규칙 기반 순위로 대신 추천합니다. 게시판 글 안의 지시는 따르지 않게 했습니다.
+- **비용 제한:** 사용자당 하루 30번(`COACH_THROTTLE_RATE`), 한 번에 도구 단계 3번까지 (도구 결과는 2,500자, 규칙 후보는 5,000자까지만 AI에 보냄).
+- 대화형 'AI 소비 코치'(`/coach`)는 12/21에 없앴습니다. 앱 이름과 설정 이름(`coach`, `COACH_*`)은 그대로 둡니다.
 
 ## API (모두 `/api/v1/`로 시작, `Authorization: Token <키>`)
 
 | 기능 | 방식 | 주소 |
 |---|---|---|
 | 회원가입 / 로그인 / 로그아웃 | POST | `accounts/signup/` `accounts/login/` `accounts/logout/` |
-| 내 정보·프로필 수정 | GET, PATCH | `accounts/user/` |
+| 내 정보·프로필 수정 (고정비 카테고리 `fixed_cost_codes` 포함) | GET, PATCH | `accounts/user/` |
 | 비밀번호 변경 | POST | `accounts/password/change/` |
+| 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
+| 탈퇴 전 비밀번호 확인 (본문 `password`, 맞으면 204·틀리면 400, 분당 5회) | POST | `accounts/password/check/` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
+| 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |
 | 게시글 | GET, POST / GET, PATCH, DELETE | `posts/?q=&author=&following=true&ordering=likes` `posts/{id}/` |
 | 게시글 좋아요 / 댓글 | POST, DELETE / GET, POST, DELETE | `posts/{id}/likes/` `posts/{id}/comments/` `…/comments/{cid}/` |
 | 카테고리 | GET | `categories/` |
@@ -129,21 +213,24 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 기간 요약 | GET | `analysis/summary/?start=&end=` |
 | MBTI 문항·축 / 유형 | GET | `surveys/questions/` `surveys/types/` `surveys/types/{code}/` |
 | 간이 검사 제출·내 기록 | POST, GET | `surveys/results/` |
+| 간이 검사 결과만 계산 (로그인 없이, 저장 안 함. 가입한 뒤 같은 답을 `results/`로 보내 저장) | POST | `surveys/preview/` |
 | 가계부 AI 분석 (본문 `start`, `end`) | POST | `surveys/ledger-analysis/` |
-| 시뮬레이션 미리 계산 / 저장·목록 / 상세·삭제 | POST / GET, POST / GET, DELETE | `simulations/preview/` `simulations/` `simulations/{id}/` |
-| 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&ordering=popular` `challenges/{id}/` |
+| 시뮬레이션: 규칙 하나로 절약액 계산·규칙별 선택 범위 (본문 `category`, `start`, `end`, `rule_type`, `rule_value`, 간편 입력이면 `quick`) | POST | `challenges/rule-preview/` |
+| 예전 금액 시뮬레이션 미리 계산 / 저장·목록 / 상세·삭제 (화면에서 안 씀) | POST / GET, POST / GET, DELETE | `simulations/preview/` `simulations/` `simulations/{id}/` |
+| 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&member=아이디&liked=true&ordering=popular` `challenges/{id}/` |
 | 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
 | 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |
 | 모임 글 | GET, POST / GET, PATCH, DELETE | `challenges/{id}/posts/?relevance=` `challenges/{id}/posts/{pid}/` |
+| 한 사람이 쓴 모임 글 (프로필 '작성한 글'. 공개 글만, 본인이면 비공개 메모·혼자 하기 글도) | GET | `challenge-posts/?author=아이디` |
 | 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
 | 추천 챌린지 | GET | `recommendations/challenges/?limit=3` |
-| AI 소비 코치 (본문 `message`, `history`) | POST | `coach/` |
+| AI 챌린지 추천 (본문 `start`, `end`) / 내 실행 기록 | POST / GET | `coach/challenge-recommendations/` `coach/runs/` `coach/runs/{id}/` |
 | 품목 / 상품 목록 | GET | `kinds/` `products/?search=&kind=` |
 | 상품 상세 (매장 종류별 가격, 가격 변화, 더 싼 상품) | GET | `products/{id}/` |
 | 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |
 | 또래 소비 비교 / 나의 물가상승률 | GET | `analysis/benchmark/?start=&end=` `analysis/inflation/?start=&end=` |
 
-- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`).
+- 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`). 가입 전 중복 확인은 같은 IP로 시간당 60회까지 (`AVAILABILITY_THROTTLE_RATE`).
 - 메일 설정이 없어 비밀번호 찾기·이메일 인증 주소는 열지 않았습니다.
 - 방장이 탈퇴하면 챌린지는 남고 가장 먼저 들어온 멤버가 방장이 됩니다.
 
@@ -157,16 +244,18 @@ API 키 없이도 모든 화면을 채워 볼 수 있습니다.
 cd backend
 python manage.py load_sample          # 넣기 (다시 실행하면 지우고 새로 만듦)
 python manage.py load_sample --clear  # 샘플만 지우기 (직접 가입한 계정·실제 데이터는 그대로)
+python manage.py load_sample --clear-data  # 가격·가게·통계 샘플만 지우기 (샘플 계정·가계부·글은 그대로)
 ```
 
 | 구분 | 내용 |
 |---|---|
 | 로그인 계정 | 아이디 `demo` / 비밀번호 `moi-sample-1234` (다른 샘플 사용자 `sample_*` 5명도 같은 비밀번호) |
-| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(진행 중·시작 전·종료), 모임 글·댓글, 커뮤니티 글 8개, 팔로우, 시뮬레이션 2개, 소비 MBTI 결과 |
-| 공공데이터 자리 | 생필품 18개 가격(6회 조사), 착한가격 가게 40곳, 가계동향(작년, 1~3인), 물가지수 25개월 |
+| 사용자 데이터 | 가계부 약 4개월, 챌린지 6개(목표 금액·횟수, 진행 중·시작 전·종료)와 규칙 모임 3개, 성공 캘린더 기록(각자의 가계부로 계산, 일부 날짜는 미기록), 모임 글·댓글, 팔로우, 소비 MBTI 결과 |
+| 공공데이터 자리 | 생필품 18개 가격(6회 조사), 가계동향(작년, 1~3인), 물가지수 25개월 |
 
 - 날짜는 실행한 날 기준으로 만들어서 언제 실행해도 '이번 달' 화면이 채워집니다.
-- 가격·통계 값은 **실제 값이 아닌 예시**입니다. 가게 이름에는 `(예시)`, 상품 제조사에는 `예시 상품`, 가계동향 출처에는 `샘플 데이터`가 붙습니다. 발표·배포 전에는 `--clear` 후 `collect_data`로 실제 데이터를 받으세요.
+- 착한가격 가게는 만들지 않습니다. [실제 데이터 fixture](#실제-데이터-fixture-nf1303)를 `python -X utf8 manage.py loaddata good_price_shops`로 넣으세요. 예전 버전이 만든 예시 가게(이름 끝 `(예시)`)는 `load_sample`이나 `--clear`를 실행하면 지워집니다.
+- 가격·통계 값은 **실제 값이 아닌 예시**입니다. 상품 제조사에는 `예시 상품`, 가계동향 출처에는 `샘플 데이터`가 붙습니다. 발표·배포 전에는 `--clear` 후 `collect_data`로 실제 데이터를 받으세요.
 
 ## 데이터 넣기
 
@@ -179,7 +268,7 @@ python manage.py load_sample --clear  # 샘플만 지우기 (직접 가입한 �
 | 참가격 생필품 가격 | [공공데이터포털 15158701](https://www.data.go.kr/data/15158701/openapi.do) 활용신청 (자동승인) | `DATA_GO_KR_KEY` (**일반 인증키 Decoding**) | 생필품 가격 화면이 비어 있음 |
 | 한국은행 소비자물가지수 | [ECOS](https://ecos.bok.or.kr/api/) 인증키 신청 | `ECOS_API_KEY` | 나의 물가상승률 카드에 "데이터 없음" |
 | 가계동향조사 | [KOSIS](https://kosis.kr/openapi/) 활용신청 | `KOSIS_API_KEY` | 또래 비교 카드에 "데이터 없음" |
-| 착한가격업소 | 키 없음. [공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)에서 CSV 내려받기 | `backend/data/raw/`에 CSV 넣기 | 식당 찾기 화면이 비어 있음 |
+| 착한가격업소 | 키 없음. [공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)에서 CSV 내려받기 | `backend/data/raw/`에 CSV 넣기 | 착한가격 화면이 비어 있음 |
 | AI (MBTI 분석·글 관련성) | SSAFY GMS | `ai-proxy/.env`의 `AI_API_KEY` | AI 기능만 안내 문구 |
 
 ### 2. 받기
@@ -192,14 +281,43 @@ python -X utf8 manage.py collect_data
 
 | 명령어 | 하는 일 | 저장 테이블 |
 |---|---|---|
-| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 4개·문항 12개(설계 부록 1)·유형 16개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
+| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 3개·문항 15개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
 | `import_shops [경로.csv] [--base-date 2026-09-30]` | 착한가격업소 CSV. 메뉴 가격이 범위면 낮은 값, '시가'면 제외. 다시 넣어도 중복 없음 | GoodPriceShop, ShopMenu |
-| `fetch_prices [--weeks 2] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
+| `fetch_prices [--weeks 4] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약 (매장별 원본은 저장 안 함) | Kind, Product, PriceSummary |
 | `fetch_price_index [--months 25]` | 소비자물가지수 901Y009 월별 | PriceIndex |
 | `fetch_household [--check]` | 가구원수별 월평균 지출 (1·2·3인, 묶음표에 있는 항목만) | HouseholdSpending |
 
 - 참가격은 하루 호출 한도가 2,000회입니다. 가격 조회는 **상품 수 × 조사일 수**만큼 부르므로 상품 557개면 조사일 2~3번이 적당합니다.
 - 받은 데이터를 fixture로 남기려면 `python -X utf8 manage.py dumpdata prices stats --indent 2 -o data_fixture.json` (PowerShell의 `>`는 글자가 깨질 수 있어 `-o`를 씁니다).
+
+### 실제 데이터 fixture (NF1303)
+
+CSV나 키 없이 바로 넣을 수 있게 실제 공공데이터를 fixture로 저장소에 넣어 두었습니다.
+
+```powershell
+python -X utf8 manage.py loaddata good_price_shops
+```
+
+| 파일 | 출처 · 기준일 · 이용 조건 | 원본 | 제외(사유) | 유효 |
+|---|---|---|---|---|
+| `prices/fixtures/good_price_shops.json` | 행정안전부 착한가격업소 현황 ([공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)), CSV `행정안전부_착한가격업소 현황_20260930.csv`, 기준일 2026-09-30, 분기 갱신, 이용허락범위 제한 없음 | 가게 12,935줄 | 1줄 (업소명·주소가 같은 중복) | **가게 12,934곳** |
+| (같은 파일) | 위와 같음 | 메뉴 칸 26,260개 | 6개 (가격이 숫자가 아니거나 비어 있음) | **메뉴 26,254개** |
+
+- 500건 집계 단위는 **착한가격업소 가게**(12,934건)로 합니다. 메뉴는 가게에 딸린 값입니다.
+- fixture에는 실제 가게만 있습니다. `load_sample`은 가게를 만들지 않고, fixture의 pk는 100001부터라 예전 예시 가게와도 겹치지 않습니다.
+- 원본 CSV(`backend/data/raw/`)는 Git에 올리지 않습니다. 새 분기 자료가 나오면 `import_shops`로 넣은 뒤 fixture를 다시 만듭니다.
+
+### 커뮤니티 fixture (F1303)
+
+커뮤니티는 챌린지 게시판입니다. 예시 사용자·챌린지·멤버·게시글·댓글·좋아요·팔로우·일일 기록을 fixture로 넣어 두었습니다.
+
+```powershell
+python -X utf8 manage.py loaddata categories community_sample
+```
+
+- `challenges/fixtures/community_sample.json`: 사용자 6명, 챌린지 6개, 게시글 17개, 댓글 21개, 일일 기록 37개. **직접 지어낸 예시**이고 실제 사용자의 글이 아닙니다.
+- 사용자(`moim_*`)는 로그인할 수 없습니다(쓸 수 없는 비밀번호, 이메일 없음). 화면을 보려면 가입하거나 [샘플 데이터](#샘플-데이터-화면-확인용)의 `demo`로 로그인하세요.
+- pk는 100001부터라 직접 만든 데이터나 `load_sample`과 겹치지 않고, 다시 넣으면 처음 내용으로 돌아갑니다. 날짜는 2026년 11월~2027년 1월로 고정돼 있습니다.
 
 ### 3. 키를 받은 뒤 꼭 확인할 것
 
@@ -211,9 +329,10 @@ python -X utf8 manage.py collect_data
 | 참가격 응답 태그 | `goodId`, `goodName`, `goodSmlclsCode`, `goodTotalCnt`, `goodTotalDivCode`, `entpId`, `entpName`, `entpTypeCode`, `goodPrice`, `goodDcYn`, `plusoneYn` (태그 이름 후보를 여러 개 둠) | `prices/client.py`의 `pick(...)` 후보에 추가 |
 | 참가격 품목 이름 코드 | 기준정보 `classCode=AL` | `PRICE_KIND_CLASS_CODE` (못 찾으면 품목 이름이 '분류 코드'로 표시됨) |
 | 매장 종류 | 판매점 업태 코드 → 없으면 **매장 이름으로 추정** (편의점 → SSM → 대형마트 → 백화점 → 시장 순서) | `prices/services.py`의 `STORE_TYPE_CODES`, `STORE_NAME_RULES` |
-| KOSIS 가계동향 통계표 | `orgId=101`, `tblId=DT_1L9U028`, 분류·항목 `ALL`, 연간(`Y`) | `KOSIS_HOUSEHOLD_TBL_ID` 등 `KOSIS_HOUSEHOLD_*` |
+| KOSIS 가계동향 통계표 | `orgId=101`, `tblId=DT_1L9U105` (가구원수별 가구당 월평균 가계수지, 전국·1인이상), 분류·항목 `ALL`, 연간(`Y`) | `KOSIS_HOUSEHOLD_TBL_ID` 등 `KOSIS_HOUSEHOLD_*` |
 | 통계 항목 ↔ 카테고리 묶음 | 음식·숙박 ↔ 외식·배달·카페, 식료품·가정용품 ↔ 생필품, 교통, 통신, 오락·문화 (이름으로 찾음) | `stats/mapping.py` |
-| 식당으로 볼 업종 | 한식, 중식, 경양식·일식, 일식, 양식, 기타외식업, 분식 | `prices/services.py`의 `RESTAURANT_TYPES` |
+| 식당으로 볼 업종 | 한식, 중식, 경양식·일식, 일식, 양식, 기타외식업, 분식 (`기타요식업`은 대부분 카페·빵집이라 뺌) | `prices/services.py`의 `RESTAURANT_TYPES` |
+| 화면의 업종 묶음 | 원본 업종을 화면에서만 묶음: 미용업·이용업 → 이·미용, 일식·양식, 기타요식업·베이커리 → 카페·빵집·기타 음식, 기타비요식업 → 기타 서비스 등. 새 분기 자료에 모르는 업종이 있으면 원본 이름 그대로 보임 | `prices/services.py`의 `BUSINESS_GROUPS` |
 
 ### 4. 출처 표시
 
@@ -224,7 +343,7 @@ python -X utf8 manage.py collect_data
 한국은행 경제통계시스템(ECOS) 소비자물가지수, 국가데이터처 KOSIS 가계동향조사
 ```
 
-> 소비 MBTI의 유형 16개 이름·설명은 축 글자를 조합해 만든 **초안**입니다. 팀에서 문구를 정하면 `surveys/fixtures/survey.json`이나 관리자 화면에서 고치면 됩니다.
+> 소비 MBTI 8유형의 캐릭터 이름·설명은 `surveys/fixtures/survey.json`에 있습니다. 문구를 바꾸면 관리자 화면이나 fixture에서 고치고, 코드를 바꾸면 캐릭터 그림 파일 이름(`frontend/public/characters/`)과 `frontend/src/utils/mbti.js`의 목록도 함께 바꿔야 합니다.
 
 ## 배포
 
@@ -240,7 +359,7 @@ python -X utf8 manage.py collect_data
 | `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
 | `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
 
-그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다.
+그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
 
 **2. 화면 빌드**
 
@@ -253,9 +372,9 @@ python -X utf8 manage.py collect_data
 
 - SQLite는 사용자가 적을 때만 쓰세요. 사용자가 많아지면 PostgreSQL로 바꾸는 것을 권합니다(챌린지 정원 잠금도 그대로 동작).
 - AI 프록시는 외부에 열지 말고 백엔드 서버 안에서만(`127.0.0.1`) 접근하게 둡니다.
-- 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다.
+- 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다. 시연용 샘플 계정은 남기고 가격·통계 예시만 지우려면 `collect_data`로 실제 데이터를 받은 뒤 `load_sample --clear-data`를 씁니다.
 
 ## 추후 (기능 목록의 [추후])
 
-- 챗봇으로 마음에 드는 챌린지가 나오도록 조율 → AI 코치(`coach`)가 추천까지는 함. 대화로 챌린지 초안을 만들어 주는 도구를 더하면 됨 (생성은 사용자가 확인 버튼으로)
+- 챗봇으로 마음에 드는 챌린지가 나오도록 조율 → 지금은 AI 챌린지 추천(`coach`)이 버튼 한 번으로 추천까지 함. 대화로 챌린지 초안을 만들어 주는 도구를 더하면 됨 (생성은 사용자가 확인 버튼으로)
 - AI가 추천하는 방향으로 챌린지 세부 추천 → `challenges/services.py`의 `recommend`에 더합니다.

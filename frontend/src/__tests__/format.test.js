@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addDays, daysBetween, percent, periodProgress, relativeTime, withObject, won } from '@/utils/format'
+import { addDays, daysBetween, percent, periodProgress, relativeTime, savingClass, savingText, withObject, won } from '@/utils/format'
+import { characterUrl, parseTypeDescription } from '@/utils/mbti'
 
 describe('금액·비율 표시', () => {
   it('원 단위 쉼표', () => {
@@ -8,6 +9,18 @@ describe('금액·비율 표시', () => {
   })
   it('비율은 소수 첫째 자리까지', () => {
     expect(percent(0.2615)).toBe('26.2%')
+  })
+})
+
+describe('절약액 표시', () => {
+  it.each([
+    [10000, '10,000원 절약', 'text-positive'],
+    [-10000, '10,000원 증가', 'text-negative'],
+    [0, '지출 변화 없음', 'text-secondary'],
+    [null, '지출 변화 없음', 'text-secondary'],
+  ])('%s → %s', (amount, text, cls) => {
+    expect(savingText(amount)).toBe(text)
+    expect(savingClass(amount)).toBe(cls)
   })
 })
 
@@ -37,5 +50,26 @@ describe('날짜 계산', () => {
     expect(relativeTime('2026-12-14T11:59:30Z')).toBe('방금 전')
     expect(relativeTime('2026-12-14T09:00:00Z')).toBe('3시간 전')
     expect(relativeTime('2026-12-12T12:00:00Z')).toBe('2일 전')
+  })
+})
+
+describe('parseTypeDescription', () => {
+  it('줄마다 이름과 항목으로 나눈다', () => {
+    const s = parseTypeDescription('강점: 가 / 나\n주의할 점: 다\n추천 챌린지: 라 / 마 ')
+    expect(s).toEqual([
+      { label: '강점', items: ['가', '나'] },
+      { label: '주의할 점', items: ['다'] },
+      { label: '추천 챌린지', items: ['라', '마'] },
+    ])
+  })
+
+  it('형식이 아니거나 비어 있으면 건너뛴다', () => {
+    expect(parseTypeDescription('')).toEqual([])
+    expect(parseTypeDescription('그냥 문장\n빈칸:  ')).toEqual([])
+  })
+
+  it('그림이 있는 유형만 주소를 준다', () => {
+    expect(characterUrl('PVX')).toMatch(/characters\/PVX\.svg$/)
+    expect(characterUrl('PVXS')).toBe('')
   })
 })

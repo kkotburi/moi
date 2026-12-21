@@ -101,3 +101,51 @@ class ImportShopsTests(APITestCase):
         res = self.client.get('/api/v1/shops/?restaurant=true')
         self.assertEqual(res.data['results'][0]['name'], '착한식당')
         self.assertIn('경상북도', self.client.get('/api/v1/shops/filters/').data['sido'])
+
+
+class BusinessGroupTests(APITestCase):
+    def setUp(self):
+        for i, business in enumerate(['이용업', '미용업', '세탁업', '기타요식업', '일식', '양식', '한식', '새 업종']):
+            GoodPriceShop.objects.create(name=f'가게{i}', sido='경상북도', sigungu='구미시', business_type=business,
+                                         address=f'{i}번지', base_date=date(2026, 9, 30))
+
+    def names(self, **params):
+        rows = self.client.get('/api/v1/shops/', params).data['results']
+        return sorted(row['business_type'] for row in rows)
+
+    def test_options_are_grouped(self):
+        options = self.client.get('/api/v1/shops/filters/').data['business_type']
+        self.assertEqual(options, ['한식', '일식·양식', '카페·빵집·기타 음식', '이·미용', '세탁', '새 업종'])
+
+    def test_filter_by_group_or_original(self):
+        self.assertEqual(self.names(business_type='이·미용'), ['미용업', '이용업'])
+        self.assertEqual(self.names(business_type='일식·양식'), ['양식', '일식'])
+        self.assertEqual(self.names(business_type='이용업'), ['이용업'])   # 원본 업종도 그대로 됨
+        self.assertEqual(self.names(business_type='새 업종'), ['새 업종'])
+        self.assertEqual(self.names(restaurant='true'), ['양식', '일식', '한식'])   # 카페·빵집은 식당이 아님
+
+    def test_group_in_response(self):
+        row = self.client.get('/api/v1/shops/', {'business_type': '세탁'}).data['results'][0]
+        self.assertEqual((row['business_type'], row['business_group']), ('세탁업', '세탁'))
+
+
+EMPTY_PRICE_XML = '<response><result/><resultCode>00</resultCode><resultMsg>ok</resultMsg></response>'
+
+
+@override_settings(DATA_GO_KR_KEY='test-key')
+class FetchPricesSkipEmptyDayTests(TestCase):
+    def test_skips_day_without_prices(self):
+        calls = []
+
+        def get_by_day(url, params=None):
+            if url.endswith('getProductPriceInfoSvc'):
+                calls.append(params['goodInspectDay'])
+                body = PRICE_XML if params['goodInspectDay'] == '20261204' else EMPTY_PRICE_XML
+                return mock.Mock(status_code=200, text=body)
+            return fake_get(url, params)
+
+        with mock.patch('prices.client.get', side_effect=get_by_day):
+            call_command('fetch_prices', '--dates', '20261211,20261204', stdout=mock.Mock())
+        days = set(PriceSummary.objects.values_list('surveyed_on', flat=True))
+        self.assertEqual([d.isoformat() for d in days], ['2026-12-04'])
+        self.assertEqual(calls.count('20261211'), 1)  # 가격 없는 날은 확인 1번만

@@ -46,14 +46,37 @@ class SampleDataTests(APITestCase):
         from django.core.management import call_command
         from io import StringIO
         from community.models import Post
-        from prices.models import Product
+        from prices.models import GoodPriceShop, Product
+        from simulations.models import Simulation
+        from django.utils import timezone
         from stats.models import HouseholdSpending
 
         call_command('load_sample', stdout=StringIO())
         call_command('load_sample', stdout=StringIO())  # 다시 실행해도 겹치지 않음
         demo = get_user_model().objects.get(username='demo')
         self.assertTrue(demo.expenses.exists())
-        self.assertEqual(Post.objects.count(), 8)
+        # 화면에서 볼 수 없는 커뮤니티 글·저장한 시뮬레이션과 예시 가게는 만들지 않음
+        self.assertFalse(Post.objects.exists())
+        self.assertFalse(Simulation.objects.exists())
+        self.assertFalse(GoodPriceShop.objects.exists())
+        # 규칙 모임 3개: 기록값은 각자의 가계부로 계산, 기록은 시작일 ~ 오늘 안
+        from challenges.logs import ledger_value
+        from challenges.models import Challenge, ChallengeLog
+        self.assertFalse(Challenge.objects.filter(category=None).exists())  # 카테고리는 필수
+        rule_challenges = Challenge.objects.exclude(rule_type='')
+        self.assertEqual(rule_challenges.count(), 3)
+        for log in ChallengeLog.objects.select_related('challenge__category', 'user')[:20]:
+            self.assertTrue(log.challenge.start_on <= log.date <= min(log.challenge.end_on, timezone.localdate()))
+            self.assertEqual(log.value, ledger_value(log.challenge, log.user, log.date)['value'])
+        # 직접 만든(목표) 모임도 목표와 기록이 있음
+        manual = Challenge.objects.filter(rule_type='')
+        self.assertTrue(all(c.has_calendar for c in manual))
+        self.assertTrue(ChallengeLog.objects.filter(challenge__in=manual).exists())
+        coffee = rule_challenges.get(title='3천 원 커피 탐험대')
+        self.client.force_authenticate(demo)
+        summary = self.client.get(f'/api/v1/challenges/{coffee.id}/logs/').data['summary']
+        self.assertEqual(summary['total_days'], 14)
+        self.assertGreater(summary['success_days'] + summary['failed_days'], 0)
 
         self.client.force_authenticate(demo)
         benchmark = self.client.get('/api/v1/analysis/benchmark/').data
@@ -65,11 +88,38 @@ class SampleDataTests(APITestCase):
         self.assertTrue(self.client.get(f'/api/v1/products/{product.id}/').data['prices'])
 
         real_user = get_user_model().objects.create_user(username='real', password='x-pass-1234')
+        shop = {'sido': '경상북도', 'sigungu': '구미시', 'business_type': '한식', 'base_date': '2026-09-30'}
+        GoodPriceShop.objects.create(name='든든 식당 (예시)', address='옛 예시', **shop)  # 예전 버전이 만든 가게
+        GoodPriceShop.objects.create(name='진짜 식당', address='실제', **shop)
         call_command('load_sample', '--clear', stdout=StringIO())
+        self.assertEqual(list(GoodPriceShop.objects.values_list('name', flat=True)), ['진짜 식당'])
         self.assertFalse(get_user_model().objects.filter(username='demo').exists())
         self.assertTrue(get_user_model().objects.filter(pk=real_user.pk).exists())
         self.assertFalse(Product.objects.exists())
         self.assertFalse(HouseholdSpending.objects.exists())
+
+    def test_clear_data_keeps_sample_users_and_real_data(self):
+        from django.core.management import call_command
+        from io import StringIO
+        from community.models import Post
+        from prices.models import GoodPriceShop, Product
+        import datetime
+        from stats.models import HouseholdSpending, PriceIndex
+
+        call_command('load_sample', stdout=StringIO())
+        real = Product.objects.create(source_id='1520', name='실제 상품',
+                                      kind=Product.objects.first().kind)
+        real_index = PriceIndex.objects.create(item_code='T', item_name='총지수', year_month=datetime.date(2026, 11, 1), value=100)
+        posts = Post.objects.count()
+        out = StringIO()
+        call_command('load_sample', '--clear-data', stdout=out)
+        self.assertIn('상품', out.getvalue())
+        self.assertTrue(get_user_model().objects.filter(username='demo').exists())
+        self.assertEqual(Post.objects.count(), posts)
+        self.assertEqual(list(Product.objects.values_list('pk', flat=True)), [real.pk])
+        self.assertFalse(GoodPriceShop.objects.filter(name__endswith=' (예시)').exists())
+        self.assertFalse(HouseholdSpending.objects.exists())
+        self.assertEqual(list(PriceIndex.objects.values_list('pk', flat=True)), [real_index.pk])
 
 
 class InputLimitTests(APITestCase):
@@ -84,12 +134,56 @@ class InputLimitTests(APITestCase):
         tomorrow = timezone.localdate() + timedelta(days=1)
         base = {'category': self.cat.id, 'title': 'x', 'amount': 1000, 'spent_on': str(timezone.localdate())}
         self.assertEqual(self.client.post('/api/v1/expenses/', base).status_code, 201)
-        self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'spent_on': str(tomorrow)}).status_code, 400)
+        self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'spent_on': str(tomorrow)}).status_code, 201)
         self.assertEqual(self.client.post('/api/v1/expenses/', {**base, 'amount': 100_000_001}).status_code, 400)
 
     def test_challenge_limits(self):
-        body = {'title': 'x', 'what': 'x', 'start_on': '2027-01-01', 'end_on': '2027-01-31'}
+        body = {'title': 'x', 'what': 'x', 'category': self.cat.id, 'start_on': '2027-01-01', 'end_on': '2027-01-31'}
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'max_members': 501}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 100_000_001}).status_code, 400)
         self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'end_on': '2028-01-02'}).status_code, 400)  # 367일
-        self.assertEqual(self.client.post('/api/v1/challenges/', body).status_code, 201)
+        self.assertEqual(self.client.post('/api/v1/challenges/', {**body, 'target_amount': 30000}).status_code, 201)
+
+
+class UpcomingExpenseTests(APITestCase):
+    """미래 지출: 저장은 되지만 그 날짜가 되기 전에는 어떤 합계에도 들어가지 않음"""
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        self.user = get_user_model().objects.create_user('up', password='x', nickname='예정')
+        self.cat = Category.objects.create(code='cafe', name='카페·간식')
+        self.client.force_authenticate(self.user)
+        self.today = timezone.localdate()
+        self.start, self.later = self.today - timedelta(days=9), self.today + timedelta(days=5)
+        for day, amount in ((self.today, 5000), (self.later, 70000)):
+            res = self.client.post('/api/v1/expenses/', {'category': self.cat.id, 'title': 'x', 'amount': amount, 'spent_on': str(day)})
+            self.assertEqual(res.status_code, 201, res.data)
+        self.period = {'start': str(self.start), 'end': str(self.later)}
+
+    def test_summary_counts_until_today_and_list_shows_all(self):
+        self.assertEqual(self.client.get('/api/v1/expenses/', self.period).data['count'], 2)
+        data = self.client.get('/api/v1/analysis/summary/', self.period).data
+        self.assertEqual((data['total'], data['count'], data['days']), (5000, 1, 10))
+        self.assertEqual([d['date'] for d in data['daily']], [str(self.today)])
+        self.assertEqual(data['upcoming'], {'count': 1, 'amount': 70000, 'last_date': str(self.later)})
+
+    def test_period_entirely_in_future(self):
+        data = self.client.get('/api/v1/analysis/summary/', {'start': str(self.later), 'end': str(self.later)}).data
+        self.assertEqual((data['total'], data['days']), (0, 1))
+
+    def test_counted_when_the_day_comes(self):
+        from unittest import mock
+        with mock.patch('django.utils.timezone.localdate', return_value=self.later):
+            data = self.client.get('/api/v1/analysis/summary/', self.period).data
+        self.assertEqual((data['total'], data['days'], data['upcoming']['count']), (75000, 15, 0))
+
+    def test_patterns_and_simulation(self):
+        from .patterns import analyze
+        result = analyze(self.user, self.start, self.later)
+        self.assertEqual((result['total'], result['days']), (5000, 10))
+        res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cat.id, **self.period}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['baseline']['base_cost'], res.data['days']), (5000, 10))
+        res = self.client.post('/api/v1/simulations/preview/', {**self.period, 'items': [{'category': None, 'target_amount': 1000}]}, format='json')
+        self.assertEqual(res.data['past_total'], 5000)

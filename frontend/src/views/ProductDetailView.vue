@@ -3,25 +3,25 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchProduct } from '@/api/prices'
 import DataSource from '@/components/DataSource.vue'
+import PriceLineChart from '@/components/PriceLineChart.vue'
 import { won } from '@/utils/format'
+import { useLoader } from '@/composables/useLoader'
 
 const route = useRoute()
 const data = ref(null)
 const notFound = ref(false)
+const { error, run } = useLoader() // 상품을 빠르게 바꿔 눌러도 마지막 상품의 응답만 반영
 
 // 더 싼 상품을 누르면 같은 화면에서 주소만 바뀌므로 id 가 바뀔 때마다 다시 읽음
 watch(() => route.params.id, async (id) => {
   if (!id) return
   notFound.value = false
-  try {
-    data.value = (await fetchProduct(id)).data
-  } catch {
-    notFound.value = true
-  }
+  const res = await run(() => fetchProduct(id))
+  if (res) data.value = res.data
+  else if (error.value) notFound.value = true
 }, { immediate: true })
 
 const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${product.unit}당`)
-const maxHistory = () => Math.max(...data.value.history.map((h) => h.price), 1)
 </script>
 
 <template>
@@ -46,31 +46,27 @@ const maxHistory = () => Math.max(...data.value.history.map((h) => h.price), 1)
       <div class="col-lg-7">
         <div class="card mb-4"><div class="card-body">
           <h6 class="fw-bold">매장 종류별 가격 <span class="small text-secondary fw-normal">{{ data.surveyed_on }} 조사</span></h6>
-          <table v-if="data.prices.length" class="table table-sm align-middle mb-0">
-            <thead><tr><th>매장</th><th class="text-end">최저</th><th class="text-end">중간</th><th class="text-end">최고</th><th class="text-end">할인 최저</th><th class="text-end">매장 수</th></tr></thead>
-            <tbody>
-              <tr v-for="row in data.prices" :key="row.store_type">
-                <td>{{ row.store_type_display }}</td>
-                <td class="text-end">{{ won(row.min_price) }}</td>
-                <td class="text-end fw-semibold">{{ won(row.median_price) }}</td>
-                <td class="text-end">{{ won(row.max_price) }}</td>
-                <td class="text-end">{{ row.sale_min_price ? won(row.sale_min_price) : '-' }}</td>
-                <td class="text-end">{{ row.store_count }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div v-if="data.prices.length" class="table-responsive">
+            <table class="price-table table table-sm align-middle mb-0">
+              <thead><tr><th>매장</th><th class="text-end">최저</th><th class="text-end">중간</th><th class="text-end">최고</th><th class="text-end">할인 최저</th><th class="text-end">매장 수</th></tr></thead>
+              <tbody>
+                <tr v-for="row in data.prices" :key="row.store_type">
+                  <td>{{ row.store_type_display }}</td>
+                  <td class="text-end">{{ won(row.min_price) }}</td>
+                  <td class="text-end fw-semibold">{{ won(row.median_price) }}</td>
+                  <td class="text-end">{{ won(row.max_price) }}</td>
+                  <td class="text-end">{{ row.sale_min_price ? won(row.sale_min_price) : '-' }}</td>
+                  <td class="text-end">{{ row.store_count }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <p v-else class="small text-secondary mb-0">가격 기록이 없어요.</p>
         </div></div>
 
         <div class="card"><div class="card-body">
-          <h6 class="fw-bold">조사일별 가격 (매장 종류별 중간 가격 중 최저)</h6>
-          <div v-for="h in data.history" :key="h.surveyed_on" class="d-flex align-items-center gap-2 small mb-1">
-            <span style="width: 90px">{{ h.surveyed_on }}</span>
-            <div class="progress flex-grow-1" style="height: 8px">
-              <div class="progress-bar bg-success" :style="{ width: `${(h.price / maxHistory()) * 100}%` }"></div>
-            </div>
-            <span style="width: 80px" class="text-end">{{ won(h.price) }}</span>
-          </div>
+          <h6 class="fw-bold">조사일별 가격 <span class="small text-secondary fw-normal">매장 종류별 중간 가격 중 가장 싼 값</span></h6>
+          <PriceLineChart :points="data.history" />
           <p v-if="!data.history.length" class="small text-secondary mb-0">기록이 없어요.</p>
         </div></div>
       </div>
@@ -95,3 +91,13 @@ const maxHistory = () => Math.max(...data.value.history.map((h) => h.price), 1)
     <DataSource :sources="['한국소비자원 참가격']" />
   </div>
 </template>
+
+<style scoped>
+.price-table td { white-space: nowrap; }
+/* 휴대폰에서 금액과 "원"이 두 줄로 나뉘지 않도록 글자와 칸 간격을 줄이고, 제목만 띄어쓰기에서 줄을 바꿈 */
+@media (max-width: 575.98px) {
+  .price-table { font-size: 0.75rem; }
+  .price-table th, .price-table td { padding-left: 0.2rem; padding-right: 0.2rem; }
+  .price-table th { word-break: keep-all; }
+}
+</style>

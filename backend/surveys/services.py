@@ -26,12 +26,14 @@ def score_answers(answers):
     if not isinstance(answers, dict):
         raise ValidationError({'answers': '{"문항 id": 1~4} 형식으로 보내 주세요.'})
 
+    axes = list(SurveyAxis.objects.all())
     scores = {}
-    for axis in SurveyAxis.objects.all():
+    for axis in axes:
         scores[axis.left_letter] = 0
         scores[axis.right_letter] = 0
 
-    for question in questions:
+    leaning = {}   # 축 id → 그 축 첫 문항(번호가 가장 앞)에서 기운 글자. 점수가 같을 때 씀
+    for question in questions:   # order 순
         value = answers.get(str(question.id))
         if not isinstance(value, int) or not ANSWER_MIN <= value <= ANSWER_MAX:
             raise ValidationError({'answers': f'{question.order}번 문항에 1~4로 답해 주세요.'})
@@ -39,12 +41,18 @@ def score_answers(answers):
         other = axis.right_letter if question.agree_letter == axis.left_letter else axis.left_letter
         scores[question.agree_letter] += value - ANSWER_MIN   # '그렇다'일수록 agree 쪽
         scores[other] += ANSWER_MAX - value                   # '아니다'일수록 반대쪽
+        if axis.id not in leaning:
+            agreed = value > (ANSWER_MIN + ANSWER_MAX) / 2    # 1~4에는 가운데가 없어 늘 한쪽으로 기움
+            leaning[axis.id] = question.agree_letter if agreed else other
 
-    # 축 순서대로 더 높은 글자를 고름 (같으면 왼쪽 글자)
-    code = ''.join(
-        axis.left_letter if scores[axis.left_letter] >= scores[axis.right_letter] else axis.right_letter
-        for axis in SurveyAxis.objects.all()
-    )
+    def pick(axis):
+        left, right = scores[axis.left_letter], scores[axis.right_letter]
+        if left != right:
+            return axis.left_letter if left > right else axis.right_letter
+        # 같은 점수: 축의 문항 수가 짝수일 때만 생김 (지금은 5개라 안 생김). 축의 첫 문항 답으로 정함
+        return leaning.get(axis.id, axis.left_letter)
+
+    code = ''.join(pick(axis) for axis in axes)
     return code, scores
 
 

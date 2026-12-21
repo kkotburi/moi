@@ -30,3 +30,9 @@ def parse_period(params, required=False):
     if (end - start).days + 1 > MAX_PERIOD_DAYS:
         raise ValidationError({'detail': f'기간은 최대 {MAX_PERIOD_DAYS}일까지 지정할 수 있어요.'})
     return start, end
+
+
+def passed_days(start, end):
+    """합계에 들어가는 날수. 종료일이 미래면 오늘까지만 셈 (기간 전체가 미래면 기간 그대로)"""
+    today = timezone.localdate()
+    return ((min(end, today) if start <= today else end) - start).days + 1

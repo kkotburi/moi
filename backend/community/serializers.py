@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from accounts.serializers import UserBriefSerializer
+from common.limits import MAX_POST_LENGTH
 
 from .models import Comment, Post
 
@@ -26,6 +27,11 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'author', 'title', 'content', 'like_count', 'comment_count', 'is_liked',
             'created_at', 'updated_at',
         )
+
+    def validate_content(self, value):
+        if len(value) > MAX_POST_LENGTH:
+            raise serializers.ValidationError(f'본문은 {MAX_POST_LENGTH:,}자까지 쓸 수 있어요.')
+        return value
 
     def get_like_count(self, obj):
         value = getattr(obj, 'like_count', None)
