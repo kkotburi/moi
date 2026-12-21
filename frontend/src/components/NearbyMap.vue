@@ -8,7 +8,7 @@ const props = defineProps({
   places: { type: Array, required: true }, // 추천 결과 (latitude, longitude, id, name)
   selected: { type: Number, default: null },
 })
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'fail'])
 const box = ref(null)
 const failed = ref(false)
 let maps = null
@@ -16,6 +16,7 @@ let map = null
 let shown = [] // 지도에 올린 것들 (다시 그릴 때 지움)
 let markers = new Map() // 판매처 id → 마커
 let alive = true
+let fit = () => {} // 내 위치와 핀이 모두 보이게 맞춤
 
 function draw() {
   if (!map) return
@@ -24,9 +25,9 @@ function draw() {
   const here = new maps.LatLng(props.center.lat, props.center.lng)
   const bounds = new maps.LatLngBounds()
   bounds.extend(here)
-  shown = [new maps.Circle({
-    map, center: here, radius: 60, strokeWeight: 3, strokeColor: '#ffffff', fillColor: '#e5484d', fillOpacity: 0.9,
-  })]
+  const dot = document.createElement('div') // 지도를 줄여도 크기가 그대로인 점
+  dot.className = 'my-spot'
+  shown = [new maps.CustomOverlay({ map, position: here, content: dot, xAnchor: 0.5, yAnchor: 0.5, zIndex: 2 })]
   for (const place of props.places) {
     if (place.latitude === null || place.longitude === null) continue
     const position = new maps.LatLng(place.latitude, place.longitude)
@@ -36,8 +37,17 @@ function draw() {
     shown.push(marker)
     bounds.extend(position)
   }
-  if (markers.size) map.setBounds(bounds)
-  else map.setCenter(here)
+  fit = () => {
+    if (markers.size) map.setBounds(bounds, 50, 30, 20, 30) // 핀 머리가 잘리지 않게 위쪽을 더 비움
+    else map.setCenter(here)
+  }
+  fit()
+}
+
+// 휴대폰을 돌리는 등 지도 폭이 바뀌면 다시 맞춤
+function onResize() {
+  map?.relayout()
+  fit()
 }
 
 function focus(id) {
@@ -46,14 +56,21 @@ function focus(id) {
 }
 
 onMounted(async () => {
+  window.addEventListener('resize', onResize)
   try {
     maps = await loadKakaoMap()
     if (!alive) return
     map = new maps.Map(box.value, { center: new maps.LatLng(props.center.lat, props.center.lng), level: 6 })
     draw()
-  } catch { failed.value = true }
+  } catch {
+    failed.value = true
+    if (alive) emit('fail')
+  }
 })
-onBeforeUnmount(() => { alive = false })
+onBeforeUnmount(() => {
+  alive = false
+  window.removeEventListener('resize', onResize)
+})
 watch(() => [props.center, props.places], draw)
 watch(() => props.selected, focus)
 </script>
@@ -68,4 +85,9 @@ watch(() => props.selected, focus)
 
 <style scoped>
 .map { height: 320px; border-radius: var(--moi-radius); border: 1px solid var(--moi-border); overflow: hidden; }
+/* 카카오맵이 넣는 요소라 :deep 으로 */
+.map :deep(.my-spot) {
+  width: 16px; height: 16px; border-radius: 50%; background: var(--moi-negative);
+  border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
 </style>

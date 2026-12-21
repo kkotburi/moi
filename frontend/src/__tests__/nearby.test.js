@@ -27,6 +27,7 @@ enableAutoUnmount(afterEach)
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubEnv('VITE_KAKAO_MAP_KEY', '') // 개발하는 PC 의 .env 에 키가 있어도 결과가 같게
   localStorage.clear()
   api.fetchShopFilters.mockResolvedValue({ data: { sido: ['경상북도', '대구광역시'], sigungu: ['구미시'], business_type: ['한식'] } })
   api.fetchMenuOptions.mockResolvedValue({ data: [{ name: '김치찌개', shop_count: 4 }] })
@@ -146,7 +147,7 @@ it('지도 키가 있으면 핀과 목록이 이어지고, 지도를 못 받아�
   class Thing { constructor(o) { Object.assign(this, o) } setMap() {} setZIndex() {} getPosition() { return 'p' } extend() {} setBounds() {} setCenter() {} }
   const panTo = vi.fn()
   const maps = {
-    load: (done) => done(), LatLng: Thing, LatLngBounds: Thing, Circle: Thing, Marker: Thing,
+    load: (done) => done(), LatLng: Thing, LatLngBounds: Thing, CustomOverlay: Thing, Marker: Thing,
     Map: class extends Thing { panTo = panTo },
     event: { addListener: (marker, type, fn) => clicks.push(fn) },
   }
@@ -157,6 +158,7 @@ it('지도 키가 있으면 핀과 목록이 이어지고, 지도를 못 받아�
   await w.get('[data-test=locate]').trigger('click')
   await flushPromises()
   expect(w.find('[data-test=map-failed]').exists()).toBe(true)
+  expect(w.text()).not.toContain('지도에서 보기')
   expect(w.findAll('[data-test=result]')).toHaveLength(2)
   w.unmount()
 

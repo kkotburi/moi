@@ -161,8 +161,10 @@ const widerRadius = computed(() => (byLocation.value ? RADII.find((r) => r > pla
 
 // 지도의 핀과 목록을 서로 이어 줌
 const selected = ref(null)
+const mapFailed = ref(false) // 지도를 못 불러왔으면 '지도에서 보기'를 숨김
 const showMap = computed(() => byLocation.value && !!mapKey() && !!data.value?.results.length)
 watch(data, () => { selected.value = null })
+watch(showMap, (shown) => { if (shown) mapFailed.value = false })
 async function selectFromMap(id) {
   selected.value = id
   await nextTick()
@@ -255,7 +257,7 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
         <span v-if="isOld" class="badge text-bg-warning ms-1" data-test="old">오래된 가격</span>
       </p>
 
-      <NearbyMap v-if="showMap" :center="here" :places="data.results" :selected="selected" @select="selectFromMap" />
+      <NearbyMap v-if="showMap" :center="here" :places="data.results" :selected="selected" @select="selectFromMap" @fail="mapFailed = true" />
 
       <ol v-if="data.results.length" class="list-unstyled d-grid gap-2">
         <li v-for="r in data.results" :id="`nearby-${r.id}`" :key="r.id" class="card" :class="{ 'border-primary': r.id === selected }" data-test="result"><div class="card-body d-flex justify-content-between gap-3">
@@ -264,7 +266,7 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
             <div v-if="r.menu_name" class="small">{{ r.menu_name }}</div>
             <div class="small text-secondary">
               <template v-if="r.distance_km !== null">{{ r.distance_km.toFixed(1) }}km · </template>{{ r.address }}
-              <button v-if="showMap" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="selected = r.id">지도에서 보기</button>
+              <button v-if="showMap && !mapFailed" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="selected = r.id">지도에서 보기</button>
             </div>
             <div class="small text-moi">{{ r.reason }}</div>
           </div>
