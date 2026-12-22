@@ -14,6 +14,7 @@ from common.permissions import IsAuthorOrReadOnly
 from common.throttles import AIWriteThrottle
 
 from . import logs as log_rules
+from . import post_images
 from . import rules
 from .models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
 from .serializers import (
@@ -180,25 +181,27 @@ class ChallengePostListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(relevance=relevance)
         if self.request.query_params.get('private') in ('true', 'false'):
             qs = qs.filter(is_private=self.request.query_params['private'] == 'true')
-        return qs.select_related('author').annotate(
+        return qs.select_related('author').prefetch_related('images').annotate(
             comment_count=Count('comments', distinct=True), like_count=Count('like_users', distinct=True),
         ).order_by('-created_at')
 
     def perform_create(self, serializer):
+        """사진은 multipart 의 images (여러 개). AI 를 부르기 전에 사진부터 확인해서 문제가 있으면 바로 400"""
         challenge = self.get_challenge()
         if not is_active_member(challenge, self.request.user):
             raise PermissionDenied('모임에 참여한 사람만 글을 쓸 수 있어요.')
+        photos = post_images.prepare(self.request.FILES.getlist('images'))
         data = serializer.validated_data
-        private = data.get('is_private', False)
-        if private:
-            serializer.save(challenge=challenge, author=self.request.user, is_private=True,
-                            relevance=ChallengePost.RELEVANCE_UNKNOWN, relevance_reason=PRIVATE_REASON)
-            return
-        relevance, reason = judge_relevance(challenge, data['title'], data['content'])
-        if should_block(relevance):
-            raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
-        serializer.save(challenge=challenge, author=self.request.user,
-                        relevance=relevance, relevance_reason=reason)
+        if data.get('is_private', False):
+            extra = {'is_private': True, 'relevance': ChallengePost.RELEVANCE_UNKNOWN, 'relevance_reason': PRIVATE_REASON}
+        else:
+            relevance, reason = judge_relevance(challenge, data['title'], data['content'])
+            if should_block(relevance):
+                raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
+            extra = {'relevance': relevance, 'relevance_reason': reason}
+        with transaction.atomic():
+            post = serializer.save(challenge=challenge, author=self.request.user, **extra)
+            post_images.save(post, photos)
 
 
 class ChallengePostDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -210,19 +213,28 @@ class ChallengePostDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return (visible_posts(self.request, self.kwargs['challenge_pk'])
                 .select_related('author', 'challenge__category')
-                .prefetch_related('comments__author'))
+                .prefetch_related('comments__author', 'images'))
 
     def perform_update(self, serializer):
+        """사진: multipart 의 images 는 뒤에 더하고, remove_images (사진 id 목록) 는 지움. 둘 다 없으면 사진은 그대로"""
         post = serializer.instance
+        data = self.request.data
+        raw_remove = data.getlist('remove_images') if hasattr(data, 'getlist') else data.get('remove_images') or []
+        removing = post_images.ids_to_remove(post, raw_remove)
+        photos = post_images.prepare(self.request.FILES.getlist('images'), current=post.images.count() - len(removing))
         title = serializer.validated_data.get('title', post.title)
         content = serializer.validated_data.get('content', post.content)
-        if post.is_private or (title, content) == (post.title, post.content):
-            serializer.save()
-            return
-        relevance, reason = judge_relevance(post.challenge, title, content)
-        if should_block(relevance):
-            raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
-        serializer.save(relevance=relevance, relevance_reason=reason)
+        extra = {}
+        if not post.is_private and (title, content) != (post.title, post.content):
+            relevance, reason = judge_relevance(post.challenge, title, content)
+            if should_block(relevance):
+                raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
+            extra = {'relevance': relevance, 'relevance_reason': reason}
+        with transaction.atomic():
+            post = serializer.save(**extra)
+            removing.delete()  # 파일은 커밋 뒤 지움 (models.delete_post_image_file)
+            post_images.save(post, photos)
+        # 응답의 사진 목록은 DRF 가 미리 불러 둔 목록(prefetch)을 비워서 새로 읽음 (UpdateModelMixin.update)
 
 
 class AuthoredPostListView(generics.ListAPIView):

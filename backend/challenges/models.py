@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 
 
@@ -141,3 +143,26 @@ class ChallengeLog(models.Model):
     class Meta:
         ordering = ('date',)
         constraints = [models.UniqueConstraint(fields=['challenge', 'user', 'date'], name='unique_challenge_log')]
+
+
+class ChallengePostImage(models.Model):
+    """게시글 사진 (12/22): 글 하나에 common/limits.MAX_POST_IMAGES 장까지
+
+    challenges/post_images.py 가 긴 쪽 1280px JPEG로 다시 저장한 파일만 들어옴 (EXIF·촬영 위치 없음).
+    """
+    post = models.ForeignKey(ChallengePost, on_delete=models.CASCADE, related_name='images')
+    image = models.ImageField(upload_to='challenge_posts/')
+    order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ('order', 'id')
+
+
+@receiver(post_delete, sender=ChallengePostImage)
+def delete_post_image_file(sender, instance, **kwargs):
+    """사진을 지우면(글 삭제·탈퇴로 함께 지워질 때도) 파일도 지움. 되돌려진 삭제면 파일을 남기도록 커밋 뒤에"""
+    name = instance.image.name
+    if name:
+        storage = instance.image.storage
+        transaction.on_commit(lambda: storage.delete(name))

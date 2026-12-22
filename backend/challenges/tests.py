@@ -1019,3 +1019,114 @@ class MbtiRecommendTests(APITestCase):
         self.assertEqual([t for t, _ in rows], ['cafe', 'transport', 'eating_out'])
         self.assertIn("'코스 짜는 고양이' 유형에 맞는", rows[0][1])
         self.assertEqual(rows[2][1], "'코스 짜는 고양이' 유형에 추천하는 외식 챌린지예요.")
+
+
+class PostImageTests(APITestCase):
+    """게시글 사진 (12/22): 글 하나에 10장까지, 긴 쪽 1280px JPEG로 다시 저장(EXIF 제거), 수정으로 더하기·지우기"""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=self.media)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.owner = User.objects.create_user('owner', password='x', nickname='방장')
+        self.other = User.objects.create_user('other', password='x', nickname='남')
+        self.client.force_authenticate(self.owner)
+        self.cid = self.client.post('/api/v1/challenges/', challenge_body(), format='json').data['id']
+        self.url = f'/api/v1/challenges/{self.cid}/posts/'
+        self.ai = mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'})
+        self.call_ai = self.ai.start()
+        self.addCleanup(self.ai.stop)
+
+    def image(self, size=(600, 300), fmt='JPEG', name='a.jpg', exif=False):
+        import io
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+        buf = io.BytesIO()
+        extra = {}
+        if exif:
+            data = Image.Exif()
+            data[0x010F] = '촬영 기기'  # Make
+            data[0x8825] = {1: 'N', 2: (37.0, 33.0, 0.0)}  # GPS (위도)
+            extra['exif'] = data
+        Image.new('RGB', size, (30, 120, 200)).save(buf, fmt, **extra)
+        return SimpleUploadedFile(name, buf.getvalue())
+
+    def stored(self):
+        import os
+        folder = os.path.join(self.media, 'challenge_posts')
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    def create(self, images, **extra):
+        body = {'title': '3일차 인증', 'content': '텀블러로 아꼈어요', 'images': images, **extra}
+        return self.client.post(self.url, body, format='multipart')
+
+    def test_create_with_photos_resizes_and_drops_exif(self):
+        import os
+
+        from PIL import Image
+        res = self.create([self.image((3000, 1000), exif=True), self.image(fmt='PNG', name='b.png')])
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(len(res.data['images']), 2)
+        self.assertTrue(res.data['images'][0]['url'].startswith('http://testserver/media/challenge_posts/'))
+        first = Image.open(os.path.join(self.media, 'challenge_posts', res.data['images'][0]['url'].rsplit('/', 1)[1]))
+        self.assertEqual((first.format, first.size), ('JPEG', (1280, 427)))   # 긴 쪽 1280px
+        self.assertEqual(len(first.getexif()), 0)                               # 촬영 기기·위치 정보 없음
+        self.assertEqual(len(self.stored()), 2)
+        # 목록·상세에도 사진이 순서대로
+        listed = self.client.get(self.url).data['results'][0]['images']
+        self.assertEqual([i['id'] for i in listed], [i['id'] for i in res.data['images']])
+
+    def test_too_many_or_broken_photos_save_nothing_and_skip_ai(self):
+        from challenges.models import ChallengePost
+        res = self.create([self.image() for _ in range(11)])
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('10장까지', str(res.data['images']))
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        res = self.create([self.image(), SimpleUploadedFile('x.jpg', b'not an image')])
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('2번째 사진', str(res.data['images']))
+        self.assertFalse(ChallengePost.objects.exists())
+        self.assertEqual(self.stored(), [])
+        self.call_ai.assert_not_called()   # 사진 문제는 AI 를 부르기 전에 막음
+        self.assertEqual(self.create([self.image() for _ in range(10)]).status_code, 201)
+
+    def test_private_memo_and_text_only_posts_still_work(self):
+        res = self.create([self.image()], is_private='true')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertTrue(res.data['is_private'])
+        self.assertEqual(len(res.data['images']), 1)
+        res = self.client.post(self.url, {'title': '글만', 'content': '사진 없음'}, format='json')
+        self.assertEqual((res.status_code, res.data['images']), (201, []))
+
+    def test_update_adds_and_removes_photos(self):
+        post = self.create([self.image(), self.image(), self.image()]).data
+        detail = f"{self.url}{post['id']}/"
+        first, second, third = (i['id'] for i in post['images'])
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.patch(detail, {'remove_images': [second], 'images': [self.image()]}, format='multipart')
+        self.assertEqual(res.status_code, 200, res.data)
+        ids = [i['id'] for i in res.data['images']]
+        self.assertEqual(ids[:2], [first, third])   # 남은 사진 순서 그대로, 새 사진은 뒤에
+        self.assertEqual(len(ids), 3)
+        self.assertEqual(len(self.stored()), 3)     # 지운 사진 파일도 지움
+        self.call_ai.assert_called_once()           # 사진만 바꾸면 AI 를 다시 부르지 않음 (글 쓸 때 1번)
+        # 10장을 넘기거나, 다른 글의 사진을 지우려 하면 400
+        res = self.client.patch(detail, {'images': [self.image() for _ in range(8)]}, format='multipart')
+        self.assertEqual(res.status_code, 400)
+        other_post = self.create([self.image()]).data
+        res = self.client.patch(detail, {'remove_images': [other_post['images'][0]['id']]}, format='multipart')
+        self.assertEqual(res.status_code, 400)
+        # 글을 쓴 사람만 고칠 수 있음
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.patch(detail, {'images': [self.image()]}, format='multipart').status_code, 403)
+
+    def test_deleting_post_deletes_files(self):
+        post = self.create([self.image(), self.image()]).data
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(f"{self.url}{post['id']}/").status_code, 204)
+        self.assertEqual(self.stored(), [])

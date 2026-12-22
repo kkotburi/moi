@@ -257,15 +257,21 @@ class ChallengePostSerializer(serializers.ModelSerializer):
     comment_count = serializers.SerializerMethodField()
     like_count = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
+    # 사진 [{id, url}] (12/22). 올리기·지우기는 뷰가 multipart 의 images·remove_images 로 처리 (challenges/post_images.py)
+    images = serializers.SerializerMethodField()
 
     class Meta:
         model = ChallengePost
         fields = (
             'id', 'challenge', 'author', 'title', 'content', 'is_private', 'relevance', 'relevance_display',
-            'relevance_reason', 'comment_count', 'like_count', 'is_liked', 'created_at', 'updated_at',
+            'relevance_reason', 'comment_count', 'like_count', 'is_liked', 'images', 'created_at', 'updated_at',
         )
         read_only_fields = ('challenge', 'relevance', 'relevance_reason')
         extra_kwargs = {'is_private': {'required': False}}
+
+    def get_images(self, obj):
+        from .post_images import serialize
+        return serialize(obj.images.all(), self.context.get('request'))
 
     def validate_title(self, value):
         if not value.strip():

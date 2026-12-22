@@ -16,6 +16,7 @@ import { ruleHow, ruleWhat } from '@/utils/rules'
 import { errorMessage } from '@/utils/error'
 import { formProblem } from '@/utils/formCheck'
 import FormAlert from '@/components/FormAlert.vue'
+import PostImagePicker from '@/components/PostImagePicker.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
 import { askConfirm, showAlert } from '@/utils/dialog'
@@ -34,7 +35,7 @@ const challenge = ref(null)
 const members = ref([])
 const posts = ref({ results: [], next: null, previous: null })
 const postFilter = reactive({ relevance: '', page: 1 })
-const newPost = reactive({ title: '', content: '' })
+const newPost = reactive({ title: '', content: '', images: [] })
 const posting = ref(false)
 const notice = ref('')
 const postError = ref('')
@@ -110,7 +111,7 @@ async function submitPost(event) {
   try {
     // 혼자 하기도 같은 게시판에 씀 (12/19 회의). 혼자 하는 동안에는 서버가 만든 사람에게만 보여 줌
     const { data } = await createChallengePost(id, { ...newPost })
-    Object.assign(newPost, { title: '', content: '' })
+    Object.assign(newPost, { title: '', content: '', images: [] })
     notice.value = data.is_private
       ? '비공개 메모로 저장했어요. 나만 볼 수 있어요.'
       : `AI 판단: ${data.relevance_display}${data.relevance_reason ? ` - ${data.relevance_reason}` : ''}`
@@ -261,6 +262,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
           <input v-model="newPost.title" class="form-control mb-2 fw-semibold" maxlength="100" placeholder="제목 (예: 3일차 인증)" required data-label="제목" />
           <textarea v-model="newPost.content" class="form-control mb-1" rows="3" :maxlength="MAX_POST_LENGTH" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required data-label="내용"></textarea>
           <div class="small text-secondary text-end mb-2" data-test="post-length">{{ newPost.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
+          <PostImagePicker v-model="newPost.images" :disabled="posting" class="mb-3" />
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span v-if="challenge.is_solo" class="small text-secondary" data-test="solo-board-note"><i class="bi bi-lock me-1"></i>혼자 하는 동안에는 나만 볼 수 있어요. 함께하기로 바꾸면 공개돼요.</span>
             <span v-else class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 얼마나 관련 있는 글인지 배지로 표시해요.</span>
@@ -290,12 +292,14 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
             <p class="small text-secondary mb-1 text-truncate">{{ p.content }}</p>
             <div class="small text-secondary">
               {{ p.author.nickname || p.author.username }} · {{ relativeTime(p.created_at) }}
+              <span v-if="p.images?.length" class="ms-2" data-test="post-image-count"><i class="bi bi-image me-1" aria-label="사진"></i>{{ p.images.length }}</span>
               <template v-if="!p.is_private">
                 <span class="ms-2"><i class="bi bi-chat me-1"></i>{{ p.comment_count }}</span>
                 <span class="ms-2"><i class="bi me-1" :class="p.is_liked ? 'bi-heart-fill text-negative' : 'bi-heart'"></i>{{ p.like_count }}</span>
               </template>
             </div>
           </div>
+          <img v-if="p.images?.length" :src="p.images[0].url" alt="" class="post-thumb" loading="lazy" />
         </RouterLink>
         <div v-if="!posts.results.length && !postsError" class="list-group-item small text-secondary text-center py-4">아직 글이 없어요.</div>
       </div>
@@ -359,6 +363,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 .info .label { font-size: 0.75rem; color: var(--moi-text-sub); }
 .info strong { font-size: 0.92rem; word-break: keep-all; }
 .composer { border-color: #c9d8ff; }
+.post-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; flex-shrink: 0; align-self: center; }
 .notice { background: #f5f7fb; border-radius: 10px; padding: 0.6rem 0.8rem; }
 .min-w-0 { min-width: 0; }
 .progress-bar.bg-danger { background-color: var(--moi-negative) !important; }

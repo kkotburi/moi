@@ -83,6 +83,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/prices-nearby` | `origin/develop` | 주변 절약 판매처(`/nearby`): 매장별 가격·좌표 저장, 지역이나 현재 위치에서 같은 상품·메뉴를 싸게 파는 곳 비교, 카카오맵, 소비 분석 연결 카드, 위치·금액 로그 가리기, 명세서 v3 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-nearby) |
 | `refactor/frontend-nearby-layout` | `origin/develop` | 내 주변 싼 곳(주변 절약 판매처)의 넓은 화면 배치(지도 왼쪽·목록 오른쪽)와 입력 순서, 메뉴 이름, 이해하기 어려운 문구와 오해하기 쉬운 숫자 수정 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-nearby-layout) |
 | `fix/frontend-review-1222` | `origin/develop` | 12/22 전체 화면 점검 반영: AI 소비 유형 흔들림·금액 표기, 앱 대화상자, 라벨, 쪽 넘김 등 9건, 시뮬레이션 절약액에서 대체 비용 빼기와 어림값 표시, 카테고리 13종(식료품·주거·공과금·의료·병원 추가, 보험·구독) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1222) |
+| `feat/challenges-post-images` | `origin/develop` | 챌린지 게시판 글에 사진 최대 10장 올리기·보기·수정 (1280px JPEG로 다시 저장, EXIF 제거) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fchallenges-post-images) |
 
 ## 구성
 
@@ -146,7 +147,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 번호 | 기능 | 백엔드 앱 | 화면 |
 |:---:|---|---|---|
 | 1 | 회원가입, 로그인, 로그아웃, 회원탈퇴, 프로필 수정, 비밀번호 변경 | `accounts` | `/signup` `/login` `/settings` |
-| 2 | **커뮤니티(챌린지 게시판)**: 게시글 작성·상세·목록·수정·삭제 | `challenges` | `/challenges/:id` `/challenges/:id/posts/:postId` |
+| 2 | **커뮤니티(챌린지 게시판)**: 게시글 작성·상세·목록·수정·삭제, 사진 최대 10장 | `challenges` | `/challenges/:id` `/challenges/:id/posts/:postId` |
 | 3 | 댓글, 좋아요, 팔로우 | `challenges`, `accounts` | `/challenges/:id/posts/:postId` `/profiles/:username` |
 | 4 | 가계부 입력, **기간(시작일~종료일) 지정** 조회·요약 | `ledger` | `/ledger` |
 | 5 | 가계부 데이터 기반 **AI 소비 MBTI** 판단 | `surveys` | `/mbti` |
@@ -223,6 +224,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
 | 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |
 | 모임 글 | GET, POST / GET, PATCH, DELETE | `challenges/{id}/posts/?relevance=` `challenges/{id}/posts/{pid}/` |
+| 모임 글 사진 (글 하나에 10장, multipart `images` 여러 개 · 수정할 때 지울 사진 `remove_images`=사진 id. JPG·PNG·WEBP 5MB, 긴 쪽 1280px JPEG로 다시 저장하며 촬영 위치 등 EXIF 제거) | POST / PATCH | `challenges/{id}/posts/` `challenges/{id}/posts/{pid}/` |
 | 한 사람이 쓴 모임 글 (프로필 '작성한 글'. 공개 글만, 본인이면 비공개 메모·혼자 하기 글도) | GET | `challenge-posts/?author=아이디` |
 | 모임 글 좋아요 | POST, DELETE | `challenges/{id}/posts/{pid}/likes/` |
 | 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
@@ -371,7 +373,7 @@ python -X utf8 manage.py loaddata categories community_sample
 | `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
 | `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
 
-그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
+그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필·게시판 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
 
 **2. 화면 빌드**
 
