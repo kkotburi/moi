@@ -384,6 +384,7 @@ python -X utf8 manage.py loaddata categories community_sample
 | `DJANGO_ALLOWED_HOSTS` | API 도메인 (예: `api.moi.example.com`) |
 | `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
 | `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
+| `DJANGO_NUM_PROXIES` | 앞단 프록시 수 (기본 0, Nginx 한 대 뒤면 `1`). 호출 제한에 쓰는 접속 IP를 정하는 값이라, 프록시 뒤에서 0으로 두면 모든 사용자가 한 IP로 묶입니다 |
 
 그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필·게시판 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
 

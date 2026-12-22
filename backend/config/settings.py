@@ -136,6 +136,8 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
+    # 앞단 프록시 수. 0이면 X-Forwarded-For 를 믿지 않음 (Nginx 뒤에 두면 1)
+    'NUM_PROXIES': int(os.getenv('DJANGO_NUM_PROXIES', '0')),
     # AI를 부르는 API는 사용자당 호출 수를 제한합니다.
     'DEFAULT_THROTTLE_RATES': {
         'ai': os.getenv('AI_THROTTLE_RATE', '30/day'),
