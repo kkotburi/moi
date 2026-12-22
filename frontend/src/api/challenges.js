@@ -10,8 +10,11 @@ export const joinChallenge = (id) => client.post(`/challenges/${id}/members/`)
 export const leaveChallenge = (id) => client.delete(`/challenges/${id}/members/`)
 export const likeChallenge = (id) => client.post(`/challenges/${id}/likes/`)
 export const unlikeChallenge = (id) => client.delete(`/challenges/${id}/likes/`)
-// 챌린지 규칙 시뮬레이션: { category | categories, start, end, rule_type?, rule_value?, quick?: { daily_count, unit_price } }
+// 챌린지 규칙 시뮬레이션: { category | categories, start, end, rule_type?, rule_value?, quick?: { daily_count, unit_price },
+//   substitute_options?: { mode: 'default'|'custom'|'none', unit_cost? } }
 export const previewRule = (data) => client.post('/challenges/rule-preview/', data)
+// 절약 방법 비교: previewRule 의 본문에서 rule_type·rule_value 를 뺀 것 → { days, candidates: [result 와 같은 모양] }
+export const compareRules = (data) => client.post('/challenges/rule-compare/', data)
 // 일일 기록 (성공 캘린더): 본인 기록만
 export const fetchChallengeLogs = (id, params) => client.get(`/challenges/${id}/logs/`, { params })
 export const saveChallengeLog = (id, date, value) => client.put(`/challenges/${id}/logs/${date}/`, { value })

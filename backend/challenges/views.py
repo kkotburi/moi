@@ -19,7 +19,8 @@ from . import rules
 from .models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
 from .serializers import (
     AuthoredPostSerializer, ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
-    ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer, count_goal_text,
+    ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer,
+    SimulationInputSerializer, count_goal_text,
 )
 from .services import (
     active_member_exists, active_memberships, is_active_member, judge_relevance, only_joinable, recommend, search,
@@ -322,6 +323,16 @@ def recommendations(request):
     return Response(data)
 
 
+def _simulation_baseline(request, data):
+    """검사를 마친 시뮬레이션 입력 → (시작일, 종료일, 기준 데이터)"""
+    start, end = parse_period({'start': data['start'].isoformat(), 'end': data['end'].isoformat()}, required=True)
+    if data.get('quick'):
+        quick = data['quick']
+        return start, end, rules.quick_baseline(
+            data['categories'][0], start, end, quick['daily_count'], quick['unit_price'])
+    return start, end, rules.ledger_baseline(request.user, data['categories'], start, end)
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def rule_preview(request):
@@ -338,13 +349,8 @@ def rule_preview(request):
     form = RulePreviewSerializer(data=request.data)
     form.is_valid(raise_exception=True)
     data = form.validated_data
-    start, end = parse_period({'start': data['start'].isoformat(), 'end': data['end'].isoformat()}, required=True)
+    start, end, baseline = _simulation_baseline(request, data)
     categories = data['categories']
-    if data.get('quick'):
-        baseline = rules.quick_baseline(categories[0], start, end, data['quick']['daily_count'],
-                                        data['quick']['unit_price'])
-    else:
-        baseline = rules.ledger_baseline(request.user, categories, start, end)
     ranges = rules.rule_ranges(baseline, request.user)
     result = None
     if data.get('rule_type'):
@@ -361,9 +367,27 @@ def rule_preview(request):
         **rules.describe_period(baseline),
         'baseline': rules.describe_baseline(baseline),
         'data_quality': rules.data_quality(baseline),  # 간편 입력이면 null
+        'chart': None if result else rules.spending_chart(baseline),  # 목표를 바꿀 때마다 다시 보내지 않음
+        'substitute_defaults': rules.substitute_defaults(categories),
         'ranges': ranges,
         'result': result,
         'comparison': rules.comparison(request.user, baseline),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def rule_compare(request):
+    """절약 방법 비교 (저장하지 않음). 본문은 rule_preview 에서 rule_type·rule_value·challenge_days 를 뺀 것
+
+    같은 기준 데이터로 방법을 최대 4개 계산합니다. candidates 의 항목은 rule_preview 의 result 와 같은 모양입니다.
+    """
+    form = SimulationInputSerializer(data=request.data)
+    form.is_valid(raise_exception=True)
+    _start, _end, baseline = _simulation_baseline(request, form.validated_data)
+    return Response({
+        'days': baseline['days'],
+        'candidates': rules.compare_rules(baseline, request.user, form.validated_data.get('substitute_options')),
     })
 
 

@@ -335,23 +335,18 @@ class SubstituteOptionsSerializer(serializers.Serializer):
         return attrs
 
 
-class RulePreviewSerializer(serializers.Serializer):
-    """챌린지 규칙 시뮬레이션 입력. rule_type·rule_value 를 비우면 기준 데이터와 선택 범위만 돌려줍니다."""
+class SimulationInputSerializer(serializers.Serializer):
+    """시뮬레이션이 같이 쓰는 입력: 카테고리·기간·간편 입력·대체 비용"""
     # 하나면 category, 여러 개를 합쳐 계산하려면 categories (둘 중 하나만)
     category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all(), required=False)
     categories = serializers.PrimaryKeyRelatedField(
         queryset=Category.objects.all(), many=True, required=False, allow_empty=False)
     start = serializers.DateField()
     end = serializers.DateField()
-    rule_type = serializers.ChoiceField(choices=RULE_TYPES, required=False)
-    rule_value = serializers.IntegerField(min_value=0, max_value=MAX_AMOUNT, required=False)
     quick = QuickInputSerializer(required=False)
-    challenge_days = serializers.ChoiceField(choices=CHALLENGE_DAYS, required=False)
     substitute_options = SubstituteOptionsSerializer(required=False)  # 없으면 기본값
 
     def validate(self, attrs):
-        if ('rule_type' in attrs) != ('rule_value' in attrs):
-            raise serializers.ValidationError({'rule_value': '규칙 유형과 목표값을 함께 보내 주세요.'})
         if ('category' in attrs) == ('categories' in attrs):
             raise serializers.ValidationError({'category': '카테고리를 골라 주세요. (category와 categories 중 하나만)'})
         picked = {c.pk: c for c in attrs.get('categories') or [attrs['category']]}  # 같은 카테고리는 한 번만
@@ -363,6 +358,18 @@ class RulePreviewSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 'substitute_options': '대체 비용은 카테고리를 하나만 골랐을 때 직접 입력할 수 있어요.'})
         return attrs
+
+
+class RulePreviewSerializer(SimulationInputSerializer):
+    """챌린지 규칙 시뮬레이션 입력. rule_type·rule_value 를 비우면 기준 데이터와 선택 범위만 돌려줍니다."""
+    rule_type = serializers.ChoiceField(choices=RULE_TYPES, required=False)
+    rule_value = serializers.IntegerField(min_value=0, max_value=MAX_AMOUNT, required=False)
+    challenge_days = serializers.ChoiceField(choices=CHALLENGE_DAYS, required=False)
+
+    def validate(self, attrs):
+        if ('rule_type' in attrs) != ('rule_value' in attrs):
+            raise serializers.ValidationError({'rule_value': '규칙 유형과 목표값을 함께 보내 주세요.'})
+        return super().validate(attrs)
 
 
 class ChallengeLogSerializer(serializers.Serializer):

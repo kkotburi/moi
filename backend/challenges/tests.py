@@ -8,6 +8,8 @@ from rest_framework.test import APITestCase
 
 from common.ai import AIUnavailable
 
+from . import rules
+
 User = get_user_model()
 
 CHALLENGE = {
@@ -642,6 +644,77 @@ class RulePreviewTests(APITestCase):
         data = self.preview(start=day(1), end=day(10), quick={'daily_count': '1.0', 'unit_price': 5000}).data
         self.assertEqual((data['effective_days'], data['effective_end']), (10, day(10)))
 
+    # ---- 절약 방법 비교 (rule-compare)
+    def compare(self, **body):
+        body = {'category': self.cafe.id, 'start': self.START, 'end': self.END, **body}
+        res = self.client.post('/api/v1/challenges/rule-compare/', body, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data['candidates']
+
+    def test_compare_matches_preview(self):
+        """후보의 값은 같은 목표로 rule-preview 를 부른 결과와 똑같음"""
+        for day in range(1, 5):
+            for amount in (5000, 5000, 4000):
+                self.spend(day, amount)
+        none = {'substitute_options': {'mode': 'none'}}
+        for extra in ({}, none, {'quick': {'daily_count': '3.0', 'unit_price': 5000}}):
+            candidates = self.compare(**extra)
+            self.assertEqual([c['rule_type'] for c in candidates],
+                             ['max_unit_price', 'max_count', 'max_count', 'max_daily_amount'])
+            self.assertEqual([c['rule_value'] for c in candidates][:3], [3500, 2, 1])
+            for c in candidates:
+                self.assertEqual(c, self.saving(c['rule_type'], c['rule_value'], **extra))
+
+    def test_compare_drops_unavailable_and_useless_ways(self):
+        self.assertEqual(self.compare(), [])  # 기록 없음
+        self.spend(1, 5000)  # 하루 1회뿐이라 횟수로는 0회밖에 없음 → 제안하지 않음
+        self.assertEqual([c['rule_type'] for c in self.compare()], ['max_unit_price', 'max_daily_amount'])
+        self.spend(1, 5000)
+        # 대체 비용이 결제 금액보다 비싸면 절약되지 않아 빠짐
+        costly = self.compare(substitute_options={'mode': 'custom', 'unit_cost': 9000})
+        self.assertEqual([c['rule_type'] for c in costly], ['max_unit_price'])
+        # 여러 카테고리는 결제 1건 상한을 뺌
+        self.spend(1, 3000, self.bus)
+        body = {'categories': [self.cafe.id, self.bus.id], 'start': self.START, 'end': self.END}
+        res = self.client.post('/api/v1/challenges/rule-compare/', body, format='json')
+        self.assertNotIn('max_unit_price', [c['rule_type'] for c in res.data['candidates']])
+
+    def test_compare_blocks_essential_and_needs_login(self):
+        from ledger.models import Category
+        medical = Category.objects.create(code='medical', name='의료·병원')
+        self.spend(1, 5000, medical)
+        self.assertEqual(self.compare(category=medical.id), [])
+        url = '/api/v1/challenges/rule-compare/'
+        self.assertEqual(self.client.post(url, {'category': self.cafe.id}, format='json').status_code, 400)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 401)
+
+    def test_compare_reads_ledger_once(self):
+        self.every_day_two_coffees()
+        with mock.patch('challenges.rules.ledger_baseline', wraps=rules.ledger_baseline) as baseline:
+            self.compare()
+        self.assertEqual(baseline.call_count, 1)
+
+    def test_chart_fills_empty_days_and_groups_long_periods(self):
+        self.spend(1, 3000)
+        self.spend(1, 2000)
+        self.spend(3, 4000)
+        data = self.preview().data
+        self.assertEqual((data['chart']['unit'], len(data['chart']['points'])), ('day', 17))
+        self.assertEqual([(p['amount'], p['count']) for p in data['chart']['points'][:3]], [(5000, 2), (0, 0), (4000, 1)])
+        self.assertEqual(data['baseline']['weekly_count'], 1.2)  # 3건 ÷ 17일 × 7
+        chart = self.preview(start='2026-10-01').data['chart']  # 78일 → 일주일씩 12개, 마지막은 하루
+        self.assertEqual((chart['unit'], len(chart['points'])), ('week', 12))
+        self.assertEqual((chart['points'][-1]['start'], chart['points'][-1]['end']), ('2026-12-17', '2026-12-17'))
+        self.assertEqual(sum(p['amount'] for p in chart['points']), 9000)
+        self.assertIsNone(self.preview(rule_type='max_count', rule_value=1).data['chart'])
+        self.assertIsNone(self.preview(quick={'daily_count': '1.0', 'unit_price': 5000}).data['chart'])
+
+    def test_substitute_defaults_for_screen(self):
+        self.assertEqual(self.several(self.cafe, self.bus).data['substitute_defaults'],
+                         [{'category': '카페·간식', 'label': '집에서 타 먹는 커피·간식', 'unit_cost': 500}])
+        self.assertEqual(self.preview(category=self.bus.id).data['substitute_defaults'], [])
+
     def test_rough_boundaries(self):
         from challenges.rules import rough
         cases = {49: 0, 50: 100, 9949: 9900, 9950: 10000, 10000: 10000, 10499: 10000, 10500: 11000,
@@ -674,6 +747,7 @@ class RulePreviewTests(APITestCase):
         bus = self.preview(category=self.bus.id).data['comparison']
         self.assertTrue(bus['available'])
         self.assertEqual((bus['my_monthly'], bus['average']), (30000, 300000))
+        self.assertEqual(bus['diff_rate'], -0.9)
 
 
 class RuleChallengeTests(APITestCase):
