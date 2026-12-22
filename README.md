@@ -85,6 +85,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/frontend-review-1222` | `origin/develop` | 12/22 전체 화면 점검 반영: AI 소비 유형 흔들림·금액 표기, 앱 대화상자, 라벨, 쪽 넘김 등 9건, 시뮬레이션 절약액에서 대체 비용 빼기와 어림값 표시, 카테고리 13종(식료품·주거·공과금·의료·병원 추가, 보험·구독) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1222) |
 | `feat/challenges-post-images` | `origin/develop` | 챌린지 게시판 글에 사진 최대 10장 올리기·보기·수정 (1280px JPEG로 다시 저장, EXIF 제거) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fchallenges-post-images) |
 | `feat/simulation-multi-category` | `origin/develop` | 시뮬레이션 카테고리 전체(기본)·복수 선택: 지출을 합쳐 목표 하나로 계산, `rule-preview` API에 `categories` 추가, 챌린지 만들기는 카테고리가 하나일 때만 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-multi-category) |
+| `fix/simulation-calculation` | `origin/develop` | 시뮬레이션 계산 수정(서버): 하루 결제 횟수 상한을 날짜별 평균 금액과 실제로 줄어든 결제 수로 계산, 대체 비용 직접 입력·대체 없음, 기록 충분성·실제 분석 기간 응답 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fsimulation-calculation) |
 
 ## 구성
 
@@ -174,6 +175,9 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 주거·공과금·통신·보험·구독, `accounts/user/`의 `fixed_cost_codes`). 의료·병원은 줄이지 않는 지출이라 고정비 설정과 상관없이 늘 빠집니다. 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
 - **시뮬레이션**: 카테고리에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
   - 처음에는 '전체'(고정비와 의료·병원은 빠짐)이고, 카테고리를 누르면 전체가 풀리면서 누른 것들만 고릅니다. 여러 개면 지출을 모두 합쳐 목표 하나로 계산하고, 대체 비용은 결제 수 비율로 평균 냅니다. 이때 결제 1건 가격 상한과 간편 입력은 쓸 수 없고, 챌린지는 카테고리가 하나일 때만 만듭니다. API는 `category` 대신 `categories`를 보냅니다.
+  - 하루 결제 횟수 상한은 전체 평균이 아니라 날짜마다 그날의 평균 금액과 실제로 줄어든 결제 수로 계산합니다. 하루 지출 상한은 몇 번을 줄였는지 알 수 없어, 줄어든 금액 ÷ 결제 1건 평균으로 어림합니다 (`substitute.count_basis`).
+  - 줄인 결제의 대체 비용은 기본값(외식·배달 4,000원, 카페·간식 500원, 서비스가 정한 어림값)을 쓰고, API의 `substitute_options`로 직접 입력(`custom`, 카테고리가 하나일 때만)이나 대체 없음(`none`)을 고를 수 있습니다. 기본값은 결제 1건 평균(횟수 상한은 줄인 날의 평균)을 넘지 않게 하고, 직접 입력한 값은 낮추지 않아 절약액이 음수(지출 증가)일 수 있습니다. 화면에서 고르는 기능은 아직 없습니다.
+  - 응답의 `data_quality`는 결제 건수로 기록이 충분한지 알려 줍니다 (0건 `none`, 1~4건 `low`, 5~14건 `fair`, 15건 이상 `good`). 통계 기준이 아니라 서비스가 정한 값이고, AI 추천의 최소 10건 기준과는 따로 씁니다. 기간에 미래가 섞이면 오늘까지만 계산합니다 (`effective_days`).
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 화면에서 쓰지 않던 예전 앱 `simulations`와 `community`는 12/21에 지웠고, 기존 DB의 테이블은 `migrate`가 정리합니다 (`ledger/0002`).
 - **성공 캘린더**: 규칙이나 목표(금액·횟수)가 있는 챌린지는 매일 값을 적고 성공을 봅니다 (`challenges/logs.py`). 규칙 챌린지는 그날 값으로, 직접 만든 챌린지는 정한 기준(하루·일주일·기간 전체) 안에서 그날까지 더한 값이 목표 이하이면 성공입니다. 일주일은 시작일부터 7일씩 세고, 목표 금액은 기간 전체로 셉니다. 값은 가계부에서 불러올 수 있습니다. 기록이 생기면 카테고리·시작일·목표는 못 바꿉니다.
 - **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
@@ -221,7 +225,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 간이 검사 제출·내 기록 | POST, GET | `surveys/results/` |
 | 간이 검사 결과만 계산 (로그인 없이, 저장 안 함. 가입한 뒤 같은 답을 `results/`로 보내 저장) | POST | `surveys/preview/` |
 | 가계부 AI 분석 (본문 `start`, `end`) | POST | `surveys/ledger-analysis/` |
-| 시뮬레이션: 규칙 하나로 절약액 계산·규칙별 선택 범위 (본문 `category`, `start`, `end`, `rule_type`, `rule_value`, 간편 입력이면 `quick`) | POST | `challenges/rule-preview/` |
+| 시뮬레이션: 규칙 하나로 절약액 계산·규칙별 선택 범위 (본문 `category`, `start`, `end`, `rule_type`, `rule_value`, 간편 입력이면 `quick`, 대체 비용을 바꾸면 `substitute_options`) | POST | `challenges/rule-preview/` |
 | 챌린지 | GET, POST / GET, PATCH, DELETE | `challenges/?category=&q=&recruiting=true&joined=true&member=아이디&liked=true&ordering=popular` `challenges/{id}/` |
 | 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
 | 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |

@@ -11,7 +11,10 @@ from accounts.serializers import UserBriefSerializer
 from ledger.models import Category
 
 from .models import Challenge, ChallengeComment, ChallengePost, Membership
-from .rules import CHALLENGE_DAYS, RULE_TYPES, fixed_cost_error, rule_text, rule_value_error
+from .rules import (
+    CHALLENGE_DAYS, MAX_SUBSTITUTE_COST, RULE_TYPES, SUBSTITUTE_CUSTOM, SUBSTITUTE_MODES,
+    fixed_cost_error, rule_text, rule_value_error,
+)
 from .services import active_memberships, is_active_member
 
 
@@ -319,6 +322,19 @@ class QuickInputSerializer(serializers.Serializer):
     unit_price = serializers.IntegerField(min_value=100, max_value=1_000_000)
 
 
+class SubstituteOptionsSerializer(serializers.Serializer):
+    """줄인 결제를 무엇으로 대신할지: 기본값 / 직접 입력(unit_cost) / 대신하지 않음"""
+    mode = serializers.ChoiceField(choices=SUBSTITUTE_MODES)
+    unit_cost = serializers.IntegerField(min_value=0, max_value=MAX_SUBSTITUTE_COST, required=False)
+
+    def validate(self, attrs):
+        if attrs['mode'] == SUBSTITUTE_CUSTOM and 'unit_cost' not in attrs:
+            raise serializers.ValidationError({'unit_cost': '대체 비용을 입력해 주세요.'})
+        if attrs['mode'] != SUBSTITUTE_CUSTOM and 'unit_cost' in attrs:
+            raise serializers.ValidationError({'unit_cost': '대체 비용은 직접 입력을 골랐을 때만 보내 주세요.'})
+        return attrs
+
+
 class RulePreviewSerializer(serializers.Serializer):
     """챌린지 규칙 시뮬레이션 입력. rule_type·rule_value 를 비우면 기준 데이터와 선택 범위만 돌려줍니다."""
     # 하나면 category, 여러 개를 합쳐 계산하려면 categories (둘 중 하나만)
@@ -331,6 +347,7 @@ class RulePreviewSerializer(serializers.Serializer):
     rule_value = serializers.IntegerField(min_value=0, max_value=MAX_AMOUNT, required=False)
     quick = QuickInputSerializer(required=False)
     challenge_days = serializers.ChoiceField(choices=CHALLENGE_DAYS, required=False)
+    substitute_options = SubstituteOptionsSerializer(required=False)  # 없으면 기본값
 
     def validate(self, attrs):
         if ('rule_type' in attrs) != ('rule_value' in attrs):
@@ -341,6 +358,10 @@ class RulePreviewSerializer(serializers.Serializer):
         attrs['categories'] = sorted(picked.values(), key=lambda c: (c.order, c.pk))
         if attrs.get('quick') and len(picked) > 1:
             raise serializers.ValidationError({'quick': '간편 입력은 카테고리를 하나만 골랐을 때 쓸 수 있어요.'})
+        if attrs.get('substitute_options', {}).get('mode') == SUBSTITUTE_CUSTOM and len(picked) > 1:
+            # 카테고리마다 대신하는 것이 달라 금액 하나로 정할 수 없음
+            raise serializers.ValidationError({
+                'substitute_options': '대체 비용은 카테고리를 하나만 골랐을 때 직접 입력할 수 있어요.'})
         return attrs
 
 

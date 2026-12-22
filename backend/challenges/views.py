@@ -331,6 +331,8 @@ def rule_preview(request):
            "rule_type": "max_unit_price", "rule_value": 3000,
            "quick": {"daily_count": "2.0", "unit_price": 5000}}   ← quick 은 간편 입력일 때만
     여러 카테고리를 합쳐 계산하려면 category 대신 "categories": [2, 3, 4] (간편 입력과 함께 쓸 수 없음)
+    줄인 결제의 대체 비용은 "substitute_options": {"mode": "custom", "unit_cost": 1000} 로 바꿈
+    (mode: default·custom·none, 없으면 default. custom 은 카테고리가 하나일 때만)
     rule_type·rule_value 를 빼면 기준 데이터와 규칙별 선택 범위만 돌려줍니다.
     """
     form = RulePreviewSerializer(data=request.data)
@@ -347,7 +349,7 @@ def rule_preview(request):
     result = None
     if data.get('rule_type'):
         rules.check_value(ranges, data['rule_type'], data['rule_value'])
-        result = rules.simulate(baseline, data['rule_type'], data['rule_value'])
+        result = rules.simulate(baseline, data['rule_type'], data['rule_value'], data.get('substitute_options'))
         if data.get('challenge_days'):
             result['challenge_days'] = data['challenge_days']
             result['challenge_saving'] = rules.challenge_saving(result, baseline['days'], data['challenge_days'])
@@ -356,7 +358,9 @@ def rule_preview(request):
         'category': picked[0] if len(picked) == 1 else None,  # 여러 개면 null
         'categories': picked, 'category_label': rules.categories_label(categories),
         'start': start.isoformat(), 'end': end.isoformat(), 'days': baseline['days'],
+        **rules.describe_period(baseline),
         'baseline': rules.describe_baseline(baseline),
+        'data_quality': rules.data_quality(baseline),  # 간편 입력이면 null
         'ranges': ranges,
         'result': result,
         'comparison': rules.comparison(request.user, baseline),

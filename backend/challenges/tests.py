@@ -381,7 +381,7 @@ class RulePreviewTests(APITestCase):
         self.spend(2, 4000)
         # 결제별 min(금액, 3000): 2000 + 3000 + 3000×3
         self.assertEqual(self.saving('max_unit_price', 3000)['expected_cost'], 14000)
-        # 날짜별 min(건수, 1) × 평균 단가 4,000 → 2일 × 4,000, 줄인 3건 × 집 커피 500원
+        # 날짜별 min(건수, 1) × 그날 평균 4,000 → 2일 × 4,000, 줄인 3건 × 집 커피 500원
         self.assertEqual(self.saving('max_count', 1)['expected_cost'], 8000 + 1500)
         # 날짜별 min(합계, 9000): 8000 + 9000, 줄인 3,000원 ÷ 4,000원 = 0.75건 × 500원
         self.assertEqual(self.saving('max_daily_amount', 9000)['expected_cost'], 17000 + 375)
@@ -443,7 +443,8 @@ class RulePreviewTests(APITestCase):
         result = self.several(self.cafe, self.bus, rule_type='max_count', rule_value=1).data['result']
         self.assertEqual((result['expected_cost'], result['saving']), (10500, 9500))
         self.assertEqual(result['substitute'],
-                         {'label': '집에서 타 먹는 커피·간식', 'unit_cost': 250, 'count': 2.0, 'cost': 500})
+                         {'mode': 'default', 'label': '집에서 타 먹는 커피·간식', 'unit_cost': 250, 'count': 2.0,
+                          'count_basis': 'reduced_transactions', 'cost': 500, 'capped': False})
         self.assertIn('1회 평균 250원', result['assumption'])
         self.assertEqual(result['rule_text'], '카페·간식, 교통 하루 1회 이하')
         # 하루 6,000원: 합계 8,000·12,000 → 12,000 + 줄인 8,000 ÷ 5,000 = 1.6건 × 250
@@ -499,7 +500,153 @@ class RulePreviewTests(APITestCase):
         result = self.saving('max_count', 0, quick=quick)
         # 5.1건을 모두 집 커피(500원)로 대신: 2,550원
         self.assertEqual((result['expected_cost'], result['saving']), (2550, 73950))
-        self.assertEqual(result['substitute'], {'label': '집에서 타 먹는 커피·간식', 'unit_cost': 500, 'count': 5.1, 'cost': 2550})
+        self.assertEqual(result['substitute'], {
+            'mode': 'default', 'label': '집에서 타 먹는 커피·간식', 'unit_cost': 500, 'count': 5.1,
+            'count_basis': 'estimated', 'cost': 2550, 'capped': False})
+
+    # ---- 개선 지침 30장의 계산 예시 (A~F)
+    AMOUNTS = ('base_cost', 'spent_cost', 'expected_cost', 'saving')
+
+    def amounts(self, result):
+        """금액 4개. 화면의 식이 1원도 어긋나지 않는지도 같이 확인"""
+        cost = result['substitute']['cost'] if result['substitute'] else 0
+        self.assertEqual(result['spent_cost'] + cost, result['expected_cost'])
+        self.assertEqual(result['base_cost'] - result['spent_cost'], result['gross_saving'])
+        self.assertEqual(result['gross_saving'] - cost, result['saving'])
+        return tuple(result[key] for key in self.AMOUNTS)
+
+    def test_scenario_a_and_f_price_and_daily_limit(self):
+        self.spend(1, 3000)
+        self.spend(1, 5000)
+        self.assertEqual(self.amounts(self.saving('max_unit_price', 4000)), (8000, 7000, 7000, 1000))
+        result = self.saving('max_daily_amount', 6000)
+        self.assertEqual(self.amounts(result), (8000, 6000, 6250, 1750))
+        self.assertEqual((result['substitute']['count'], result['substitute']['count_basis']), (0.5, 'estimated'))
+
+    def test_scenario_b_c_d_substitute_modes(self):
+        """5,000원씩 하루 2회 30일 → 하루 1회. 대체 비용: 기본 500원 / 직접 1,000원 / 없음"""
+        for offset in range(30):
+            for _ in range(2):
+                self.Expense.objects.create(user=self.user, category=self.cafe, title='x', amount=5000,
+                                            spent_on=self.date(2026, 11, 1) + self.timedelta(offset))
+        # 7일 금액은 하루 평균 절약액 × 7 (135,000원이면 31,500원 → 32,000원)
+        cases = [(None, (300000, 150000, 165000, 135000), 0.45),
+                 ({'mode': 'default'}, (300000, 150000, 165000, 135000), 0.45),
+                 ({'mode': 'custom', 'unit_cost': 1000}, (300000, 150000, 180000, 120000), 0.4),
+                 ({'mode': 'custom', 'unit_cost': 0}, (300000, 150000, 150000, 150000), 0.5),
+                 ({'mode': 'none'}, (300000, 150000, 150000, 150000), 0.5)]
+        weeks = {135000: 32000, 120000: 28000, 150000: 35000}
+        for options, amounts, rate in cases:
+            extra = {'substitute_options': options} if options else {}
+            result = self.saving('max_count', 1, start='2026-11-01', end='2026-11-30', challenge_days=7, **extra)
+            self.assertEqual(self.amounts(result), amounts, options)
+            self.assertEqual(result['saving_rate'], rate)
+            self.assertEqual(result['challenge_saving'], weeks[amounts[3]])
+        self.assertIsNone(result['substitute'])
+
+    def test_scenario_e_count_uses_average_of_each_day(self):
+        self.spend(1, 3000)
+        self.spend(1, 3000)
+        self.spend(2, 10000)  # 이미 하루 1회라 그대로
+        result = self.saving('max_count', 1)
+        self.assertEqual(self.amounts(result), (16000, 13000, 13500, 2500))
+        self.assertEqual((result['substitute']['count'], result['substitute']['count_basis']),
+                         (1.0, 'reduced_transactions'))
+
+    def test_default_substitute_never_exceeds_that_day_average(self):
+        self.spend(1, 300)
+        self.spend(1, 300)
+        self.spend(2, 10000)
+        result = self.saving('max_count', 1)
+        # 줄인 결제가 300원이라 집 커피도 500원이 아니라 300원까지만
+        self.assertEqual(self.amounts(result), (10600, 10300, 10600, 0))
+        self.assertTrue(result['substitute']['capped'])
+
+    def test_several_categories_substitute_follows_reduced_day(self):
+        """줄어든 날에 쓴 카테고리만 대체 비용에 들어감"""
+        self.spend(1, 3000)
+        self.spend(2, 2000, self.bus)
+        self.spend(2, 4000, self.bus)
+        result = self.several(self.cafe, self.bus, rule_type='max_count', rule_value=1).data['result']
+        self.assertIsNone(result['substitute'])  # 교통만 줄어듦
+        self.assertEqual(self.amounts(result), (9000, 6000, 6000, 3000))
+        result = self.several(self.cafe, self.bus, rule_type='max_count', rule_value=0,
+                              substitute_options={'mode': 'none'}).data['result']
+        self.assertEqual(self.amounts(result), (9000, 0, 0, 9000))
+
+    def test_custom_substitute_can_increase_spending(self):
+        """직접 입력한 값은 낮추지 않고, 줄인 지출보다 비싸면 절약액이 음수"""
+        self.spend(1, 3000)
+        self.spend(1, 3000)
+        options = {'mode': 'custom', 'unit_cost': 5000}
+        result = self.saving('max_count', 1, substitute_options=options)
+        self.assertEqual(self.amounts(result), (6000, 3000, 8000, -2000))
+        self.assertEqual((result['substitute']['unit_cost'], result['substitute']['capped']), (5000, False))
+        self.assertLess(result['monthly_saving'], 0)
+        # 기본 대체 비용이 없는 카테고리와 간편 입력에도 쓸 수 있고, 결제 1건 상한에는 더하지 않음
+        self.spend(1, 4000, self.bus)
+        result = self.saving('max_count', 0, category=self.bus.id, substitute_options={'mode': 'custom', 'unit_cost': 1000})
+        self.assertEqual(result['saving'], 3000)
+        quick = {'daily_count': '2.0', 'unit_price': 5000}
+        result = self.saving('max_count', 1, quick=quick, substitute_options={'mode': 'custom', 'unit_cost': 1000})
+        self.assertEqual(self.amounts(result), (170000, 85000, 102000, 68000))
+        self.assertIsNone(self.saving('max_unit_price', 2000, substitute_options=options)['substitute'])
+
+    def test_substitute_options_validation(self):
+        self.spend(1, 5000)
+        for options in ({'mode': 'custom'}, {'mode': 'custom', 'unit_cost': -1}, {'mode': 'custom', 'unit_cost': 'abc'},
+                        {'mode': 'custom', 'unit_cost': 1_000_001}, {'mode': 'none', 'unit_cost': 500},
+                        {'mode': 'free'}, {'unit_cost': 500}):
+            res = self.preview(rule_type='max_count', rule_value=0, substitute_options=options)
+            self.assertEqual(res.status_code, 400, options)
+        res = self.several(self.cafe, self.bus, substitute_options={'mode': 'custom', 'unit_cost': 500})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('substitute_options', res.data)
+
+    def test_expected_and_parts_always_add_up(self):
+        """나누어떨어지지 않는 금액에서도 유지 지출 + 대체 비용 = 예상 지출"""
+        for amount in (3333, 1001, 2502):
+            self.spend(1, amount)
+        for rule_type, value in (('max_count', 1), ('max_count', 2), ('max_daily_amount', 4100), ('max_unit_price', 2000)):
+            self.amounts(self.saving(rule_type, value))
+
+    def test_data_quality_levels(self):
+        def quality():
+            return self.preview().data['data_quality']
+        self.assertEqual((quality()['level'], len(quality()['warnings'])), ('none', 1))
+        levels = {}
+        for count in range(1, 16):
+            self.spend(count, 5000)
+            levels[count] = quality()['level']
+        self.assertEqual([levels[n] for n in (1, 4, 5, 14, 15)], ['low', 'low', 'fair', 'fair', 'good'])
+        self.assertEqual((quality()['transaction_count'], quality()['active_days'], quality()['warnings']), (15, 15, []))
+        self.assertEqual(self.preview().data['baseline']['active_day_average'], 5000)
+        self.assertIsNone(self.preview(quick={'daily_count': '1.0', 'unit_price': 5000}).data['data_quality'])
+
+    def test_period_counts_only_until_today(self):
+        today = timezone.localdate()
+        day = lambda offset: (today + self.timedelta(offset)).isoformat()
+        for offset in (0, 3):  # 3일 뒤는 예정 지출
+            self.Expense.objects.create(user=self.user, category=self.cafe, title='x', amount=5000,
+                                        spent_on=today + self.timedelta(offset))
+        data = self.preview(start=day(-9), end=day(10)).data
+        self.assertEqual((data['requested_days'], data['effective_days'], data['effective_end'], data['days']),
+                         (20, 10, day(0), 10))
+        self.assertEqual(data['baseline']['base_cost'], 5000)
+        # 전부 미래: 기록 없음과 다른 이유
+        data = self.preview(start=day(1), end=day(10)).data
+        self.assertEqual((data['effective_days'], data['effective_end']), (0, None))
+        self.assertIn('아직 오지 않은 기간', data['ranges']['max_count']['reason'])
+        self.assertIn('아직 오지 않은 기간', data['data_quality']['warnings'][0])
+        # 간편 입력은 고른 기간 전체를 가정
+        data = self.preview(start=day(1), end=day(10), quick={'daily_count': '1.0', 'unit_price': 5000}).data
+        self.assertEqual((data['effective_days'], data['effective_end']), (10, day(10)))
+
+    def test_rough_boundaries(self):
+        from challenges.rules import rough
+        cases = {49: 0, 50: 100, 9949: 9900, 9950: 10000, 10000: 10000, 10499: 10000, 10500: 11000,
+                 999499: 999000, 999500: 1000000, 1000000: 1000000, 1004999: 1000000, 1005000: 1010000}
+        self.assertEqual({value: rough(value) for value in cases}, cases)
 
     def test_input_validation(self):
         self.assertEqual(self.preview(rule_type='max_count').status_code, 400)
