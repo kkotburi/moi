@@ -89,6 +89,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/simulation-ui-compare` | `origin/develop` | 시뮬레이션 화면 개선: 날짜별 지출 막대·기록 부족 안내·가구 평균 차이, 절약 방법 비교(`rule-compare` API), 대체 비용 선택, 유지·대체·절약 막대와 지출 증가 안내 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-ui-compare) |
 | `feat/simulation-saving-tips` | `origin/develop` | 시뮬레이션에 실제 절약 방법 연결: 고른 지역의 목표 금액 이하 착한가격업소 메뉴, 참가격에서 단위가격이 싼 상품과 집에서 먹을 상품 (`saving-tips` API) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-saving-tips) |
 | `fix/backend-access-validation` | `origin/develop` | 12/22 코드 점검에서 재현한 서버 결함 4건: 혼자 하기 챌린지 상세 비공개, 위조한 IP로 로그인 제한 우회 막기, 탈퇴 비밀번호 시도 제한, 숫자가 아닌 검색 조건 400 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fbackend-access-validation) |
+| `chore/deploy-aws-ec2` | `origin/develop` | AWS EC2 한 대 배포용 Nginx·systemd 설정과 설치·업데이트·백업·화면 업로드 스크립트, 배포 안내 문서 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Achore%2Fdeploy-aws-ec2) |
 
 ## 구성
 
@@ -375,6 +376,8 @@ python -X utf8 manage.py loaddata categories community_sample
 ## 배포
 
 개발 서버(`runserver`, `npm run dev`)는 개발용입니다. 배포할 때는 아래만 바꾸면 됩니다.
+
+AWS EC2 한 대에 올리는 순서와 설정 파일은 [deploy/README.md](deploy/README.md)에 있습니다.
 
 **1. 백엔드 `.env`**
 
