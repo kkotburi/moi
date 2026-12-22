@@ -166,7 +166,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
 </script>
 
 <template>
-  <PageHeader title="가계부" icon="bi-journal-text" subtitle="기간을 정해 지출을 기록하고, 계획한 소비와 충동 소비를 나눠 봐요" />
+  <PageHeader title="가계부" subtitle="기간을 정해 지출을 기록하고, 계획한 소비와 충동 소비를 나눠 봐요" />
 
   <div v-if="categoriesError" class="alert alert-warning small">{{ categoriesError }}</div>
   <div v-else-if="categoriesLoaded && !categories.length" class="alert alert-warning small">
@@ -266,7 +266,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
             <span class="fw-semibold">{{ d.date }}<span v-if="isUpcoming(d.date)" class="badge text-bg-info ms-2" data-test="upcoming-badge">예정</span></span><span class="text-secondary">{{ won(d.total) }}</span>
           </div>
         <div v-for="e in d.items" :key="e.id" class="list-group-item d-flex align-items-center gap-3">
-          <span class="badge" :style="{ background: e.category_color }">{{ e.category_name }}</span>
+          <span class="badge text-bg-light">{{ e.category_name }}</span>
           <div class="flex-grow-1">
             <div>{{ e.title }} <span v-if="!e.is_planned" class="badge text-bg-warning">충동</span>
               <span v-if="isFixed(e.category)" class="badge text-bg-light" data-test="fixed-badge">고정비</span></div>
@@ -289,7 +289,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
 @media (min-width: 992px) {
   .form-card { position: sticky; top: 84px; }
 }
-.day-head { background: #f5f7fb; padding-top: .4rem; padding-bottom: .4rem; }
-.picked { background: #f5f7fb; border-radius: 10px; padding: .5rem .75rem; }
+.day-head { background: var(--moi-well); padding-top: .4rem; padding-bottom: .4rem; }
+.picked { background: var(--moi-well); border-radius: var(--moi-radius); padding: .5rem .75rem; }
 .fixed-box { border-top: 1px dashed var(--moi-border); padding-top: .6rem; }
 </style>

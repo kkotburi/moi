@@ -24,5 +24,5 @@ const color = computed(() => COLORS[[...name.value].reduce((sum, ch) => sum + ch
   border-radius: 50%; color: #fff; font-weight: 700; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.user-photo { object-fit: cover; background: #eef1f6; }
+.user-photo { object-fit: cover; background: var(--moi-well); }
 </style>

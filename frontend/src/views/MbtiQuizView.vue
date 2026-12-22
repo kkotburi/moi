@@ -105,7 +105,7 @@ async function submit() {
 </script>
 
 <template>
-  <PageHeader title="소비 MBTI 간이 검사" icon="bi-ui-checks"
+  <PageHeader title="소비 MBTI 간이 검사"
               subtitle="모이 자체 기준으로 소비 성향을 나눠 보는 검사예요. 심리검사가 아닙니다." />
 
   <div v-if="loadError" class="alert alert-warning d-flex justify-content-between align-items-center gap-2">
@@ -200,12 +200,12 @@ async function submit() {
 .axis-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.6rem; }
 .axis-list li > span:first-child { width: 9.5rem; }
 .letter { color: var(--moi-primary); font-weight: 800; }
-.tip { background: var(--moi-primary-soft); color: #2b3a55; border-radius: 12px; padding: 0.8rem 1rem; font-size: 0.92rem; }
+.tip { background: var(--moi-primary-soft); color: var(--moi-text-soft); border-radius: var(--moi-radius); padding: 0.8rem 1rem; font-size: 0.92rem; }
 .question { font-size: 1.3rem; font-weight: 700; line-height: 1.45; min-height: 3.8rem; margin-bottom: 1.5rem; word-break: keep-all; }
 .choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
 .choice {
   display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
-  padding: 0.9rem 0.3rem; min-height: 44px; border: 1.5px solid var(--moi-border); border-radius: 12px;
+  padding: 0.9rem 0.3rem; min-height: 44px; border: 1.5px solid var(--moi-border); border-radius: var(--moi-radius);
   background: #fff; font-weight: 600; font-size: 0.9rem; color: var(--moi-text); word-break: keep-all;
 }
 .choice:hover { border-color: var(--moi-primary); }

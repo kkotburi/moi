@@ -64,7 +64,7 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
 .title { font-size: 1.02rem; line-height: 1.4; }
 .target {
   display: flex; justify-content: space-between; align-items: center;
-  background: #f5f7fb; border-radius: 10px; padding: 0.55rem 0.75rem;
+  background: var(--moi-surface); border-radius: var(--moi-radius); padding: 0.55rem 0.75rem;
 }
-.reason { background: var(--moi-primary-soft); color: var(--moi-primary-dark); border-radius: 10px; padding: 0.5rem 0.7rem; }
+.reason { background: var(--moi-surface); color: var(--moi-primary-dark); border-radius: var(--moi-radius); padding: 0.5rem 0.7rem; }
 </style>

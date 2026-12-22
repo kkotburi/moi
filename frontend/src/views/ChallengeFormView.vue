@@ -133,7 +133,7 @@ async function submit(event) {
 <template>
   <div class="row justify-content-center">
     <div class="col-lg-7">
-      <PageHeader :title="isEdit ? '챌린지 수정' : '챌린지 만들기'" icon="bi-flag"
+      <PageHeader :title="isEdit ? '챌린지 수정' : '챌린지 만들기'"
                   subtitle="무엇을, 얼마동안, 얼마나 아낄지 정하고 함께할 사람을 모아요" />
       <div v-if="loadError" class="alert alert-warning d-flex justify-content-between align-items-center gap-2">
         <span>{{ loadError }}</span>

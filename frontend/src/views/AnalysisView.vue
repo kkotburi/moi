@@ -60,7 +60,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
+  <PageHeader title="소비 분석" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
   <div class="mb-3"><PeriodPicker v-model:start="period.start" v-model:end="period.end" /></div>
 
   <LoadState :loading="loading" :error="error" @retry="load">
@@ -139,5 +139,5 @@ watch(() => [period.start, period.end], load, { immediate: true })
 </template>
 
 <style scoped>
-.infl-sentence { background: var(--moi-primary-soft); border-radius: 10px; padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+.infl-sentence { background: var(--moi-primary-soft); border-radius: var(--moi-radius); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
 </style>

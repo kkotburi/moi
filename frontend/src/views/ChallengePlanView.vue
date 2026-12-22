@@ -281,7 +281,7 @@ loadCategories()
 </script>
 
 <template>
-  <PageHeader title="시뮬레이션" icon="bi-calculator"
+  <PageHeader title="시뮬레이션"
               subtitle="카테고리와 규칙을 정하면 얼마를 아낄 수 있는지 계산해요" />
 
   <p v-if="categoryError" class="text-danger small">{{ categoryError }}</p>
