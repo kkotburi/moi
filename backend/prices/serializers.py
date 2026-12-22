@@ -126,3 +126,20 @@ class NearbyShopQuery(BusinessTypeMixin, NearbyQuery):
 
 class NearbyMenuQuery(BusinessTypeMixin, NearbyPlaceQuery):
     pass
+
+
+class SavingTipsQuery(serializers.Serializer):
+    category = serializers.CharField(max_length=30)
+    # 목표 금액. 내 지출에서 나온 값이라 접속 로그에서 가려지는 이름(common/logs.py)을 씀
+    my_price = serializers.IntegerField(min_value=1, max_value=MAX_AMOUNT)
+    sido = serializers.CharField(max_length=20, required=False)
+    sigungu = serializers.CharField(max_length=30, required=False)
+
+    def validate(self, attrs):
+        region = {key: attrs.pop(key) for key in ('sido', 'sigungu') if key in attrs}
+        if len(region) == 1:
+            raise serializers.ValidationError({'sigungu': '시·도와 시·군·구를 함께 골라 주세요.'})
+        if region and not nearby.region_exists(**region):
+            raise serializers.ValidationError({'sigungu': '없는 지역이에요. 지역을 다시 골라 주세요.'})
+        attrs['region'] = region or None
+        return attrs

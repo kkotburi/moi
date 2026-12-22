@@ -7,11 +7,11 @@ from rest_framework.response import Response
 
 from common.throttles import NearbyThrottle
 
-from . import nearby
+from . import nearby, tips
 from .models import GoodPriceShop, Kind, PriceSummary, Product
 from .serializers import (
     KindSerializer, NearbyMenuQuery, NearbyProductQuery, NearbyShopQuery, PriceSummarySerializer, ProductSerializer,
-    ShopSerializer,
+    SavingTipsQuery, ShopSerializer,
 )
 from .services import BUSINESS_GROUPS, RESTAURANT_TYPES, alternatives, business_group_options, price_table
 
@@ -165,3 +165,20 @@ def nearby_menu_options(request):
     """그곳에서 고를 수 있는 메뉴 ?business_type=한식 에 지역 또는 위치"""
     query, _ = nearby_query(NearbyMenuQuery, request)
     return Response(nearby.menu_options(nearby.business_types(query['business_type']), query['place']))
+
+
+# ------------------------------------------------------------------ 시뮬레이션의 실제 절약 방법
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def saving_tips(request):
+    """카테고리에서 아낄 수 있는 곳·상품 ?category=cafe&my_price=3100&sido=경상북도&sigungu=구미시
+
+    보여 줄 것이 없는 카테고리는 shops, products 가 모두 null 입니다.
+    """
+    serializer = SavingTipsQuery(data=request.query_params)
+    serializer.is_valid(raise_exception=True)
+    query = serializer.validated_data
+    return Response({
+        'shops': tips.shop_tips(query['category'], query['my_price'], query['region']),
+        'products': tips.product_tips(query['category']),
+    })

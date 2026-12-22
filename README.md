@@ -87,6 +87,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/simulation-multi-category` | `origin/develop` | 시뮬레이션 카테고리 전체(기본)·복수 선택: 지출을 합쳐 목표 하나로 계산, `rule-preview` API에 `categories` 추가, 챌린지 만들기는 카테고리가 하나일 때만 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-multi-category) |
 | `fix/simulation-calculation` | `origin/develop` | 시뮬레이션 계산 수정(서버): 하루 결제 횟수 상한을 날짜별 평균 금액과 실제로 줄어든 결제 수로 계산, 대체 비용 직접 입력·대체 없음, 기록 충분성·실제 분석 기간 응답 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fsimulation-calculation) |
 | `feat/simulation-ui-compare` | `origin/develop` | 시뮬레이션 화면 개선: 날짜별 지출 막대·기록 부족 안내·가구 평균 차이, 절약 방법 비교(`rule-compare` API), 대체 비용 선택, 유지·대체·절약 막대와 지출 증가 안내 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-ui-compare) |
+| `feat/simulation-saving-tips` | `origin/develop` | 시뮬레이션에 실제 절약 방법 연결: 고른 지역의 목표 금액 이하 착한가격업소 메뉴, 참가격에서 단위가격이 싼 상품과 집에서 먹을 상품 (`saving-tips` API) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-saving-tips) |
 
 ## 구성
 
@@ -180,6 +181,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
   - 줄인 결제의 대체 비용은 기본값(외식·배달 4,000원, 카페·간식 500원, 서비스가 정한 어림값)을 쓰고, API의 `substitute_options`로 직접 입력(`custom`, 카테고리가 하나일 때만)이나 대체 없음(`none`)을 고를 수 있습니다. 기본값은 결제 1건 평균(횟수 상한은 줄인 날의 평균)을 넘지 않게 하고, 직접 입력한 값은 낮추지 않아 절약액이 음수(지출 증가)일 수 있습니다. 지출이 늘어나는 목표로는 화면에서 챌린지를 만들 수 없습니다.
   - 응답의 `data_quality`는 결제 건수로 기록이 충분한지 알려 줍니다 (0건 `none`, 1~4건 `low`, 5~14건 `fair`, 15건 이상 `good`). 통계 기준이 아니라 서비스가 정한 값이고, AI 추천의 최소 10건 기준과는 따로 씁니다. 기간에 미래가 섞이면 오늘까지만 계산합니다 (`effective_days`).
   - 화면은 소비 진단(날짜별 막대, 45일이 넘으면 일주일씩) → 절약 방법 비교 → 목표 정하기 → 결과(그대로 쓰는 돈·대신 쓰는 돈·아끼는 돈) 순서입니다. 비교는 `challenges/rule-compare/`가 같은 계산 함수로 방법을 최대 4개 계산합니다: 금액 규칙은 평소(중앙값)보다 30% 낮은 값, 횟수 규칙은 하루 1회와 가장 많은 날보다 1회 적은 값이며, 절약되지 않는 방법은 뺍니다. AI가 아니라 규칙으로 만든 예시입니다.
+  - 카테고리를 하나 고르면 결과 아래에 실제 절약 방법을 보여 줍니다(`saving-tips/`, `prices/tips.py`). 외식·카페는 고른 지역에서 대표 메뉴가 목표 금액 이하인 착한가격업소, 식료품·생필품은 참가격 최근 조사일에 자주 사는 품목마다 단위가격이 가장 싼 상품, 카페·배달은 집에서 먹을 때 살 만한 상품입니다. 목표가 1건 금액이 아니면 평소 결제 1건 평균을 기준으로 찾습니다. 가계부에 상품 이름이 없어 품목은 정해 두었고(5개 매장 이상에서 조사한 가격만), 상품 가격은 한 끼 비용이 아니므로 절약액 계산에 넣지 않습니다. 나머지 카테고리는 보여 줄 데이터가 없어 칸을 숨깁니다.
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 화면에서 쓰지 않던 예전 앱 `simulations`와 `community`는 12/21에 지웠고, 기존 DB의 테이블은 `migrate`가 정리합니다 (`ledger/0002`).
 - **성공 캘린더**: 규칙이나 목표(금액·횟수)가 있는 챌린지는 매일 값을 적고 성공을 봅니다 (`challenges/logs.py`). 규칙 챌린지는 그날 값으로, 직접 만든 챌린지는 정한 기준(하루·일주일·기간 전체) 안에서 그날까지 더한 값이 목표 이하이면 성공입니다. 일주일은 시작일부터 7일씩 세고, 목표 금액은 기간 전체로 셉니다. 값은 가계부에서 불러올 수 있습니다. 기록이 생기면 카테고리·시작일·목표는 못 바꿉니다.
 - **혼자 하기**: 모집하지 않는 1인 챌린지입니다. 게시판은 모임과 같이 쓰되, 혼자 하는 동안에는 글을 만든 사람만 봅니다. 함께하기로 바꾸면 그동안 쓴 글이 공개되므로 수정 화면에서 미리 알려 줍니다. (예전에 '내 메모'로 쓴 비공개 글은 그대로 나만 봅니다.)
@@ -243,6 +245,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 상품 상세 (매장 종류별 가격, 가격 변화, 더 싼 상품) | GET | `products/{id}/` |
 | 착한가격업소 / 상세 / 선택지 | GET | `shops/?sido=경상북도,대구광역시&sigungu=&business_type=&restaurant=true&max_price=8000&q=` `shops/{id}/` `shops/filters/?sido=` |
 | 주변 절약 판매처: 생필품 / 착한가격업소 / 고를 수 있는 메뉴 | GET | `nearby/product-offers/?product=&sido=&sigungu=&my_price=` `nearby/good-price-shops/?business_type=&q=&sido=&sigungu=&my_price=` `nearby/menu-options/?business_type=&sido=&sigungu=` (지역 대신 `lat=&lng=&radius_km=&mode=balanced`) |
+| 시뮬레이션의 실제 절약 방법 (지역은 선택, 없으면 가게는 빈 목록) | GET | `saving-tips/?category=cafe&my_price=3100&sido=&sigungu=` |
 | 또래 소비 비교 / 나의 물가상승률 | GET | `analysis/benchmark/?start=&end=` `analysis/inflation/?start=&end=` |
 
 - 로그인은 같은 IP·아이디로 분당 5회, 같은 IP로 시간당 60회까지 (`LOGIN_*_THROTTLE_RATE`). 모임 글 쓰기·수정은 AI를 부르므로 하루 50회까지 (`AI_RELEVANCE_THROTTLE_RATE`). 가입 전 중복 확인은 같은 IP로 시간당 60회까지 (`AVAILABILITY_THROTTLE_RATE`). 주변 절약 판매처는 같은 IP로 분당 60회까지 (`NEARBY_THROTTLE_RATE`).
@@ -395,7 +398,7 @@ python -X utf8 manage.py loaddata categories community_sample
 
 - SQLite는 사용자가 적을 때만 쓰세요. 사용자가 많아지면 PostgreSQL로 바꾸는 것을 권합니다(챌린지 정원 잠금도 그대로 동작).
 - AI 프록시는 외부에 열지 말고 백엔드 서버 안에서만(`127.0.0.1`) 접근하게 둡니다.
-- 주변 절약 판매처 요청 주소에는 사용자 위치(`lat`, `lng`)와 내가 낸 금액(`my_price`)이 붙습니다. 개발 서버 로그에서는 가려지지만, 배포할 때는 웹 서버·앱 서버 접속 로그에서도 `/api/v1/nearby/`의 쿼리를 빼야 합니다(예: Nginx `log_format`에서 `$request` 대신 `$request_method $uri`, gunicorn `--access-logformat`에서 `%(q)s`를 뺌).
+- 주변 절약 판매처 요청 주소에는 사용자 위치(`lat`, `lng`)와 내가 낸 금액(`my_price`)이 붙습니다. 개발 서버 로그에서는 가려지지만, 배포할 때는 웹 서버·앱 서버 접속 로그에서도 `/api/v1/nearby/`와 `/api/v1/saving-tips/`(금액만)의 쿼리를 빼야 합니다(예: Nginx `log_format`에서 `$request` 대신 `$request_method $uri`, gunicorn `--access-logformat`에서 `%(q)s`를 뺌).
 - 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다. 시연용 샘플 계정은 남기고 가격·통계 예시만 지우려면 `collect_data`로 실제 데이터를 받은 뒤 `load_sample --clear-data`를 씁니다.
 
 ## 추후 (기능 목록의 [추후])
