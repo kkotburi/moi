@@ -20,8 +20,10 @@
 한 달·1년·챌린지 기간처럼 늘려 잡은 금액은 어림값이라 rough() 로 크게 반올림합니다.
 """
 from collections import defaultdict
+from datetime import timedelta
 from fractions import Fraction
 from math import ceil, floor
+from statistics import median
 
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -407,6 +409,7 @@ def comparison(user, baseline):
         'year': data['year'], 'household_size': data['household_size'],
         'my_monthly': my_monthly, 'average': row['average'],
         'diff': my_monthly - row['average'],
+        'diff_rate': round(my_monthly / row['average'] - 1, 4),  # 평균이 0인 묶음은 benchmark 에서 빠짐
     }
 
 
@@ -451,9 +454,71 @@ def describe_baseline(baseline):
         'count': int(count) if count.denominator == 1 else round(float(count), 1),
         'unit_price': None if price is None else won(price),
         'daily_count': round(float(count / baseline['days']), 2),
+        'weekly_count': round(float(count * 7 / baseline['days']), 1),
         'active_days': active_days,
         'active_day_average': won(baseline['base_cost'] / active_days) if active_days else None,  # 결제한 날의 하루 평균
     }
+
+
+CHART_MAX_DAYS = 45  # 이보다 길면 하루가 아니라 일주일씩 묶어 막대 수를 줄임
+
+
+def spending_chart(baseline):
+    """날짜별 지출 막대에 쓸 값. 기록이 없는 날도 0으로 채움. 간편 입력은 실제 기록이 아니라 None"""
+    if baseline['source'] == 'quick' or not baseline['count']:
+        return None
+    size = 1 if baseline['days'] <= CHART_MAX_DAYS else 7
+    last = baseline['start'] + timedelta(baseline['days'] - 1)
+    points = []
+    for offset in range(0, baseline['days'], size):
+        first = baseline['start'] + timedelta(offset)
+        days = [baseline['daily'].get(first + timedelta(i)) for i in range(size)]
+        points.append({
+            'start': first.isoformat(), 'end': min(first + timedelta(size - 1), last).isoformat(),
+            'amount': sum(d['amount'] for d in days if d), 'count': sum(d['count'] for d in days if d),
+        })
+    return {'unit': 'day' if size == 1 else 'week', 'points': points}
+
+
+def substitute_defaults(categories):
+    """고른 카테고리의 대체 비용 기본값 (화면의 선택지 설명에 씀). 정한 값이 없는 카테고리는 빠짐"""
+    return [{'category': c.name, 'label': SUBSTITUTES[c.code][0], 'unit_cost': SUBSTITUTES[c.code][1]}
+            for c in categories if c.code in SUBSTITUTES]
+
+
+# ------------------------------------------------------------------ 절약 방법 비교
+COMPARE_RATIO = Fraction(7, 10)  # 금액 규칙은 평소(중앙값)보다 30% 낮춘 값을 제안
+MAX_COMPARE = 4
+
+
+def compare_values(baseline):
+    """비교할 (rule_type, value) 목록. 결제 1건 상한 → 횟수 → 하루 지출 순서
+
+    횟수는 하루 1회와 '지금 가장 많은 날보다 1회 적게'를 봄. 0회(아예 안 쓰기)는 제안하지 않고 직접 고르게 둠
+    """
+    if baseline['source'] == 'quick':
+        price, daily = baseline['unit_price'], baseline['unit_price'] * baseline['daily_count']
+    else:
+        price = median(baseline['payments'])
+        daily = median(d['amount'] for d in baseline['daily'].values())
+    top_count = _peaks(baseline)[1]
+    counts = [n for n in dict.fromkeys((top_count - 1, 1)) if 1 <= n < top_count]
+    return [
+        (MAX_UNIT_PRICE, floor(Fraction(price) * COMPARE_RATIO) // 100 * 100),
+        *((MAX_COUNT, n) for n in counts),
+        (MAX_DAILY_AMOUNT, floor(Fraction(daily) * COMPARE_RATIO) // 100 * 100),
+    ]
+
+
+def compare_rules(baseline, user=None, substitute_options=None):
+    """같은 기준 데이터로 여러 절약 방법을 simulate 로 계산. 절약되지 않는 방법은 뺌 (최대 MAX_COMPARE 개)"""
+    ranges = rule_ranges(baseline, user)
+    if not any(r['available'] for r in ranges.values()):
+        return []
+    results = [simulate(baseline, rule_type, value, substitute_options)
+               for rule_type, value in compare_values(baseline)
+               if value > 0 and _in_range(ranges, rule_type, value) and not rule_value_error(rule_type, value)]
+    return [r for r in results if r['saving'] > 0][:MAX_COMPARE]
 
 
 # ------------------------------------------------------------------ Agent 후보 (패턴 → 규칙 후보)
