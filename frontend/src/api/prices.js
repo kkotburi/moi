@@ -11,3 +11,6 @@ export const fetchShopFilters = (sido) => client.get('/shops/filters/', { params
 export const fetchProductOffers = (params) => client.get('/nearby/product-offers/', { params })
 export const fetchShopOffers = (params) => client.get('/nearby/good-price-shops/', { params })
 export const fetchMenuOptions = (params) => client.get('/nearby/menu-options/', { params })
+
+// 시뮬레이션의 실제 절약 방법. params: { category: 코드, my_price: 목표 금액, sido, sigungu(선택, 함께) }
+export const fetchSavingTips = (params) => client.get('/saving-tips/', { params })

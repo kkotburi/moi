@@ -14,6 +14,7 @@ import SimulationDiagnosis from '@/components/SimulationDiagnosis.vue'
 import SimulationCompare from '@/components/SimulationCompare.vue'
 import SimulationGoal from '@/components/SimulationGoal.vue'
 import SimulationResult from '@/components/SimulationResult.vue'
+import SimulationTips from '@/components/SimulationTips.vue'
 import { addDays, today } from '@/utils/format'
 import { MAX_SUBSTITUTE_COST, RULES, middleOf } from '@/utils/simulation'
 import { isEssential, isReducible } from '@/utils/categories'
@@ -379,6 +380,13 @@ loadCategories()
         </div>
       </template>
     </div>
+
+    <!-- 1건 금액을 정하는 규칙이 아니면 평소 1건 평균보다 싼 곳을 찾음 -->
+    <template v-if="ruleType">
+      <p v-if="several" class="small text-secondary mt-3 mb-0" data-test="several-no-tips"><i class="bi bi-shop me-1"></i>카테고리를 하나 고르면 싼 곳을 볼 수 있어요.</p>
+      <SimulationTips v-else-if="base.category" :category="base.category" :is-target="ruleType === 'max_unit_price'"
+                      :price="(ruleType === 'max_unit_price' && ruleValue) || base.baseline.unit_price" />
+    </template>
 
     <template v-if="!several">
       <h6 class="fw-bold mt-4 mb-2" data-test="joinable-title">함께할 수 있는 챌린지</h6>

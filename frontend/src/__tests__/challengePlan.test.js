@@ -7,9 +7,11 @@ const auth = { user: null }
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/api/ledger', () => ({ fetchCategories: vi.fn() }))
 vi.mock('@/api/challenges', () => ({ previewRule: vi.fn(), compareRules: vi.fn(), fetchChallenges: vi.fn() }))
+vi.mock('@/api/prices', () => ({ fetchSavingTips: vi.fn(), fetchShopFilters: vi.fn() }))
 
 const { fetchCategories } = await import('@/api/ledger')
 const { previewRule, compareRules, fetchChallenges } = await import('@/api/challenges')
+const { fetchSavingTips } = await import('@/api/prices')
 const { default: ChallengePlanView } = await import('@/views/ChallengePlanView.vue')
 
 const CATEGORIES = [{ id: 1, code: 'eating_out', name: '외식' }, { id: 4, code: 'cafe', name: '카페·간식' }, { id: 6, code: 'telecom', name: '통신' }]
@@ -54,6 +56,29 @@ describe('시뮬레이션 (규칙)', () => {
     fetchCategories.mockResolvedValue({ data: CATEGORIES })
     fetchChallenges.mockResolvedValue({ data: { results: [] } })
     compareRules.mockResolvedValue({ data: { days: 17, candidates: [] } })
+    fetchSavingTips.mockResolvedValue({ data: { shops: null, products: null } })
+  })
+
+  it('정한 1건 금액으로, 다른 규칙이면 평소 1건 평균으로 싼 곳을 찾음. 실패해도 계산 결과는 그대로', async () => {
+    fetchSavingTips.mockRejectedValue(new Error('x'))
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValue(withResult(2500, 85000))
+    const w = await render()
+    expect(fetchSavingTips).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'cafe', my_price: 2500 }))
+    expect(w.get('[data-test=tips]').text()).toContain('절약 방법을 불러오지 못했어요.')
+    expect(w.get('[data-test=saving]').text()).toBe('85,000원')
+    expect(w.get('[data-test=open-create]').attributes('disabled')).toBeUndefined()
+    vi.useFakeTimers()
+    await w.get('[data-test=rule-max_count]').trigger('click')
+    vi.advanceTimersByTime(400)
+    expect(fetchSavingTips).toHaveBeenLastCalledWith(expect.objectContaining({ my_price: 5000 }))
+  })
+
+  it('여러 카테고리를 합치면 싼 곳 대신 하나를 고르라고 안내함', async () => {
+    route.query = {}
+    previewRule.mockResolvedValueOnce({ data: base({ category: null, category_label: '외식 외 1개' }) }).mockResolvedValue(withResult(2500, 85000))
+    const w = await render()
+    expect(w.get('[data-test=several-no-tips]').text()).toContain('카테고리를 하나 고르면')
+    expect(fetchSavingTips).not.toHaveBeenCalled()
   })
 
   it('주소에 있는 카테고리로 기준 데이터를 받고, 첫 규칙의 가운데 값으로 서버에 계산을 요청함', async () => {
