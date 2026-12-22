@@ -145,7 +145,7 @@ onMounted(load)
           <PostImageGallery :images="post.images" />
           <p class="pre-wrap content">{{ post.content }}</p>
           <button v-if="!post.is_private" type="button" class="like-btn" :class="{ on: post.is_liked }" :disabled="liking"
-                  data-test="post-like" @click="toggleLike">
+                  :aria-label="`좋아요 ${post.like_count}`" :aria-pressed="post.is_liked" data-test="post-like" @click="toggleLike">
             <i class="bi" :class="post.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ post.like_count }}
           </button>
         </template>

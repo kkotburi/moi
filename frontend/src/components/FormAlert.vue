@@ -4,5 +4,9 @@ defineProps({ message: { type: String, default: '' } })
 </script>
 
 <template>
-  <div v-if="message" class="alert alert-danger small py-2" role="alert" data-test="form-alert">{{ message }}</div>
+  <div v-if="message" class="alert form-alert small py-2" role="alert" data-test="form-alert">{{ message }}</div>
 </template>
+
+<style scoped>
+.form-alert { background: var(--moi-surface); border: 2px solid var(--moi-alert); color: var(--moi-navy); font-weight: 600; }
+</style>

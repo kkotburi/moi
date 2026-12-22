@@ -137,10 +137,9 @@ const tab = computed(() => {
 function setTab(name) {
   router.replace({ query: { ...route.query, tab: name } })
 }
-// 위쪽 '기록하기': 캘린더 탭을 열고 그 자리로 내려감 (휴대폰에서 버튼이 멀리 있음)
-const canRecordToday = computed(() => challenge.value?.has_calendar && challenge.value.is_member && challenge.value.status === 'ongoing')
+// 끝난 챌린지의 '내 결과 보기': 캘린더 탭을 열고 그 자리로 내려감
 const tabsEl = ref(null)
-async function goRecord() {
+async function showResult() {
   setTab('calendar')
   await nextTick()
   tabsEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -207,18 +206,15 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <div v-if="challenge.status === 'ended' && challenge.is_member" class="ended-box mb-4" data-test="ended-box">
           <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요!</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
-            <button v-if="challenge.has_calendar" type="button" class="btn btn-sm btn-outline-success" @click="goRecord">내 결과 보기</button>
+            <button v-if="challenge.has_calendar" type="button" class="btn btn-sm btn-outline-success" @click="showResult">내 결과 보기</button>
             <RouterLink to="/challenges/recommend" class="btn btn-sm btn-moi">다음 챌린지 추천 받기 <i class="bi bi-arrow-right"></i></RouterLink>
           </div>
         </div>
 
         <div class="d-flex flex-wrap gap-2 align-items-center">
-          <button v-if="canRecordToday" type="button" class="btn btn-moi px-4" data-test="go-record" @click="goRecord">
-            <i class="bi bi-pencil-square me-1"></i>기록하기
-          </button>
           <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" @click="toggleLike">
+          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" :aria-label="`좋아요 ${challenge.like_count}`" :aria-pressed="challenge.is_liked" @click="toggleLike">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
           <template v-if="isCreator">
@@ -247,15 +243,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
       <template v-else>
       <!-- 게시판 -->
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0">게시판 <span class="text-moi">{{ challenge.post_count }}</span></h5>
-        <select v-model="postFilter.relevance" class="form-select form-select-sm w-auto">
-          <option value="">전체 글</option>
-          <option value="related">관련도 높음</option>
-          <option value="unrelated">관련도 낮음</option>
-          <option value="unknown">AI가 확인하지 못함</option>
-        </select>
-      </div>
+      <h5 class="fw-bold mb-3">게시판</h5>
 
       <div v-if="challenge.is_member" class="card mb-3 composer"><div class="card-body">
         <form novalidate @submit.prevent="submitPost">
@@ -278,6 +266,15 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <i class="bi bi-lock me-1"></i>모임에 참여하면 글을 쓸 수 있어요. 댓글은 누구나 쓸 수 있어요.
       </div></div>
 
+      <div class="d-flex justify-content-between align-items-center mb-2" data-test="post-list-head">
+        <h6 class="fw-bold mb-0">글 목록 <span class="text-moi">{{ challenge.post_count }}</span></h6>
+        <select v-model="postFilter.relevance" class="form-select form-select-sm w-auto" aria-label="글 거르기">
+          <option value="">전체 글</option>
+          <option value="related">관련도 높음</option>
+          <option value="unrelated">관련도 낮음</option>
+          <option value="unknown">AI가 확인하지 못함</option>
+        </select>
+      </div>
       <p v-if="postsError" class="text-danger small">{{ postsError }}</p>
       <div class="list-group">
         <RouterLink v-for="p in posts.results" :key="p.id" :to="{ name: 'challenge-post', params: { id, postId: p.id } }"
@@ -295,7 +292,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
               <span v-if="p.images?.length" class="ms-2" data-test="post-image-count"><i class="bi bi-image me-1" aria-label="사진"></i>{{ p.images.length }}</span>
               <template v-if="!p.is_private">
                 <span class="ms-2"><i class="bi bi-chat me-1"></i>{{ p.comment_count }}</span>
-                <span class="ms-2"><i class="bi me-1" :class="p.is_liked ? 'bi-heart-fill text-negative' : 'bi-heart'"></i>{{ p.like_count }}</span>
+                <span class="ms-2"><i class="bi me-1 text-like" :class="p.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ p.like_count }}</span>
               </template>
             </div>
           </div>

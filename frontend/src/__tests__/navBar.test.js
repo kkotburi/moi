@@ -8,10 +8,10 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 const { default: NavBar } = await import('@/components/NavBar.vue')
 const render = () => mount(NavBar, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
 
-it('위쪽 메뉴의 내 동그라미도 프로필 사진을 보여 주고, 없으면 첫 글자', () => {
+it('위쪽 메뉴의 내 동그라미도 프로필 사진을 보여 주고, 없으면 사람 실루엣', () => {
   expect(render().get('.user-chip [data-test=avatar-photo]').attributes('src')).toBe('/media/avatars/me.jpg')
   auth.user = { username: 'me', nickname: '나나', avatar: '' }
-  expect(render().get('.user-chip .user-avatar').text()).toBe('나')
+  expect(render().find('.user-chip [data-test=avatar-default]').exists()).toBe(true)
 })
 
 it('휴대폰 메뉴: 열려 있을 때만, 메뉴 바깥을 누르면 닫음', async () => {
