@@ -86,6 +86,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/challenges-post-images` | `origin/develop` | 챌린지 게시판 글에 사진 최대 10장 올리기·보기·수정 (1280px JPEG로 다시 저장, EXIF 제거) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fchallenges-post-images) |
 | `feat/simulation-multi-category` | `origin/develop` | 시뮬레이션 카테고리 전체(기본)·복수 선택: 지출을 합쳐 목표 하나로 계산, `rule-preview` API에 `categories` 추가, 챌린지 만들기는 카테고리가 하나일 때만 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-multi-category) |
 | `fix/simulation-calculation` | `origin/develop` | 시뮬레이션 계산 수정(서버): 하루 결제 횟수 상한을 날짜별 평균 금액과 실제로 줄어든 결제 수로 계산, 대체 비용 직접 입력·대체 없음, 기록 충분성·실제 분석 기간 응답 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fsimulation-calculation) |
+| `feat/simulation-ui-compare` | `origin/develop` | 시뮬레이션 화면 개선: 날짜별 지출 막대·기록 부족 안내·가구 평균 차이, 절약 방법 비교(`rule-compare` API), 대체 비용 선택, 유지·대체·절약 막대와 지출 증가 안내 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-ui-compare) |
 
 ## 구성
 
