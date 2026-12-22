@@ -15,6 +15,7 @@ import { errorMessage } from '@/utils/error'
 import { formProblem } from '@/utils/formCheck'
 import FormAlert from '@/components/FormAlert.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
+import { askConfirm, showAlert } from '@/utils/dialog'
 
 const route = useRoute()
 const router = useRouter()
@@ -70,20 +71,20 @@ async function toggleLike() {
     await (post.value.is_liked ? unlikeChallengePost : likeChallengePost)(id, postId)
     await load()
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
   } finally {
     liking.value = false
   }
 }
 
 async function remove() {
-  if (removing.value || !confirm('글을 삭제할까요?')) return
+  if (removing.value || !(await askConfirm('글을 삭제할까요?', { okText: '삭제', danger: true }))) return
   removing.value = true
   try {
     await deleteChallengePost(id, postId)
     router.push({ name: 'challenge', params: { id } })
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   } finally {
     removing.value = false
   }
@@ -93,7 +94,7 @@ async function addComment(content) {
   try {
     await createChallengeComment(id, postId, content)
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
     return false
   }
   await load()
@@ -101,12 +102,12 @@ async function addComment(content) {
 }
 
 async function removeComment(commentId) {
-  if (!confirm('댓글을 삭제할까요?')) return
+  if (!(await askConfirm('댓글을 삭제할까요?', { okText: '삭제', danger: true }))) return
   try {
     await deleteChallengeComment(id, postId, commentId)
     await load()
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   }
 }
 
@@ -132,8 +133,8 @@ onMounted(load)
               <div class="small text-secondary">{{ dateTime(post.created_at) }}<template v-if="post.updated_at !== post.created_at"> · 수정됨</template></div>
             </div>
             <div v-if="auth.user?.id === post.author.id" class="ms-auto d-flex gap-1">
-              <button class="btn btn-sm btn-outline-secondary" @click="startEdit"><i class="bi bi-pencil"></i></button>
-              <button type="button" class="btn btn-sm btn-outline-danger" :disabled="removing" @click="remove"><i class="bi bi-trash3"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="글 수정" title="글 수정" @click="startEdit"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-danger" :disabled="removing" aria-label="글 삭제" title="글 삭제" @click="remove"><i class="bi bi-trash3" aria-hidden="true"></i></button>
             </div>
           </div>
           <div v-if="post.relevance_reason && !post.is_private" class="ai-note mb-4">

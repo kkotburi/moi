@@ -12,6 +12,7 @@ import TypeCharacter from '@/components/TypeCharacter.vue'
 import { errorMessage } from '@/utils/error'
 import { relativeTime } from '@/utils/format'
 import { useLoader } from '@/composables/useLoader'
+import { showAlert } from '@/utils/dialog'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -89,7 +90,7 @@ async function toggleFollow() {
     profile.value = data
     if (people.value) await showPeople(people.value.kind, true) // 열어 둔 팔로워 목록에도 바로 반영
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
   } finally {
     followBusy.value = false
   }
@@ -102,7 +103,7 @@ async function showPeople(kind, refresh = false) {
     if (refresh && people.value?.kind !== kind) return // 다시 불러오는 사이 닫거나 다른 목록을 연 경우
     people.value = { kind, title: kind === 'followers' ? '팔로워' : '팔로잉', list: data }
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
   }
 }
 
@@ -194,7 +195,7 @@ watch(challengePage, loadChallenges)
       </RouterLink>
     </div>
     <div v-else class="row g-3 mb-4">
-      <div v-for="c in challenges.results" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+      <div v-for="c in challenges.results" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" :viewer-prefix="isMe ? '' : '나도 '" /></div>
     </div>
     <p v-if="!challenges.results.length && !challengesError" class="small text-secondary" data-test="tab-empty">{{ currentTab.empty }}</p>
     <Pagination :page="challengePage" :has-next="!!challenges.next" :has-prev="!!challenges.previous" @change="(p) => (challengePage = p)" />

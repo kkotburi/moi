@@ -2,6 +2,7 @@
 import { onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
+import AppDialog from '@/components/AppDialog.vue'
 import { fetchMe } from '@/api/accounts'
 import { useAuthStore } from '@/stores/auth'
 import { watchIdle } from '@/utils/session'
@@ -37,6 +38,7 @@ onBeforeUnmount(watchIdle({
       </div>
     </div>
   </footer>
+  <AppDialog />
 </template>
 
 <style>

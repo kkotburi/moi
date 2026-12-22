@@ -162,7 +162,7 @@ class Command(BaseCommand):
         main.followings.add(*others[:3])
         for other in others:
             other.followings.add(main)
-            other.followings.add(*self.rng.sample(others, 2))
+            other.followings.add(*self.rng.sample([u for u in others if u != other], 2))  # 자기 자신은 빼고 고름
         return users
 
     # ------------------------------------------------------------------ 가계부

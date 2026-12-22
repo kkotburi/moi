@@ -46,12 +46,12 @@ async function submit(event) {
         <div v-if="route.query.idle" class="alert alert-info small py-2" role="status" data-test="idle-note">30분 동안 쓰지 않아 로그아웃했어요. 다시 로그인하면 보던 화면으로 돌아가요.</div>
         <form novalidate @submit.prevent="submit">
           <div class="mb-3">
-            <label class="form-label">아이디</label>
-            <input v-model="form.username" class="form-control" required data-label="아이디" autocomplete="username" />
+            <label class="form-label" for="login-username">아이디</label>
+            <input id="login-username" v-model="form.username" class="form-control" required data-label="아이디" autocomplete="username" />
           </div>
           <div class="mb-3">
-            <label class="form-label">비밀번호</label>
-            <input v-model="form.password" type="password" class="form-control" required data-label="비밀번호" autocomplete="current-password" />
+            <label class="form-label" for="login-password">비밀번호</label>
+            <input id="login-password" v-model="form.password" type="password" class="form-control" required data-label="비밀번호" autocomplete="current-password" />
           </div>
           <FormAlert :message="error" />
           <button type="submit" class="btn btn-moi w-100 py-2" :disabled="submitting">로그인</button>

@@ -38,6 +38,9 @@ class MbtiRequest(BaseModel):
     summary: dict[str, Any]
     axes: list[dict[str, Any]]
     types: list[dict[str, Any]]
+    indicators: dict[str, Any] = {}
+    previous: str | None = None
+    fixed: dict[str, str] = {}   # 서버가 지표로 정한 축 글자 (축 이름 → 글자)
 
 
 class RelevanceRequest(BaseModel):
@@ -103,9 +106,14 @@ async def mbti(req: MbtiRequest):
         '반드시 {"code": "유형 코드", "reason": "한국어 두세 문장 이유"} 형식의 JSON 으로만 답한다. '
         f'code 는 다음 중 하나여야 한다: {", ".join(codes)}. '
         '이유는 사용자에게 말하듯 "~해요" 말투로 쓴다. 요약에 있는 숫자만 쓰고, 금액은 "894,200원"처럼 쉼표와 원을 붙인다. '
-        'planned_amount 같은 영어 필드 이름은 쓰지 말고 "계획 소비", "충동 소비", "외식"처럼 한국어로 쓴다.'
+        'planned_amount 같은 영어 필드 이름은 쓰지 말고 "계획 소비", "충동 소비", "외식"처럼 한국어로 쓴다. '
+        '축마다 지표를 같은 기준으로 본다: 계획형(P)↔즉흥형(I)은 충동 소비 비율(impulse_rate), '
+        '경험(X)↔소유(O)는 외식·배달·카페·문화 비율(experience_rate)과 쇼핑·미용 비율(goods_rate), '
+        '가성비(V)↔가심비(E)는 카페·쇼핑·문화처럼 만족을 위한 지출 비율(satisfaction_rate)을 본다. '
+        '정해진_글자에 있는 축은 반드시 그 글자를 쓰고, 이유도 그 글자에 맞게 쓴다. 나머지 축만 지표를 보고 고른다.'
     )
-    user = json.dumps({'가계부_요약': req.summary, '축': req.axes, '유형': req.types}, ensure_ascii=False)
+    user = json.dumps({'가계부_요약': req.summary, '지표': req.indicators, '이전_결과': req.previous, '정해진_글자': req.fixed,
+                       '축': req.axes, '유형': req.types}, ensure_ascii=False)
     result = await ask_json(system, user)
     code = str(result.get('code', '')).upper()
     if code not in codes:

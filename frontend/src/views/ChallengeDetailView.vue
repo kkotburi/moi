@@ -18,6 +18,7 @@ import { formProblem } from '@/utils/formCheck'
 import FormAlert from '@/components/FormAlert.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
+import { askConfirm, showAlert } from '@/utils/dialog'
 
 const STATUS = {
   upcoming: { label: '시작 전', cls: 'text-bg-warning' },
@@ -73,7 +74,7 @@ async function act(fn, lock = acting) {
     await fn(id)
     await loadChallenge()
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
   } finally {
     lock.value = false
   }
@@ -82,19 +83,19 @@ async function act(fn, lock = acting) {
 // 템플릿에서는 ref 가 값으로 풀려서 잠금(liking)을 넘길 수 없어 여기서 넘김
 const toggleLike = () => act(challenge.value.is_liked ? unlikeChallenge : likeChallenge, liking)
 
-function leave() {
+async function leave() {
   const msg = '모임을 나가면 새 기록과 글을 쓸 수 없어요. 지금까지의 기록과 글은 남고, 다시 참여할 수 있어요. 나갈까요?'
-  if (confirm(msg)) act(leaveChallenge)
+  if (await askConfirm(msg, { okText: '나가기', danger: true })) act(leaveChallenge)
 }
 
 async function remove() {
-  if (acting.value || !confirm('챌린지를 삭제하면 게시판 글과 댓글도 모두 지워져요. 삭제할까요?')) return
+  if (acting.value || !(await askConfirm('챌린지를 삭제하면 게시판 글과 댓글도 모두 지워져요. 삭제할까요?', { okText: '삭제', danger: true }))) return
   acting.value = true
   try {
     await deleteChallenge(id)
     router.push({ name: 'challenges' })
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   } finally {
     acting.value = false
   }

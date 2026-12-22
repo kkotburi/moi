@@ -5,16 +5,17 @@ const push = vi.fn()
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push }) }))
 const auth = { user: { username: 'me', nickname: '나', email: '', bio: '', household_size: 1, avatar: '' }, withdraw: vi.fn() }
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
+vi.mock('@/utils/dialog', () => ({ askConfirm: vi.fn(), showAlert: vi.fn() }))
 vi.mock('@/api/accounts', () => ({ changePassword: vi.fn(), checkPassword: vi.fn(), uploadAvatar: vi.fn(), deleteAvatar: vi.fn() }))
 
+const dialog = await import('@/utils/dialog')
 const { checkPassword } = await import('@/api/accounts')
 const { default: ProfileEditView } = await import('@/views/ProfileEditView.vue')
 
 describe('회원탈퇴: 비밀번호가 맞아야 버튼이 켜짐 (12/19 유저테스트 프로필 9)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    vi.spyOn(window, 'alert').mockImplementation(() => {})
+    dialog.askConfirm.mockResolvedValue(true)
   })
 
   async function enter(w, value) {
@@ -47,7 +48,7 @@ describe('회원탈퇴: 비밀번호가 맞아야 버튼이 켜짐 (12/19 유저
     await enter(w, 'right-pass')
     await w.get('[data-test=withdraw]').trigger('click')
     await flushPromises()
-    expect(window.confirm).toHaveBeenCalled()
+    expect(dialog.askConfirm).toHaveBeenCalled()
     expect(auth.withdraw).toHaveBeenCalledWith('right-pass')
     expect(push).toHaveBeenCalledWith('/')
   })

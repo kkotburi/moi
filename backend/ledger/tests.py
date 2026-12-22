@@ -53,6 +53,9 @@ class SampleDataTests(APITestCase):
         call_command('load_sample', stdout=StringIO())  # 다시 실행해도 겹치지 않음
         demo = get_user_model().objects.get(username='demo')
         self.assertTrue(demo.expenses.exists())
+        # 자기 자신을 팔로우하는 샘플 사용자가 없음
+        for user in get_user_model().objects.filter(username__startswith='sample_'):
+            self.assertFalse(user.followings.filter(pk=user.pk).exists(), user.username)
         # 예시 가게는 만들지 않음
         self.assertFalse(GoodPriceShop.objects.exists())
         # 규칙 모임 3개: 기록값은 각자의 가계부로 계산, 기록은 시작일 ~ 오늘 안

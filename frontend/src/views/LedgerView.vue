@@ -14,6 +14,7 @@ import { MAX_AMOUNT } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
 import { useAuthStore } from '@/stores/auth'
 import { fixedCodesOf } from '@/utils/categories'
+import { askConfirm, showAlert } from '@/utils/dialog'
 
 const auth = useAuthStore()
 
@@ -67,7 +68,7 @@ async function saveFixed(codes) {
     await auth.updateProfile({ fixed_cost_codes: codes }) // null = 기본값(통신·구독)으로
     editingFixed.value = false
   } catch (e) {
-    alert(errorMessage(e, '고정비를 저장하지 못했어요.'))
+    showAlert(errorMessage(e, '고정비를 저장하지 못했어요.'))
   } finally {
     savingFixed.value = false
   }
@@ -125,7 +126,7 @@ function edit(expense) {
 }
 
 async function remove(expense) {
-  if (removingId.value || !confirm(`'${expense.title}' 기록을 삭제할까요?`)) return
+  if (removingId.value || !(await askConfirm(`'${expense.title}' 기록을 삭제할까요?`, { okText: '삭제', danger: true }))) return
   removingId.value = expense.id
   try {
     await deleteExpense(expense.id)
@@ -134,7 +135,7 @@ async function remove(expense) {
     if (list.value.results.length === 1 && period.page > 1) period.page -= 1
     else await load()
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   } finally {
     removingId.value = null
   }

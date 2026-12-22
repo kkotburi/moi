@@ -37,8 +37,10 @@ async function loadResults() {
   if (!res) return
   results.value = res.data
   if (page.value === 1) {
+    const before = latest.value?.id
     latest.value = res.data.results[0] ?? null
-    if (latest.value && !recommended.value.length) loadRecommended()
+    // 새 결과가 생기면 (AI 재분석 등) 추천 이유 문구의 유형 이름도 바뀌므로 다시 불러옴
+    if (latest.value && latest.value.id !== before) loadRecommended()
   }
 }
 

@@ -232,6 +232,28 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual((run.user, run.kind, run.status, len(run.steps)),
                          (self.user, 'challenge_recommendation', 'ok', 3))
 
+    def test_decimal_man_won_is_shown_as_won(self):
+        # '20.6만원'(= 206,000원)처럼 소수점 만 원 표기는 값은 그대로 두고 원 단위로 바꿔 보여 줌
+        answer = json.dumps({'summary': '30일 동안 20.6만원을 썼고, 카페·간식이 9.1만 원이에요.', 'picks': [
+            {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '횟수만 줄여요'}]}, ensure_ascii=False)
+        call, _ = fake_ai([reply(answer)])
+        with mock.patch('coach.recommend.call_ai', call):
+            data = self.post().data
+        self.assertTrue(data['summary_by_ai'])
+        self.assertEqual(data['summary'], '30일 동안 206,000원을 썼고, 카페·간식이 91,000원이에요.')
+
+    def test_decimal_rate_is_shown_as_percent(self):
+        # 도구 결과의 비율(0.8232)을 그대로 옮겨 쓰면 퍼센트로 바꿈 (12/22 점검)
+        answer = json.dumps({'summary': '충동 소비가 0.39 정도예요.', 'picks': [
+            {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '충동률이 높아(0.8232) 효과적이에요.',
+             'tips': ['충동률 0.5 넘는 날은 쉬어요']}]}, ensure_ascii=False)
+        call, _ = fake_ai([reply(answer)])
+        with mock.patch('coach.recommend.call_ai', call):
+            data = self.post().data
+        self.assertEqual(data['summary'], '충동 소비가 39% 정도예요.')
+        self.assertEqual(data['recommendations'][0]['reason'], '충동률이 높아(82%) 효과적이에요.')
+        self.assertEqual(data['recommendations'][0]['tips'], ['충동률 50% 넘는 날은 쉬어요'])
+
     def test_invented_amounts_are_not_shown(self):
         answer = json.dumps({'summary': '한 달에 123,456원을 아낄 수 있어요.', 'picks': [
             {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '5,000원 아껴요'}]}, ensure_ascii=False)

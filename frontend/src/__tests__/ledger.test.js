@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
+vi.mock('@/utils/dialog', () => ({ askConfirm: vi.fn(), showAlert: vi.fn() }))
 vi.mock('@/api/ledger', () => ({
   fetchCategories: vi.fn(), fetchExpenses: vi.fn(), fetchSummary: vi.fn(),
   createExpense: vi.fn(), updateExpense: vi.fn(), deleteExpense: vi.fn(),
 }))
 
+const dialog = await import('@/utils/dialog')
 const api = await import('@/api/ledger')
 const { default: LedgerView } = await import('@/views/LedgerView.vue')
 
@@ -27,8 +29,7 @@ describe('가계부', () => {
     vi.clearAllMocks()
     api.fetchCategories.mockResolvedValue({ data: [{ id: 1, name: '외식' }] })
     api.fetchSummary.mockResolvedValue(SUMMARY)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    vi.spyOn(window, 'alert').mockImplementation(() => {})
+    dialog.askConfirm.mockResolvedValue(true)
   })
 
   it('둘째 쪽의 마지막 기록을 지우면 첫 쪽을 불러옴', async () => {
