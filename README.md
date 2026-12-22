@@ -88,6 +88,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/simulation-calculation` | `origin/develop` | 시뮬레이션 계산 수정(서버): 하루 결제 횟수 상한을 날짜별 평균 금액과 실제로 줄어든 결제 수로 계산, 대체 비용 직접 입력·대체 없음, 기록 충분성·실제 분석 기간 응답 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fsimulation-calculation) |
 | `feat/simulation-ui-compare` | `origin/develop` | 시뮬레이션 화면 개선: 날짜별 지출 막대·기록 부족 안내·가구 평균 차이, 절약 방법 비교(`rule-compare` API), 대체 비용 선택, 유지·대체·절약 막대와 지출 증가 안내 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-ui-compare) |
 | `feat/simulation-saving-tips` | `origin/develop` | 시뮬레이션에 실제 절약 방법 연결: 고른 지역의 목표 금액 이하 착한가격업소 메뉴, 참가격에서 단위가격이 싼 상품과 집에서 먹을 상품 (`saving-tips` API) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-saving-tips) |
+| `fix/backend-access-validation` | `origin/develop` | 12/22 코드 점검에서 재현한 서버 결함 4건: 혼자 하기 챌린지 상세 비공개, 위조한 IP로 로그인 제한 우회 막기, 탈퇴 비밀번호 시도 제한, 숫자가 아닌 검색 조건 400 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fbackend-access-validation) |
 
 ## 구성
 
