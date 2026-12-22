@@ -14,6 +14,8 @@ import { dateTime, relativeTime } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import { formProblem } from '@/utils/formCheck'
 import FormAlert from '@/components/FormAlert.vue'
+import PostImageGallery from '@/components/PostImageGallery.vue'
+import PostImagePicker from '@/components/PostImagePicker.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
 import { askConfirm, showAlert } from '@/utils/dialog'
 
@@ -23,7 +25,7 @@ const auth = useAuthStore()
 const { id, postId } = route.params
 const post = ref(null)
 const editing = ref(false)
-const form = reactive({ title: '', content: '' })
+const form = reactive({ title: '', content: '', images: [], remove_images: [] })
 const notFound = ref(false)
 const saving = ref(false) // 수정 저장은 AI 확인을 거쳐 오래 걸리므로 중복 제출을 막음
 const removing = ref(false)
@@ -38,7 +40,7 @@ async function load() {
 }
 
 function startEdit() {
-  Object.assign(form, { title: post.value.title, content: post.value.content })
+  Object.assign(form, { title: post.value.title, content: post.value.content, images: [], remove_images: [] })
   formError.value = ''
   editing.value = true
 }
@@ -140,6 +142,7 @@ onMounted(load)
           <div v-if="post.relevance_reason && !post.is_private" class="ai-note mb-4">
             <i class="bi bi-robot"></i><span><strong>AI 판단</strong> · {{ post.relevance_reason }}</span>
           </div>
+          <PostImageGallery :images="post.images" />
           <p class="pre-wrap content">{{ post.content }}</p>
           <button v-if="!post.is_private" type="button" class="like-btn" :class="{ on: post.is_liked }" :disabled="liking"
                   data-test="post-like" @click="toggleLike">
@@ -150,6 +153,7 @@ onMounted(load)
           <input v-model="form.title" class="form-control form-control-lg fw-bold mb-2" maxlength="100" required data-label="제목" />
           <textarea v-model="form.content" class="form-control mb-1" rows="8" :maxlength="MAX_POST_LENGTH" required data-label="내용"></textarea>
           <div class="small text-secondary text-end mb-2">{{ form.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
+          <PostImagePicker v-model="form.images" v-model:removed="form.remove_images" :existing="post.images" :disabled="saving" class="mb-3" />
           <p v-if="!post.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 관련도를 다시 표시해요.</p>
           <FormAlert :message="formError" />
           <div class="d-flex gap-2">

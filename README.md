@@ -146,7 +146,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 번호 | 기능 | 백엔드 앱 | 화면 |
 |:---:|---|---|---|
 | 1 | 회원가입, 로그인, 로그아웃, 회원탈퇴, 프로필 수정, 비밀번호 변경 | `accounts` | `/signup` `/login` `/settings` |
-| 2 | **커뮤니티(챌린지 게시판)**: 게시글 작성·상세·목록·수정·삭제 | `challenges` | `/challenges/:id` `/challenges/:id/posts/:postId` |
+| 2 | **커뮤니티(챌린지 게시판)**: 게시글 작성·상세·목록·수정·삭제, 사진 최대 10장 | `challenges` | `/challenges/:id` `/challenges/:id/posts/:postId` |
 | 3 | 댓글, 좋아요, 팔로우 | `challenges`, `accounts` | `/challenges/:id/posts/:postId` `/profiles/:username` |
 | 4 | 가계부 입력, **기간(시작일~종료일) 지정** 조회·요약 | `ledger` | `/ledger` |
 | 5 | 가계부 데이터 기반 **AI 소비 MBTI** 판단 | `surveys` | `/mbti` |
@@ -223,6 +223,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 | 모임 멤버 목록·참여·나가기 | GET, POST, DELETE | `challenges/{id}/members/` |
 | 챌린지 좋아요 | POST, DELETE | `challenges/{id}/likes/` |
 | 모임 글 | GET, POST / GET, PATCH, DELETE | `challenges/{id}/posts/?relevance=` `challenges/{id}/posts/{pid}/` |
+| 모임 글 사진 (글 하나에 10장, multipart `images` 여러 개 · 수정할 때 지울 사진 `remove_images`=사진 id. JPG·PNG·WEBP 5MB, 긴 쪽 1280px JPEG로 다시 저장하며 촬영 위치 등 EXIF 제거) | POST / PATCH | `challenges/{id}/posts/` `challenges/{id}/posts/{pid}/` |
 | 한 사람이 쓴 모임 글 (프로필 '작성한 글'. 공개 글만, 본인이면 비공개 메모·혼자 하기 글도) | GET | `challenge-posts/?author=아이디` |
 | 모임 글 좋아요 | POST, DELETE | `challenges/{id}/posts/{pid}/likes/` |
 | 모임 글 댓글 | GET, POST / DELETE | `challenges/{id}/posts/{pid}/comments/` `…/comments/{cid}/` |
@@ -371,7 +372,7 @@ python -X utf8 manage.py loaddata categories community_sample
 | `CORS_ALLOWED_ORIGINS` | 화면 주소가 API와 다를 때 화면 주소 (예: `https://moi.example.com`) |
 | `DJANGO_BEHIND_PROXY` | Nginx 등이 https 를 처리하면 `True` |
 
-그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
+그다음 `python manage.py check --deploy`로 빠진 보안 설정을 확인하고, `python manage.py collectstatic`(관리자 화면용 파일)을 실행합니다. 앱 서버는 `gunicorn` 등으로 띄우고 `staticfiles/`는 웹 서버가 직접 내보내게 합니다. 프로필·게시판 사진(`backend/media/`)도 웹 서버가 `/media/` 주소로 내보내게 합니다 (Django는 `DEBUG`일 때만 내줍니다).
 
 **2. 화면 빌드**
 

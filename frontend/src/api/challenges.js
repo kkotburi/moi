@@ -25,8 +25,17 @@ export const fetchRecommendations = (limit = 3) => client.get('/recommendations/
 export const fetchAuthoredPosts = (username, page = 1) => client.get('/challenge-posts/', { params: { author: username, page } })
 export const fetchChallengePosts = (id, params) => client.get(`/challenges/${id}/posts/`, { params })
 export const fetchChallengePost = (id, postId) => client.get(`/challenges/${id}/posts/${postId}/`)
-export const createChallengePost = (id, data) => client.post(`/challenges/${id}/posts/`, data)
-export const updateChallengePost = (id, postId, data) => client.patch(`/challenges/${id}/posts/${postId}/`, data)
+// 사진(images: File 목록)·지울 사진(remove_images: id 목록)이 있으면 multipart 로 보냄 (12/22)
+function postBody({ images = [], remove_images: removeImages = [], ...fields }) {
+  if (!images.length && !removeImages.length) return fields
+  const body = new FormData()
+  Object.entries(fields).forEach(([key, value]) => body.append(key, value))
+  images.forEach((file) => body.append('images', file))
+  removeImages.forEach((imageId) => body.append('remove_images', imageId))
+  return body
+}
+export const createChallengePost = (id, data) => client.post(`/challenges/${id}/posts/`, postBody(data))
+export const updateChallengePost = (id, postId, data) => client.patch(`/challenges/${id}/posts/${postId}/`, postBody(data))
 export const deleteChallengePost = (id, postId) => client.delete(`/challenges/${id}/posts/${postId}/`)
 export const likeChallengePost = (id, postId) => client.post(`/challenges/${id}/posts/${postId}/likes/`)
 export const unlikeChallengePost = (id, postId) => client.delete(`/challenges/${id}/posts/${postId}/likes/`)
