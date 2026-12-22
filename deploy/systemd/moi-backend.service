@@ -1,0 +1,14 @@
+[Unit]
+Description=moi backend (Django)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/srv/moi/backend
+# 호출 제한 횟수가 프로세스 메모리에 있어 워커는 1개만 둠 (늘리면 제한이 느슨해짐)
+ExecStart=/srv/moi/backend/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 1 --threads 8 --timeout 180
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
