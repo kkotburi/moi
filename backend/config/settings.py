@@ -178,6 +178,7 @@ TOKEN_IDLE_SECONDS = 35 * 60
 ACCOUNT_LOGIN_METHODS = {'username'}
 ACCOUNT_SIGNUP_FIELDS = ['username*', 'email', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = 'none'
+ACCOUNT_USERNAME_VALIDATORS = 'accounts.validators.username_validators'  # 새 아이디에 한글을 받지 않음
 
 # ---------------------------------------------------------------- AI 서버 (FastAPI)
 # AI 키는 ai-proxy 에만 있습니다. Django는 서버 안에서 ai-proxy 만 부릅니다.

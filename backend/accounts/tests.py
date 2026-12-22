@@ -133,6 +133,22 @@ class AvailabilityTests(APITestCase):
         self.assertNotIn('nickname', self.client.get(self.URL, {'username': 'x1'}).data)
         self.assertEqual(self.client.get(self.URL).status_code, 400)
 
+    def test_username_rejects_hangul(self):
+        """중복 확인과 가입 모두 한글 아이디를 받지 않음. 이미 있는 한글 아이디는 그대로 로그인됨"""
+        message = '아이디는 영문, 숫자와 @ . + - _ 만 쓸 수 있어요.'
+        for name in ('한글아이디', 'moi한글', 'ㅁㅁ', 'ａｂｃ'):
+            body = {'username': name, 'nickname': '새닉', 'email': '', 'password1': 'moi-test-pass-1',
+                    'password2': 'moi-test-pass-1'}
+            self.assertEqual(self.client.get(self.URL, {'username': name}).data['username'],
+                             {'available': False, 'message': message})
+            res = self.client.post('/api/v1/accounts/signup/', body)
+            self.assertEqual((res.status_code, res.data['username']), (400, [message]))
+        self.assertFalse(User.objects.filter(nickname='새닉').exists())
+        self.assertTrue(self.client.get(self.URL, {'username': 'Gumi0201'}).data['username']['available'])
+        User.objects.create_user('예전아이디', password='moi-test-pass-1', nickname='예전')
+        res = self.client.post('/api/v1/accounts/login/', {'username': '예전아이디', 'password': 'moi-test-pass-1'})
+        self.assertEqual(res.status_code, 200)
+
     def test_throttled_by_ip(self):
         from unittest import mock
 
