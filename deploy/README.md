@@ -45,8 +45,10 @@ powershell -ExecutionPolicy Bypass -File deploy\upload-frontend.ps1 -Server <서
 ## 5. HTTPS (서버)
 
 ```bash
-sudo certbot --nginx -d moi.example.com
+bash /srv/moi/deploy/https.sh moi.example.com
 ```
+
+`certbot`을 직접 실행하지 않습니다. certbot이 추가하는 `http` → `https` 전환 블록에는 로그 설정이 없어서, 스크립트가 위치·금액이 남지 않는 로그 설정을 함께 넣습니다.
 
 접속해서 회원가입, 사진 업로드, 현재 위치, AI 추천을 확인합니다.
 
