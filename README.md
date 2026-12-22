@@ -91,6 +91,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/backend-access-validation` | `origin/develop` | 12/22 코드 점검에서 재현한 서버 결함 4건: 혼자 하기 챌린지 상세 비공개, 위조한 IP로 로그인 제한 우회 막기, 탈퇴 비밀번호 시도 제한, 숫자가 아닌 검색 조건 400 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fbackend-access-validation) |
 | `chore/deploy-aws-ec2` | `origin/develop` | AWS EC2 한 대 배포용 Nginx·systemd 설정과 설치·업데이트·백업·화면 업로드 스크립트, 배포 안내 문서 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Achore%2Fdeploy-aws-ec2) |
 | `feat/prices-shop-coordinates` | `origin/develop` | 착한가격업소 fixture에 위도·경도 추가(상가정보 공공데이터), 외식·서비스도 현재 위치·지도로 찾기, 지역으로 찾을 때도 지도 표시, 검색 버튼을 카드 오른쪽으로 분리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-shop-coordinates) |
+| `docs/prices-coords-source` | `origin/develop` | 매장 좌표에 쓴 상가(상권)정보를 화면 하단 데이터 출처, README, 데이터 정의서에 표기 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fprices-coords-source) |
 | `refactor/frontend-design-polish` | `origin/develop` | 화면 디자인 교체: 대표색 PANTONE 14-4812 Aqua Splash(#85ced1), 사진 첫 화면과 새 홈 구성, 큰 제목·검은 윗줄 구역, 가운데 메뉴, 지출 기록 바로가기, 막대·배지 색 정리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-design-polish) |
 
 ## 구성
@@ -291,6 +292,7 @@ python manage.py load_sample --clear-data  # 가격·가게·통계 샘플만 �
 | 한국은행 소비자물가지수 | [ECOS](https://ecos.bok.or.kr/api/) 인증키 신청 | `ECOS_API_KEY` | 나의 물가상승률 카드에 "데이터 없음" |
 | 가계동향조사 | [KOSIS](https://kosis.kr/openapi/) 활용신청 | `KOSIS_API_KEY` | 또래 비교 카드에 "데이터 없음" |
 | 착한가격업소 | 키 없음. [공공데이터포털 3045247](https://www.data.go.kr/data/3045247/fileData.do)에서 CSV 내려받기 | `backend/data/raw/`에 CSV 넣기 | 착한가격 화면이 비어 있음 |
+| 매장 좌표 (소상공인시장진흥공단 상가(상권)정보) | 키 없음. [공공데이터포털 15083033](https://www.data.go.kr/data/15083033/fileData.do)에서 CSV 내려받기 | 주소를 맞춰 만든 좌표를 `backend/data/raw/store_coords.csv`에 넣기 (착한가격업소는 fixture에 들어 있음) | 좌표 없는 매장이 지도·현재 위치 검색에서 빠짐 |
 | AI (MBTI 분석·글 관련성) | SSAFY GMS | `ai-proxy/.env`의 `AI_API_KEY` | AI 기능만 안내 문구 |
 
 ### 2. 받기
@@ -314,9 +316,9 @@ python -X utf8 manage.py collect_data
 
 ### 주변 절약 판매처의 좌표와 지도
 
-- **참가격 판매점:** `python -X utf8 manage.py fetch_prices --stores-only`로 주소와 좌표만 받을 수 있습니다. 원본에 쓸 수 있는 좌표가 있는 곳은 방문할 수 있는 623곳 중 74곳뿐입니다(2026-12-21 확인). 나머지는 `backend/data/raw/store_coords.csv`(열: `entpId,위도,경도`)를 두고 다시 실행하면 채워집니다.
+- **참가격 판매점:** `python -X utf8 manage.py fetch_prices --stores-only`로 주소와 좌표만 받을 수 있습니다. 원본에 쓸 수 있는 좌표가 있는 곳은 방문할 수 있는 623곳 중 74곳뿐입니다(2026-12-21 확인). 나머지는 `backend/data/raw/store_coords.csv`(열: `entpId,위도,경도`)를 두고 다시 실행하면 채워집니다. 이 좌표도 착한가격업소처럼 판매점 주소를 상가(상권)정보([공공데이터포털 15083033](https://www.data.go.kr/data/15083033/fileData.do), 기준일 2026-09-30)와 맞춰 만듭니다.
 - **착한가격업소:** 원본에는 좌표가 없어, 도로명주소를 상가(상권)정보와 맞춰 만든 좌표를 `good_price_shops` fixture에 넣어 두었습니다(12,934곳 중 12,837곳). 새 분기 CSV를 넣을 때는 `위도`, `경도` 열을 채워 `import_shops`로 넣습니다. 비워 두면 이미 저장된 좌표를 유지합니다.
-- 좌표는 도로명주소 위치정보처럼 저장해도 되는 공공 데이터로 만듭니다. 좌표가 없는 곳은 위치 검색에서 빠지고, 화면에 빠진 수를 알려 줍니다.
+- 좌표는 상가(상권)정보처럼 저장해도 되는 공공 데이터로 만듭니다. 좌표가 없는 곳은 위치 검색에서 빠지고, 화면에 빠진 수를 알려 줍니다.
 - **지도:** `frontend/.env`의 `VITE_KAKAO_MAP_KEY`에 카카오맵 JavaScript 키를 넣으면 나옵니다. 비우면 목록만 나옵니다. 지역으로 찾을 때와 현재 위치로 찾을 때 모두 나오고, 좌표가 있는 결과가 없으면 나오지 않습니다. 지도가 나오면 그 주변(현재 위치로 찾으면 내 위치 주변)의 지도를 카카오 서버에서 받아 옵니다.
 - 현재 위치는 브라우저 정책상 `localhost`나 HTTPS에서만 쓸 수 있습니다.
 
