@@ -38,6 +38,7 @@ if [[ ! -f "$APP/backend/.env" ]]; then
         -e "s|^DJANGO_DEBUG=.*|DJANGO_DEBUG=False|" \
         -e "s|^DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=$DOMAIN|" \
         -e "s|^# *DJANGO_BEHIND_PROXY=.*|DJANGO_BEHIND_PROXY=True|" \
+        -e "s|^# *DJANGO_NUM_PROXIES=.*|DJANGO_NUM_PROXIES=1|" \
         "$APP/backend/.env.example" > "$APP/backend/.env.new"
     mv "$APP/backend/.env.new" "$APP/backend/.env"
 fi
