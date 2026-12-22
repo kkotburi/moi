@@ -69,7 +69,7 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="착한가격 가게" icon="bi-shop" subtitle="정부와 지자체가 지정한 저렴한 가게예요.">
+  <PageHeader title="착한가격 가게" subtitle="정부와 지자체가 지정한 저렴한 가게예요.">
     <RouterLink :to="nearbyLink" class="btn btn-sm btn-outline-secondary" data-test="nearby"><i class="bi bi-geo-alt me-1"></i>같은 메뉴 가격 비교</RouterLink>
   </PageHeader>
 

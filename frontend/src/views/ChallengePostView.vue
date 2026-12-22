@@ -170,6 +170,6 @@ onMounted(load)
 
 <style scoped>
 .content { font-size: 1.02rem; line-height: 1.75; }
-.ai-note { display: flex; gap: 0.6rem; background: #f5f7fb; border-radius: 12px; padding: 0.75rem 0.9rem; font-size: 0.88rem; color: #4e5968; }
+.ai-note { display: flex; gap: 0.6rem; background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem 0.9rem; font-size: 0.88rem; color: var(--moi-text-soft); }
 .ai-note i { color: var(--moi-primary); }
 </style>

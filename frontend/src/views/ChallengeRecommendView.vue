@@ -80,7 +80,7 @@ function changeText(rate) {
 </script>
 
 <template>
-  <PageHeader title="AI 챌린지 추천" icon="bi-stars"
+  <PageHeader title="AI 챌린지 추천"
               subtitle="가계부 소비 패턴을 분석해 지킬 만한 챌린지 규칙을 골라 드려요">
     <RouterLink to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-calculator me-1"></i>시뮬레이션</RouterLink>
   </PageHeader>
@@ -184,6 +184,6 @@ function changeText(rate) {
 </template>
 
 <style scoped>
-.pattern { background: #f5f7fb; border-radius: 12px; padding: 0.75rem; height: 100%; }
+.pattern { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem; height: 100%; }
 .rec { border-left: 4px solid var(--moi-primary); }
 </style>

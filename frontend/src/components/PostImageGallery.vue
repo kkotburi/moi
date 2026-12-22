@@ -46,11 +46,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </template>
 
 <style scoped>
-.gallery { display: grid; gap: 6px; border-radius: 14px; overflow: hidden; }
+.gallery { display: grid; gap: 6px; border-radius: var(--moi-radius); overflow: hidden; }
 .gallery.one { grid-template-columns: 1fr; max-width: 560px; }
 .gallery.two { grid-template-columns: 1fr 1fr; }
 .gallery.many { grid-template-columns: repeat(3, 1fr); }
-.tile { border: 0; padding: 0; background: #f2f4f6; aspect-ratio: 1; cursor: zoom-in; }
+.tile { border: 0; padding: 0; background: var(--moi-well); aspect-ratio: 1; cursor: zoom-in; }
 .gallery.one .tile { aspect-ratio: auto; max-height: 480px; }
 .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gallery.one .tile img { object-fit: contain; max-height: 480px; }

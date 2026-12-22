@@ -87,7 +87,7 @@ loadExtras()
 </script>
 
 <template>
-  <PageHeader title="소비 MBTI" icon="bi-person-badge" subtitle="가계부를 AI로 분석하거나 간이 검사로 나의 소비 성향을 알아봐요" />
+  <PageHeader title="소비 MBTI" subtitle="가계부를 AI로 분석하거나 간이 검사로 나의 소비 성향을 알아봐요" />
 
   <!-- 최근 결과 -->
   <div v-if="latest" class="card mb-4 result-card"><div class="card-body p-4">
@@ -188,7 +188,7 @@ loadExtras()
 .result-card { border-color: var(--moi-primary-soft); }
 .result-head { min-width: 260px; }
 .code { font-weight: 800; color: var(--moi-primary); letter-spacing: 0.08em; }
-.section { background: #f6f8fb; border-radius: 12px; padding: 0.9rem 1rem; font-size: 0.9rem; }
+.section { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.9rem 1rem; font-size: 0.9rem; }
 .section ul { padding-left: 1.1rem; }
 .section.challenge { background: var(--moi-primary-soft); }
 .section.challenge .fw-bold { color: var(--moi-primary); }

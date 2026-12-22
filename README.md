@@ -92,6 +92,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `chore/deploy-aws-ec2` | `origin/develop` | AWS EC2 한 대 배포용 Nginx·systemd 설정과 설치·업데이트·백업·화면 업로드 스크립트, 배포 안내 문서 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Achore%2Fdeploy-aws-ec2) |
 | `feat/prices-shop-coordinates` | `origin/develop` | 착한가격업소 fixture에 위도·경도 추가(상가정보 공공데이터), 외식·서비스도 현재 위치·지도로 찾기, 지역으로 찾을 때도 지도 표시, 검색 버튼을 카드 오른쪽으로 분리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-shop-coordinates) |
 | `docs/prices-coords-source` | `origin/develop` | 매장 좌표에 쓴 상가(상권)정보를 화면 하단 데이터 출처, README, 데이터 정의서에 표기 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fprices-coords-source) |
+| `refactor/frontend-design-polish` | `origin/develop` | 화면 디자인 교체: 대표색 PANTONE 14-4812 Aqua Splash(#85ced1), 사진 첫 화면과 새 홈 구성, 큰 제목·검은 윗줄 구역, 가운데 메뉴, 지출 기록 바로가기, 막대·배지 색 정리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-design-polish) |
 
 ## 구성
 

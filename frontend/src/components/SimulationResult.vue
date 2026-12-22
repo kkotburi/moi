@@ -91,15 +91,15 @@ const subText = computed(() => {
 </template>
 
 <style scoped>
-.sum { background: #f5f7fa; border-radius: 12px; padding: 1rem; min-height: 260px; } /* 계산 중에도 비슷한 높이 */
+.sum { background: var(--moi-well); border-radius: var(--moi-radius); padding: 1rem; min-height: 260px; } /* 계산 중에도 비슷한 높이 */
 .sum > * { transition: opacity .15s; }
 .sum.outdated > * { opacity: .45; }
 .saving { font-size: 1.75rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stack { display: flex; gap: 2px; height: 18px; border-radius: 6px; overflow: hidden; margin-bottom: 0.6rem; }
 .stack span { flex-basis: 3px; flex-shrink: 0; min-width: 0; }
-.spent { background: var(--moi-primary); }
-.sub { background: var(--moi-warning); }
-.save { background: var(--moi-positive); }
+.spent { background: var(--moi-mute); }
+.sub { background: #6b7474; }
+.save { background: var(--moi-aqua); }
 .legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; }
 .legend dt { font-weight: 400; color: var(--moi-text-sub); }
 .legend dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

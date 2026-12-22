@@ -354,19 +354,18 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 @media (max-width: 991.98px) {
   .member-list { max-height: 11.5rem; overflow-y: auto; }
 }
-.summary { border-top: 4px solid var(--moi-primary); }
 .info {
-  background: #f5f7fb; border-radius: 12px; padding: 0.75rem 0.85rem; height: 100%;
+  background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem 0.85rem; height: 100%;
   display: flex; flex-direction: column; gap: 0.15rem;
 }
 .info i { color: var(--moi-primary); font-size: 1.05rem; }
 .info .label { font-size: 0.75rem; color: var(--moi-text-sub); }
 .info strong { font-size: 0.92rem; word-break: keep-all; }
-.composer { border-color: #c9d8ff; }
-.post-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; flex-shrink: 0; align-self: center; }
-.notice { background: #f5f7fb; border-radius: 10px; padding: 0.6rem 0.8rem; }
+.composer { border-color: var(--moi-border-strong); }
+.post-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: var(--moi-radius); flex-shrink: 0; align-self: center; }
+.notice { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.6rem 0.8rem; }
 .min-w-0 { min-width: 0; }
 .progress-bar.bg-danger { background-color: var(--moi-negative) !important; }
-.ended-box { background: #f1f8f4; border: 1px solid #cfe9da; border-radius: 12px; padding: 0.85rem 1rem; }
+.ended-box { background: var(--moi-well); border: 1px solid var(--moi-border-strong); border-radius: var(--moi-radius); padding: 0.85rem 1rem; }
 .tabs-anchor { scroll-margin-top: 80px; } /* 위쪽 메뉴에 가리지 않게 */
 </style>

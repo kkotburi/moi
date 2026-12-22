@@ -190,7 +190,7 @@ async function onWithdraw() {
 <template>
   <div class="row justify-content-center">
     <div class="col-md-7">
-      <PageHeader title="설정" icon="bi-gear" subtitle="프로필, 비밀번호, 회원 탈퇴를 관리해요" />
+      <PageHeader title="설정" subtitle="프로필, 비밀번호, 회원 탈퇴를 관리해요" />
 
       <div class="card mb-4"><div class="card-body">
         <h6 class="fw-bold mb-3">프로필 사진</h6>
