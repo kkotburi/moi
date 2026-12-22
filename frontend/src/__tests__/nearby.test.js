@@ -9,6 +9,7 @@ vi.mock('@/api/prices', () => ({
   fetchShopFilters: vi.fn(), fetchProducts: vi.fn(), fetchMenuOptions: vi.fn(), fetchProductOffers: vi.fn(), fetchShopOffers: vi.fn(),
 }))
 const api = await import('@/api/prices')
+const { loadKakaoMap } = await import('@/utils/kakaoMap')
 const { default: NearbyView } = await import('@/views/NearbyView.vue')
 
 const GUMI = { sido: '경상북도', sigungu: '구미시' }
@@ -74,6 +75,23 @@ it('상품을 검색해서 고름', async () => {
   await w.get('[data-test=products] button').trigger('click')
   await flushPromises()
   expect(api.fetchProductOffers).toHaveBeenLastCalledWith({ ...GUMI, product: '9' })
+})
+
+it('오른쪽 검색 버튼이 생필품·외식 입력칸을 모두 검색함', async () => {
+  api.fetchProducts.mockResolvedValue({ data: { results: [] } })
+  route.query = GUMI
+  const w = mount(NearbyView, { attachTo: document.body }) // 버튼이 form 밖에 있어 문서에 붙여야 이어짐
+  await flushPromises()
+  await w.get('[data-test=product]').setValue('라면')
+  await w.get('[data-test=search]').trigger('click')
+  await flushPromises()
+  expect(api.fetchProducts).toHaveBeenLastCalledWith({ search: '라면' })
+  await w.get('[data-test=tab-shop]').trigger('click')
+  await w.get('[data-test=business-type]').setValue('한식')
+  await w.get('[data-test=menu]').setValue('비빔밥')
+  await w.get('[data-test=search]').trigger('click')
+  await flushPromises()
+  expect(api.fetchShopOffers).toHaveBeenLastCalledWith({ ...GUMI, business_type: '한식', q: '비빔밥' })
 })
 
 it('외식·서비스는 지역에 있는 메뉴를 눌러 비교하고, 참가격 안내는 하지 않음', async () => {
@@ -177,5 +195,46 @@ it('지도 키가 있으면 핀과 목록이 이어지고, 지도를 못 받아�
   expect(Element.prototype.scrollIntoView.mock.contexts[0]).toBe(w.get('.map-pane').element) // 화면 밖의 지도로 이동
   expect(w.findAll('[data-test=result]')[0].classes()).toContain('border-primary')
   expect(panTo).toHaveBeenCalledTimes(2)
+  append.mockRestore()
+})
+
+it('지역으로 찾아도 좌표가 있는 곳은 지도에 나오고, 내 위치 점은 없음', async () => {
+  vi.stubEnv('VITE_KAKAO_MAP_KEY', 'test')
+  const made = { Marker: 0, CustomOverlay: 0 }
+  const setBounds = vi.fn()
+  const setLevel = vi.fn()
+  class Thing { setMap() {} getPosition() { return 'p' } extend() {} }
+  const maps = {
+    load: (done) => done(), LatLng: Thing, LatLngBounds: Thing,
+    Marker: class extends Thing { constructor() { super(); made.Marker += 1 } },
+    CustomOverlay: class extends Thing { constructor() { super(); made.CustomOverlay += 1 } },
+    Map: class { setBounds = setBounds; setLevel = setLevel; setCenter() {} },
+    event: { addListener() {} },
+  }
+  vi.stubGlobal('kakao', { maps })
+  const append = vi.spyOn(document.head, 'append').mockImplementation((script) => script.onload())
+  Object.assign(await loadKakaoMap(), maps) // SDK 는 한 번만 받으므로 앞 테스트가 받아 둔 것도 바꿈
+
+  // 좌표가 있는 곳이 없으면 지도도 없음
+  const noSpot = { ...mart, id: 3, latitude: null, longitude: null }
+  api.fetchProductOffers.mockResolvedValue(answer([noSpot]))
+  let w = await render({ ...GUMI, product: '5' })
+  expect(w.find('.map-pane').exists()).toBe(false)
+  w.unmount()
+
+  const spot = { ...nearMart, distance_km: null }
+  api.fetchProductOffers.mockResolvedValue(answer([spot, { ...spot, id: 2 }, noSpot]))
+  w = await render({ ...GUMI, product: '5' })
+  expect(made).toEqual({ Marker: 2, CustomOverlay: 0 })
+  expect(setBounds).toHaveBeenCalledTimes(1)
+  expect(w.get('.map-pane').text()).not.toContain('내 위치')
+  expect(w.findAll('[data-test=result]').map((r) => r.text().includes('지도에서 보기'))).toEqual([true, true, false])
+  w.unmount()
+
+  // 한 곳뿐이면 지나치게 확대하지 않음
+  api.fetchProductOffers.mockResolvedValue(answer([spot]))
+  await render({ ...GUMI, product: '5' })
+  expect(setLevel).toHaveBeenCalledTimes(1)
+  expect(setBounds).toHaveBeenCalledTimes(1)
   append.mockRestore()
 })
