@@ -84,6 +84,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `refactor/frontend-nearby-layout` | `origin/develop` | 내 주변 싼 곳(주변 절약 판매처)의 넓은 화면 배치(지도 왼쪽·목록 오른쪽)와 입력 순서, 메뉴 이름, 이해하기 어려운 문구와 오해하기 쉬운 숫자 수정 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-nearby-layout) |
 | `fix/frontend-review-1222` | `origin/develop` | 12/22 전체 화면 점검 반영: AI 소비 유형 흔들림·금액 표기, 앱 대화상자, 라벨, 쪽 넘김 등 9건, 시뮬레이션 절약액에서 대체 비용 빼기와 어림값 표시, 카테고리 13종(식료품·주거·공과금·의료·병원 추가, 보험·구독) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-review-1222) |
 | `feat/challenges-post-images` | `origin/develop` | 챌린지 게시판 글에 사진 최대 10장 올리기·보기·수정 (1280px JPEG로 다시 저장, EXIF 제거) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fchallenges-post-images) |
+| `feat/simulation-multi-category` | `origin/develop` | 시뮬레이션 카테고리 전체(기본)·복수 선택: 지출을 합쳐 목표 하나로 계산, `rule-preview` API에 `categories` 추가, 챌린지 만들기는 카테고리가 하나일 때만 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-multi-category) |
 
 ## 구성
 
