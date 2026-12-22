@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.test import TestCase
 from rest_framework.test import APITestCase
 
 from .models import Category, Expense
@@ -53,6 +54,9 @@ class SampleDataTests(APITestCase):
         call_command('load_sample', stdout=StringIO())  # 다시 실행해도 겹치지 않음
         demo = get_user_model().objects.get(username='demo')
         self.assertTrue(demo.expenses.exists())
+        # 자기 자신을 팔로우하는 샘플 사용자가 없음
+        for user in get_user_model().objects.filter(username__startswith='sample_'):
+            self.assertFalse(user.followings.filter(pk=user.pk).exists(), user.username)
         # 예시 가게는 만들지 않음
         self.assertFalse(GoodPriceShop.objects.exists())
         # 규칙 모임 3개: 기록값은 각자의 가계부로 계산, 기록은 시작일 ~ 오늘 안
@@ -178,3 +182,31 @@ class UpcomingExpenseTests(APITestCase):
         res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cat.id, **self.period}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual((res.data['baseline']['base_cost'], res.data['days']), (5000, 10))
+
+
+class ThirteenCategoriesMigrationTests(TestCase):
+    """카테고리 10종 → 13종 마이그레이션 (12/22): 기존 DB 에는 새 카테고리를 넣고 이름·순서를 고침"""
+
+    def run_migration(self):
+        import importlib
+
+        from django.apps import apps
+        importlib.import_module('ledger.migrations.0003_thirteen_categories').forwards(apps, None)
+
+    def test_existing_categories_are_updated_and_new_ones_added(self):
+        old = ['groceries', 'eating_out', 'delivery', 'cafe', 'transport', 'telecom', 'subscription', 'shopping',
+               'culture', 'etc']
+        for pk, code in enumerate(old, start=1):
+            Category.objects.create(pk=pk, code=code, name='구독' if code == 'subscription' else code, order=pk)
+        self.run_migration()
+        self.assertEqual(list(Category.objects.values_list('name', flat=True)), [
+            '생필품', '식료품', '외식', '배달', '카페·간식', '교통', '주거·공과금', '통신', '보험·구독', '쇼핑·미용',
+            '의료·병원', '문화·여가', '기타'])
+        self.assertEqual(Category.objects.get(code='food').pk, 11)          # fixture 와 같은 pk
+        self.assertEqual(Category.objects.get(code='subscription').pk, 7)   # 기존 기록이 가리키는 pk 는 그대로
+        self.run_migration()                                                # 다시 돌려도 늘어나지 않음
+        self.assertEqual(Category.objects.count(), 13)
+
+    def test_empty_db_is_left_for_loaddata(self):
+        self.run_migration()
+        self.assertFalse(Category.objects.exists())

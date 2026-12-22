@@ -14,6 +14,7 @@ import { MAX_AMOUNT } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
 import { useAuthStore } from '@/stores/auth'
 import { fixedCodesOf } from '@/utils/categories'
+import { askConfirm, showAlert } from '@/utils/dialog'
 
 const auth = useAuthStore()
 
@@ -64,10 +65,10 @@ async function saveFixed(codes) {
   if (savingFixed.value) return
   savingFixed.value = true
   try {
-    await auth.updateProfile({ fixed_cost_codes: codes }) // null = 기본값(통신·구독)으로
+    await auth.updateProfile({ fixed_cost_codes: codes }) // null = 기본값(주거·공과금·통신·보험·구독)으로
     editingFixed.value = false
   } catch (e) {
-    alert(errorMessage(e, '고정비를 저장하지 못했어요.'))
+    showAlert(errorMessage(e, '고정비를 저장하지 못했어요.'))
   } finally {
     savingFixed.value = false
   }
@@ -125,7 +126,7 @@ function edit(expense) {
 }
 
 async function remove(expense) {
-  if (removingId.value || !confirm(`'${expense.title}' 기록을 삭제할까요?`)) return
+  if (removingId.value || !(await askConfirm(`'${expense.title}' 기록을 삭제할까요?`, { okText: '삭제', danger: true }))) return
   removingId.value = expense.id
   try {
     await deleteExpense(expense.id)
@@ -134,7 +135,7 @@ async function remove(expense) {
     if (list.value.results.length === 1 && period.page > 1) period.page -= 1
     else await load()
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   } finally {
     removingId.value = null
   }
@@ -253,7 +254,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
             <div class="d-flex gap-2">
               <button type="button" class="btn btn-sm btn-moi" :disabled="savingFixed" data-test="fixed-save" @click="saveFixed([...fixedDraft])">저장</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="savingFixed" @click="editingFixed = false">취소</button>
-              <button type="button" class="btn btn-sm btn-link ms-auto" :disabled="savingFixed" data-test="fixed-reset" @click="saveFixed(null)">기본값(통신·구독)으로</button>
+              <button type="button" class="btn btn-sm btn-link ms-auto" :disabled="savingFixed" data-test="fixed-reset" @click="saveFixed(null)">기본값으로</button>
             </div>
           </template>
         </div>

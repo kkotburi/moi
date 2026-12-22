@@ -143,13 +143,13 @@ async function submit(event) {
         <form class="col-12" novalidate @submit.prevent="submit">
           <div class="card mb-3"><div class="card-body">
             <div class="section-title"><span>1</span>기본 정보</div>
-            <label class="form-label">제목</label>
-            <input v-model="form.title" class="form-control mb-3" maxlength="50" placeholder="예: 한 달 카페 3만 원으로 살기" required data-label="제목" />
+            <label class="form-label" for="ch-title">제목</label>
+            <input id="ch-title" v-model="form.title" class="form-control mb-3" maxlength="50" placeholder="예: 한 달 카페 3만 원으로 살기" required data-label="제목" />
             <div class="row g-2">
               <div class="col-sm-5">
-                <label class="form-label">카테고리</label>
+                <label class="form-label" for="ch-category">카테고리</label>
                 <!-- 카테고리는 반드시 하나 (12/19 회의). 목록 위의 '전체' 칩은 거르기용이라 여기에는 없음 -->
-                <select v-model="form.category" class="form-select" required data-label="카테고리" :disabled="!!ruleText || locked" data-test="category">
+                <select id="ch-category" v-model="form.category" class="form-select" required data-label="카테고리" :disabled="!!ruleText || locked" data-test="category">
                   <option value="" disabled>카테고리를 골라 주세요</option>
                   <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
                 </select>
@@ -161,12 +161,12 @@ async function submit(event) {
                 </p>
               </div>
               <div class="col-sm-7">
-                <label class="form-label">무엇을</label>
-                <input v-model="form.what" class="form-control" maxlength="100" placeholder="예: 카페 음료 구매" required data-label="'무엇을' 칸" />
+                <label class="form-label" for="ch-what">무엇을</label>
+                <input id="ch-what" v-model="form.what" class="form-control" maxlength="100" placeholder="예: 카페 음료 구매" required data-label="'무엇을' 칸" />
               </div>
             </div>
-            <label class="form-label mt-3">설명</label>
-            <textarea v-model="form.description" class="form-control" rows="3" :maxlength="MAX_DESCRIPTION_LENGTH" placeholder="인증 방법, 규칙 등을 적어 주세요"></textarea>
+            <label class="form-label mt-3" for="ch-description">설명</label>
+            <textarea id="ch-description" v-model="form.description" class="form-control" rows="3" :maxlength="MAX_DESCRIPTION_LENGTH" placeholder="인증 방법, 규칙 등을 적어 주세요"></textarea>
             <div class="form-text text-end">{{ form.description.length.toLocaleString() }} / {{ MAX_DESCRIPTION_LENGTH.toLocaleString() }}자</div>
           </div></div>
 
@@ -174,13 +174,13 @@ async function submit(event) {
             <div class="section-title"><span>2</span>얼마동안 · 얼마나</div>
             <div class="row g-2 mb-3">
               <div class="col-sm-6">
-                <label class="form-label">시작일</label>
-                <input v-model="form.start_on" type="date" class="form-control" :min="minStart" :disabled="locked" required data-label="시작일" data-test="start-on" />
+                <label class="form-label" for="ch-start">시작일</label>
+                <input id="ch-start" v-model="form.start_on" type="date" class="form-control" :min="minStart" :disabled="locked" required data-label="시작일" data-test="start-on" />
               </div>
               <div class="col-sm-6">
-                <label class="form-label">기간</label>
+                <label class="form-label" for="ch-days">기간</label>
                 <div class="input-group">
-                  <input v-model.number="form.days" type="number" min="1" :max="MAX_CHALLENGE_DAYS" class="form-control" required data-label="기간" />
+                  <input id="ch-days" v-model.number="form.days" type="number" min="1" :max="MAX_CHALLENGE_DAYS" class="form-control" required data-label="기간" />
                   <span class="input-group-text">일</span>
                 </div>
               </div>
@@ -237,13 +237,13 @@ async function submit(event) {
             <!-- 혼자 하기를 켜거나 정원을 바꿔도 화면이 밀리지 않게, 칸을 숨기지 않고 못 쓰게만 함 -->
             <div class="row g-2 members" :class="{ off: form.is_solo }" data-test="member-settings">
               <div class="col-sm-6">
-                <label class="form-label">정원</label>
+                <label class="form-label" for="ch-max-members">정원</label>
                 <div class="chips mb-2" data-test="member-limit">
                   <button type="button" class="chip" :class="{ active: !limitMembers }" :disabled="form.is_solo" @click="limitMembers = false">제한 없음</button>
                   <button type="button" class="chip" :class="{ active: limitMembers }" :disabled="form.is_solo" @click="limitMembers = true">인원 정하기</button>
                 </div>
                 <div class="input-group">
-                  <input v-model.number="form.max_members" type="number" min="2" :max="MAX_MEMBERS" class="form-control" :placeholder="limitMembers && !form.is_solo ? '10' : '제한 없음'" required data-label="정원" aria-label="정원" :disabled="form.is_solo || !limitMembers" data-test="max-members" />
+                  <input id="ch-max-members" v-model.number="form.max_members" type="number" min="2" :max="MAX_MEMBERS" class="form-control" :placeholder="limitMembers && !form.is_solo ? '10' : '제한 없음'" required data-label="정원" aria-label="정원" :disabled="form.is_solo || !limitMembers" data-test="max-members" />
                   <span class="input-group-text">명</span>
                 </div>
               </div>

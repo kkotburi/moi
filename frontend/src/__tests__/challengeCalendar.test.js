@@ -137,12 +137,12 @@ describe('챌린지 만들기 패널', () => {
     const w = mount(ChallengeCreatePanel, { props: { request, ruleText: '카페·간식 결제 없는 날' } })
     await flushPromises()
     expect(api.previewRule).toHaveBeenLastCalledWith({ ...request, challenge_days: 14 })
-    expect(w.get('[data-test=challenge-saving]').text()).toBe('14,000원')
+    expect(w.get('[data-test=challenge-saving]').text()).toBe('약 14,000원')
 
     await w.findAll('button').find((b) => b.text() === '7일').trigger('click')
     await w.findAll('button').find((b) => b.text() === '혼자 하기').trigger('click')
     await flushPromises()
-    expect(w.get('[data-test=challenge-saving]').text()).toBe('7,000원')
+    expect(w.get('[data-test=challenge-saving]').text()).toBe('약 7,000원')
 
     await w.get('form').trigger('submit')
     await flushPromises()

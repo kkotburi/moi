@@ -7,7 +7,7 @@ import CategoryBars from '@/components/CategoryBars.vue'
 import NearbySavingCard from '@/components/NearbySavingCard.vue'
 import DataSource from '@/components/DataSource.vue'
 import { firstDayOfMonth, percent, today, won } from '@/utils/format'
-import { isFixedCost } from '@/utils/categories'
+import { isReducible } from '@/utils/categories'
 import PageHeader from '@/components/PageHeader.vue'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
@@ -50,7 +50,7 @@ const inflationSentence = computed(() => {
   return sentence
 })
 // 줄여 볼 만한 카테고리: 내가 정한 고정비만 빼고 많이 쓴 순서로 3개 (홈 리포트와 같은 기준, 생필품도 줄이기로 통일: 12/20 결정)
-const reducible = computed(() => (summary.value?.by_category || []).filter((c) => !isFixedCost(c.code, auth.user)).slice(0, 3))
+const reducible = computed(() => (summary.value?.by_category || []).filter((c) => isReducible(c.code, auth.user)).slice(0, 3))
 // 평균보다 많이 쓰면 빨강, 적게 쓰면 초록, 같으면 회색
 const diffClass = (rate) => (rate > 0 ? 'text-negative' : rate < 0 ? 'text-positive' : 'text-secondary')
 const barWidth = (group) => `${(group.my_monthly / Math.max(group.my_monthly, group.average, 1)) * 100}%`

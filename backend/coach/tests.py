@@ -188,10 +188,21 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual(cafe['impulse_rate'], 0.6923)
         candidates = build_candidates(self.user, self.start, self.today, patterns)
         # 배달은 하루 1건이 최대라 횟수 규칙 후보가 없음, 0회(끊기) 후보는 만들지 않음
+        # 줄인 결제는 대체 비용을 뺌: 카페 하루 1회 = 14건 × 3,250원 − 14건 × 500원(집 커피) = 38,500원
+        # 카페 하루 4,000원 = 35,000원 − (35,000 ÷ 3,250)건 × 500원, 배달 하루 14,000원 = 18,000원 − 0.9건 × 4,000원(집밥)
         self.assertEqual([(c['id'], c['saving']) for c in candidates], [
-            ('cafe:max_count:1', 45500), ('cafe:max_daily_amount:4000', 35000), ('cafe:max_unit_price:2200', 32200),
-            ('delivery:max_daily_amount:14000', 18000), ('delivery:max_unit_price:14000', 18000),
+            ('cafe:max_count:1', 38500), ('cafe:max_unit_price:2200', 32200), ('cafe:max_daily_amount:4000', 29615),
+            ('delivery:max_unit_price:14000', 18000), ('delivery:max_daily_amount:14000', 14400),
         ])
+
+    def test_medical_is_not_a_focus_category(self):
+        from ledger.patterns import analyze
+        medical = Category.objects.create(code='medical', name='의료·병원')
+        Expense.objects.create(user=self.user, category=medical, title='치과', amount=300000, spent_on=self.today)
+        patterns = analyze(self.user, self.start, self.today)
+        self.assertEqual(patterns['categories'][0]['code'], 'medical')   # 가장 많이 썼지만
+        self.assertTrue(patterns['categories'][0]['essential'])
+        self.assertEqual(patterns['focus'], ['cafe', 'delivery'])         # 줄이기 대상에서는 빠짐
 
     def test_ai_picks_are_validated_and_filled_with_server_values(self):
         answer = json.dumps({
@@ -232,6 +243,28 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual((run.user, run.kind, run.status, len(run.steps)),
                          (self.user, 'challenge_recommendation', 'ok', 3))
 
+    def test_decimal_man_won_is_shown_as_won(self):
+        # '20.6만원'(= 206,000원)처럼 소수점 만 원 표기는 값은 그대로 두고 원 단위로 바꿔 보여 줌
+        answer = json.dumps({'summary': '30일 동안 20.6만원을 썼고, 카페·간식이 9.1만 원이에요.', 'picks': [
+            {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '횟수만 줄여요'}]}, ensure_ascii=False)
+        call, _ = fake_ai([reply(answer)])
+        with mock.patch('coach.recommend.call_ai', call):
+            data = self.post().data
+        self.assertTrue(data['summary_by_ai'])
+        self.assertEqual(data['summary'], '30일 동안 206,000원을 썼고, 카페·간식이 91,000원이에요.')
+
+    def test_decimal_rate_is_shown_as_percent(self):
+        # 도구 결과의 비율(0.8232)을 그대로 옮겨 쓰면 퍼센트로 바꿈 (12/22 점검)
+        answer = json.dumps({'summary': '충동 소비가 0.39 정도예요.', 'picks': [
+            {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '충동률이 높아(0.8232) 효과적이에요.',
+             'tips': ['충동률 0.5 넘는 날은 쉬어요']}]}, ensure_ascii=False)
+        call, _ = fake_ai([reply(answer)])
+        with mock.patch('coach.recommend.call_ai', call):
+            data = self.post().data
+        self.assertEqual(data['summary'], '충동 소비가 39% 정도예요.')
+        self.assertEqual(data['recommendations'][0]['reason'], '충동률이 높아(82%) 효과적이에요.')
+        self.assertEqual(data['recommendations'][0]['tips'], ['충동률 50% 넘는 날은 쉬어요'])
+
     def test_invented_amounts_are_not_shown(self):
         answer = json.dumps({'summary': '한 달에 123,456원을 아낄 수 있어요.', 'picks': [
             {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '5,000원 아껴요'}]}, ensure_ascii=False)
@@ -246,7 +279,7 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertNotIn('5,000원', card['reason'])
 
     def test_fallback_when_ai_down_or_reply_invalid(self):
-        expected = ['cafe:max_count:1', 'delivery:max_daily_amount:14000', 'cafe:max_daily_amount:4000']
+        expected = ['cafe:max_count:1', 'delivery:max_unit_price:14000', 'cafe:max_unit_price:2200']
         for side in [AIUnavailable('down'), None]:
             call, _ = fake_ai([reply('추천할게요! 카페를 줄이세요.')])
             patch = mock.patch('coach.recommend.call_ai', side_effect=side) if side else \

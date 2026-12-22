@@ -79,8 +79,8 @@ async function submit(event) {
             { key: 'password1', label: '비밀번호', type: 'password' },
             { key: 'password2', label: '비밀번호 확인', type: 'password' },
           ]" :key="field.key" class="mb-3">
-            <label class="form-label">{{ field.label }}</label>
-            <input v-model="form[field.key]" :type="field.type" :name="field.key" class="form-control" :data-test="field.key"
+            <label class="form-label" :for="`signup-${field.key}`">{{ field.label }}</label>
+            <input :id="`signup-${field.key}`" v-model="form[field.key]" :type="field.type" :name="field.key" class="form-control" :data-test="field.key"
                    :data-label="field.label"
                    :class="{
                      'is-invalid': errors[field.key] || checkFor(field.key)?.available === false,
@@ -93,8 +93,8 @@ async function submit(event) {
                  :class="checkFor(field.key).available ? 'valid-feedback' : 'invalid-feedback'">{{ checkFor(field.key).message }}</div>
           </div>
           <div class="mb-3">
-            <label class="form-label">가구원 수 (같은 인원 가구와 비교할 때 사용)</label>
-            <select v-model.number="form.household_size" class="form-select">
+            <label class="form-label" for="signup-household">가구원 수 (같은 인원 가구와 비교할 때 사용)</label>
+            <select id="signup-household" v-model.number="form.household_size" class="form-select">
               <option :value="1">1인</option><option :value="2">2인</option><option :value="3">3인 이상</option>
             </select>
           </div>

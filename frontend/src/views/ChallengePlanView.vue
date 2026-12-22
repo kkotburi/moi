@@ -11,7 +11,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import DataSource from '@/components/DataSource.vue'
 import ChallengeCreatePanel from '@/components/ChallengeCreatePanel.vue'
 import { addDays, percent, today, won } from '@/utils/format'
-import { isFixedCost } from '@/utils/categories'
+import { isEssential, isReducible } from '@/utils/categories'
 import { useLoader } from '@/composables/useLoader'
 
 // 카테고리 하나에 규칙 하나를 정하면 예상 절약액을 서버가 계산합니다. (금액 계산은 화면에서 하지 않음)
@@ -29,8 +29,8 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '')
 const hasPeriod = isDate(route.query.start) && isDate(route.query.end)
 const period = reactive(hasPeriod ? { start: route.query.start, end: route.query.end } : { start: addDays(today(), -29), end: today() })
 const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
-const fixedCategories = ref([]) // 내가 정한 고정비 (기본 통신·구독): 칩은 보이되 누르면 안내만
-const fixedNotice = ref('') // 누른 고정비 카테고리 이름
+const fixedCategories = ref([]) // 내가 정한 고정비(기본 주거·공과금·통신·보험·구독)와 의료·병원: 칩은 보이되 누르면 안내만
+const fixedNotice = ref(null) // 누른 잠금 카테고리
 const categoryId = ref(null)
 const mode = ref('ledger') // 'ledger' 내역 기반 | 'quick' 간편 입력
 const quick = reactive({ daily_count: 1, unit_price: 5000 })
@@ -192,7 +192,7 @@ function onTyped(event) {
 }
 
 function chooseCategory(c) {
-  fixedNotice.value = ''
+  fixedNotice.value = null
   categoryId.value = c.id
 }
 
@@ -206,11 +206,12 @@ async function loadCategories() {
   if (!res) return
   // 고정비는 결제 습관 규칙으로 줄지 않아 고를 수 없음 (칩을 누르면 안내만, 12/19 회의 4번).
   // 어떤 카테고리가 고정비인지는 가계부에서 내가 정함 (12/20 결정)
-  categories.value = res.data.filter((c) => !isFixedCost(c.code, auth.user))
-  fixedCategories.value = res.data.filter((c) => isFixedCost(c.code, auth.user))
+  // 의료·병원(줄이지 않는 지출)도 같은 자리에 잠금 칩으로 둠
+  categories.value = res.data.filter((c) => isReducible(c.code, auth.user))
+  fixedCategories.value = res.data.filter((c) => !isReducible(c.code, auth.user))
   const wanted = route.query.category
   const fixedWanted = fixedCategories.value.find((c) => String(c.id) === wanted || c.code === wanted)
-  if (fixedWanted) fixedNotice.value = fixedWanted.name
+  if (fixedWanted) fixedNotice.value = fixedWanted
   const found = categories.value.find((c) => String(c.id) === wanted || c.code === wanted) || categories.value.find((c) => c.code === 'cafe')
   categoryId.value = (found || categories.value[0])?.id ?? null
 }
@@ -247,14 +248,19 @@ loadCategories()
     <div class="chips">
       <button v-for="c in categories" :key="c.id" type="button" class="chip" :class="{ active: categoryId === c.id }"
               @click="chooseCategory(c)">{{ c.name }}</button>
-      <button v-for="c in fixedCategories" :key="c.id" type="button" class="chip chip-fixed" :class="{ active: fixedNotice === c.name }"
-              :data-test="`fixed-${c.code}`" @click="fixedNotice = c.name">
+      <button v-for="c in fixedCategories" :key="c.id" type="button" class="chip chip-fixed" :class="{ active: fixedNotice?.id === c.id }"
+              :data-test="`fixed-${c.code}`" @click="fixedNotice = c">
         <i class="bi bi-lock me-1"></i>{{ c.name }}
       </button>
     </div>
     <div v-if="fixedNotice" class="alert alert-secondary small py-2 mt-2 mb-0" role="status" data-test="fixed-cost-note">
-      <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice }}</strong>은 고정비로 정한 카테고리예요. 고정비는 요금제·계약을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
-      <RouterLink to="/ledger" class="ms-1" data-test="fixed-setting-link">가계부에서 고정비 바꾸기</RouterLink>
+      <template v-if="isEssential(fixedNotice.code)">
+        <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice.name }}</strong>처럼 꼭 필요한 지출은 아낄 대상으로 보지 않아서, 절약 규칙으로 계산하지 않아요.
+      </template>
+      <template v-else>
+        <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice.name }}</strong>은 고정비로 정한 카테고리예요. 고정비는 요금제·계약을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
+        <RouterLink to="/ledger" class="ms-1" data-test="fixed-setting-link">가계부에서 고정비 바꾸기</RouterLink>
+      </template>
     </div>
     <div v-if="mode === 'quick'" class="row g-2 mt-2">
       <div class="col-sm-6">
@@ -368,13 +374,18 @@ loadCategories()
                   지금 {{ won(result.base_cost) }} → 목표대로면 <strong>{{ won(result.expected_cost) }}</strong>
                   <template v-if="result.saving"> ({{ percent(result.saving_rate) }} 감소)</template>
                 </p>
+                <!-- 줄인 결제를 대신하는 비용 (외식 → 집밥 등). 목표대로면 금액에 이미 들어 있음 -->
+                <p v-if="result.substitute" class="small text-secondary mb-2" data-test="substitute">
+                  {{ result.substitute.label }} {{ result.substitute.count }}번 × {{ won(result.substitute.unit_cost) }}
+                  = {{ won(result.substitute.cost) }}을 대신 쓴다고 보고 포함했어요.
+                </p>
                 <div class="d-flex gap-3 small">
-                  <span v-if="showMonthly" data-test="monthly">한 달로 치면 <strong>{{ won(result.monthly_saving) }}</strong></span>
-                  <span>1년으로 치면 <strong>{{ won(result.yearly_saving) }}</strong></span>
+                  <span v-if="showMonthly" data-test="monthly">한 달로 치면 약 <strong>{{ won(result.monthly_saving) }}</strong></span>
+                  <span data-test="yearly">1년으로 치면 약 <strong>{{ won(result.yearly_saving) }}</strong></span>
                 </div>
                 <details class="small text-secondary mt-2">
                   <summary>어떻게 계산했나요?</summary>
-                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} {{ showMonthly ? '한 달·1년' : '1년' }} 금액도 예상값이에요.</p>
+                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} {{ showMonthly ? '한 달·1년' : '1년' }} 금액은 기간을 늘려 잡은 어림값이에요.</p>
                 </details>
               </template>
             </div>

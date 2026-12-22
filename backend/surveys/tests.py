@@ -8,7 +8,7 @@ from common.ai import AIUnavailable
 from ledger.models import Category, Expense
 
 from .models import SpendingType, SurveyAxis, SurveyQuestion, SurveyResult
-from .services import score_answers
+from .services import decide_letters, score_answers
 
 User = get_user_model()
 
@@ -56,6 +56,23 @@ class SurveyTests(APITestCase):
             res = self.client.post('/api/v1/surveys/ledger-analysis/', {'start': '2026-11-01', 'end': '2026-11-30'})
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(res.data['spending_type']['code'], 'BC')
+
+    def test_ledger_analysis_sends_indicators_and_previous_result(self):
+        # 같은 기준으로 판단하도록 서버가 계산한 비율과 지난 AI 결과를 함께 보냄
+        cafe = Category.objects.create(code='cafe', name='카페·간식')
+        shop = Category.objects.create(code='shopping', name='쇼핑·미용')
+        Expense.objects.create(user=self.user, category=cafe, title='x', amount=6000, spent_on='2026-11-03',
+                               is_planned=False)
+        Expense.objects.create(user=self.user, category=shop, title='y', amount=4000, spent_on='2026-11-04')
+        body = {'start': '2026-11-01', 'end': '2026-11-30'}
+        with mock.patch('surveys.services.call_ai', return_value={'code': 'BC', 'reason': '이유'}) as call:
+            self.client.post('/api/v1/surveys/ledger-analysis/', body)
+            self.client.post('/api/v1/surveys/ledger-analysis/', body)
+        first, second = (c.args[1] for c in call.call_args_list)
+        self.assertEqual(first['indicators'], {'impulse_rate': 0.6, 'experience_rate': 0.6, 'goods_rate': 0.4,
+                                               'satisfaction_rate': 1.0})
+        self.assertIsNone(first['previous'])
+        self.assertEqual(second['previous'], 'BC')
 
     def test_ledger_analysis_ai_down(self):
         cat = Category.objects.create(code='food', name='식비')
@@ -170,3 +187,38 @@ class MergeSocialAxisMigrationTests(TestCase):
         self.assertEqual(result.spending_type_id, s_type.pk)
         self.assertFalse(SurveyAxis.objects.filter(left_letter='S').exists())
         self.assertFalse(SurveyQuestion.objects.filter(axis_id=social.pk).exists())
+
+
+class DecideLettersTests(APITestCase):
+    """지표가 뚜렷한 축은 서버가 정하고, 애매한 축은 지난 AI 결과를 따름 (12/22 점검: 같은 가계부로 IVX → IEX)"""
+    AXES = [{'left_letter': 'P', 'right_letter': 'I'}, {'left_letter': 'V', 'right_letter': 'E'},
+            {'left_letter': 'X', 'right_letter': 'O'}]
+
+    def ind(self, impulse, satisfaction, experience, goods):
+        return {'impulse_rate': impulse, 'satisfaction_rate': satisfaction,
+                'experience_rate': experience, 'goods_rate': goods}
+
+    def test_clear_indicators_decide_letters(self):
+        self.assertEqual(decide_letters(self.AXES, self.ind(0.5, 0.4, 0.5, 0.1), None), ['I', 'E', 'X'])
+        self.assertEqual(decide_letters(self.AXES, self.ind(0.1, 0.1, 0.1, 0.3), 'IEX'), ['P', 'V', 'O'])
+
+    def test_unclear_axis_keeps_previous_or_leaves_to_ai(self):
+        unclear = self.ind(0.3, 0.2, 0.3, 0.2)   # 셋 다 경계 사이
+        self.assertEqual(decide_letters(self.AXES, unclear, None), [None, None, None])
+        self.assertEqual(decide_letters(self.AXES, unclear, 'IVX'), ['I', 'V', 'X'])
+
+    def test_ai_answer_cannot_override_fixed_letters(self):
+        user = User.objects.create_user('d', password='x', nickname='디')
+        for order, (l, r) in enumerate([('P', 'I'), ('V', 'E'), ('X', 'O')], 1):
+            SurveyAxis.objects.create(order=order, name=f'축{order}', left_letter=l, right_letter=r)
+        for code in ['IVX', 'IVO']:
+            SpendingType.objects.create(code=code, name=code)
+        eat = Category.objects.create(code='eating_out', name='외식')
+        food = Category.objects.create(code='groceries', name='생필품')
+        Expense.objects.create(user=user, category=eat, title='x', amount=6000, spent_on='2026-11-03', is_planned=False)
+        Expense.objects.create(user=user, category=food, title='y', amount=4000, spent_on='2026-11-04')
+        self.client.force_authenticate(user)
+        with mock.patch('surveys.services.call_ai', return_value={'code': 'IVO', 'reason': '이유'}):
+            res = self.client.post('/api/v1/surveys/ledger-analysis/', {'start': '2026-11-01', 'end': '2026-11-30'})
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.json()['spending_type']['code'], 'IVX')   # 외식 60%·쇼핑 0% → 경험(X)

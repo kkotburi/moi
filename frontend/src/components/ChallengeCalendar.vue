@@ -6,6 +6,7 @@ import { percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import FormAlert from '@/components/FormAlert.vue'
 import { useLoader } from '@/composables/useLoader'
+import { askConfirm } from '@/utils/dialog'
 
 const props = defineProps({
   challengeId: { type: [String, Number], required: true },
@@ -143,7 +144,7 @@ async function save() {
 }
 
 async function remove() {
-  if (saving.value || !confirm(`${editing.value} 기록을 지울까요? 미기록으로 돌아가요.`)) return
+  if (saving.value || !(await askConfirm(`${editing.value} 기록을 지울까요? 미기록으로 돌아가요.`, { okText: '지우기', danger: true }))) return
   const day = editing.value
   saving.value = true
   try {

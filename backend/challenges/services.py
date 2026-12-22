@@ -103,13 +103,13 @@ def joinable_challenges():
 # 소비 MBTI 유형 → 먼저 추천할 카테고리 (유형 설명의 '추천 챌린지'를 따름, surveys/fixtures/survey.json)
 MBTI_CATEGORY_CODES = {
     'PVX': ('culture',),                   # 문화·여가 예산, 무료 전시
-    'PVO': ('groceries',),                 # 냉장고 파먹기, 생필품 가격 비교
+    'PVO': ('food', 'groceries'),          # 냉장고 파먹기, 생필품 가격 비교
     'PEX': ('cafe', 'eating_out'),         # 카페 주 3회 이하, 외식 예산
     'PEO': ('shopping',),                  # 위시리스트 일주일, 쇼핑·미용 예산
     'IVX': ('delivery', 'eating_out'),     # 배달 대신 집밥
     'IVO': ('shopping', 'groceries'),      # 장바구니 24시간, 할인 알림 끄기
     'IEX': ('eating_out', 'delivery'),     # 외식·배달 주간 예산
-    'IEO': ('shopping', 'subscription'),   # 사고 싶으면 하루 미루기, 구독 정리
+    'IEO': ('shopping', 'subscription'),   # 사고 싶으면 하루 미루기, 구독 정리 (보험·구독)
 }
 
 

@@ -7,6 +7,7 @@ import { errorMessage } from '@/utils/error'
 import { nextPath } from '@/utils/nextPath'
 import PageHeader from '@/components/PageHeader.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import { askConfirm, showAlert } from '@/utils/dialog'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -177,11 +178,11 @@ async function onWithdraw() {
     '내가 만든 챌린지는 가장 먼저 들어온 멤버에게 방장이 넘어가요. (멤버가 없으면 삭제)',
     '탈퇴할까요?',
   ].join('\n')
-  if (!withdrawReady.value || busy.value || !confirm(notice)) return
+  if (!withdrawReady.value || busy.value || !(await askConfirm(notice, { title: '회원 탈퇴', okText: '탈퇴', danger: true }))) return
   await send('withdraw', async () => {
     await auth.withdraw(withdrawPassword.value)
-    alert('탈퇴했어요. 그동안 이용해 주셔서 감사합니다.')
     router.push('/')
+    showAlert('탈퇴했어요. 그동안 이용해 주셔서 감사합니다.')
   })
 }
 </script>
@@ -225,12 +226,12 @@ async function onWithdraw() {
             <div id="set-email-error" class="invalid-feedback" data-test="email-error">{{ fieldError('email') }}</div>
           </div>
           <div class="mb-3">
-            <label class="form-label">소개</label>
-            <textarea v-model="profile.bio" class="form-control" rows="2" maxlength="200"></textarea>
+            <label class="form-label" for="set-bio">소개</label>
+            <textarea id="set-bio" v-model="profile.bio" class="form-control" rows="2" maxlength="200"></textarea>
           </div>
           <div class="mb-3">
-            <label class="form-label">가구원 수 (같은 인원 가구와 비교할 때 사용)</label>
-            <select v-model.number="profile.household_size" class="form-select">
+            <label class="form-label" for="set-household">가구원 수 (같은 인원 가구와 비교할 때 사용)</label>
+            <select id="set-household" v-model.number="profile.household_size" class="form-select">
               <option :value="1">1인</option><option :value="2">2인</option><option :value="3">3인 이상</option>
             </select>
           </div>

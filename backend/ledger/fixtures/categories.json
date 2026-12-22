@@ -15,7 +15,7 @@
     "fields": {
       "code": "eating_out",
       "name": "외식",
-      "order": 2,
+      "order": 3,
       "color": "#FF8A65"
     }
   },
@@ -25,7 +25,7 @@
     "fields": {
       "code": "delivery",
       "name": "배달",
-      "order": 3,
+      "order": 4,
       "color": "#F06292"
     }
   },
@@ -35,7 +35,7 @@
     "fields": {
       "code": "cafe",
       "name": "카페·간식",
-      "order": 4,
+      "order": 5,
       "color": "#A1887F"
     }
   },
@@ -45,7 +45,7 @@
     "fields": {
       "code": "transport",
       "name": "교통",
-      "order": 5,
+      "order": 6,
       "color": "#4FC3F7"
     }
   },
@@ -55,7 +55,7 @@
     "fields": {
       "code": "telecom",
       "name": "통신",
-      "order": 6,
+      "order": 8,
       "color": "#9575CD"
     }
   },
@@ -64,8 +64,8 @@
     "pk": 7,
     "fields": {
       "code": "subscription",
-      "name": "구독",
-      "order": 7,
+      "name": "보험·구독",
+      "order": 9,
       "color": "#7986CB"
     }
   },
@@ -75,7 +75,7 @@
     "fields": {
       "code": "shopping",
       "name": "쇼핑·미용",
-      "order": 8,
+      "order": 10,
       "color": "#FFD54F"
     }
   },
@@ -85,7 +85,7 @@
     "fields": {
       "code": "culture",
       "name": "문화·여가",
-      "order": 9,
+      "order": 12,
       "color": "#4DB6AC"
     }
   },
@@ -95,8 +95,38 @@
     "fields": {
       "code": "etc",
       "name": "기타",
-      "order": 10,
+      "order": 13,
       "color": "#90A4AE"
+    }
+  },
+  {
+    "model": "ledger.category",
+    "pk": 11,
+    "fields": {
+      "code": "food",
+      "name": "식료품",
+      "order": 2,
+      "color": "#AED581"
+    }
+  },
+  {
+    "model": "ledger.category",
+    "pk": 12,
+    "fields": {
+      "code": "housing",
+      "name": "주거·공과금",
+      "order": 7,
+      "color": "#BA68C8"
+    }
+  },
+  {
+    "model": "ledger.category",
+    "pk": 13,
+    "fields": {
+      "code": "medical",
+      "name": "의료·병원",
+      "order": 11,
+      "color": "#E57373"
     }
   }
 ]

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addDays, daysBetween, percent, periodProgress, relativeTime, savingClass, savingText, withObject, won } from '@/utils/format'
+import { addDays, daysBetween, percent, periodProgress, relativeTime, rough, savingClass, savingText, withObject, won } from '@/utils/format'
 import { characterUrl, parseTypeDescription } from '@/utils/mbti'
 
 describe('금액·비율 표시', () => {
@@ -71,5 +71,11 @@ describe('parseTypeDescription', () => {
   it('그림이 있는 유형만 주소를 준다', () => {
     expect(characterUrl('PVX')).toMatch(/characters\/PVX\.svg$/)
     expect(characterUrl('PVXS')).toBe('')
+  })
+})
+
+describe('rough', () => {
+  it('서버와 같은 규칙으로 어림함 (1만 원 미만 100원, 100만 원 미만 1,000원, 그 이상 1만 원 단위)', () => {
+    expect([0, 1249, 1250, 67036, 1237350, -1250].map(rough)).toEqual([0, 1200, 1300, 67000, 1240000, -1300])
   })
 })

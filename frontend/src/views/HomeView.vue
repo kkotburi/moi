@@ -5,8 +5,8 @@ import { fetchChallenges, fetchRecommendations } from '@/api/challenges'
 import { fetchSummary } from '@/api/ledger'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import TypeCharacter from '@/components/TypeCharacter.vue'
-import { percent, withObject, won } from '@/utils/format'
-import { isFixedCost } from '@/utils/categories'
+import { percent, rough, withObject, won } from '@/utils/format'
+import { isReducible } from '@/utils/categories'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
 
@@ -30,7 +30,7 @@ const FEATURES = [
 ]
 
 // 줄여 보자고 할 카테고리: 내가 정한 고정비만 빼고 가장 많이 쓴 곳 (생필품도 줄이기로 통일: 12/20 결정)
-const topCategory = computed(() => summary.value?.by_category?.find((c) => !isFixedCost(c.code, auth.user)))
+const topCategory = computed(() => summary.value?.by_category?.find((c) => isReducible(c.code, auth.user)))
 const impulseRate = computed(() => (summary.value?.total ? summary.value.impulse_amount / summary.value.total : 0))
 
 const { loading, error, run } = useLoader()
@@ -106,7 +106,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           </template>
           <div class="saving-tip mt-3">
             <i class="bi bi-graph-down-arrow"></i>
-            <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(Math.round(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
+            <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(rough(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
             <span v-else><span class="badge text-bg-light me-1">예시</span>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
           </div>
         </div>
