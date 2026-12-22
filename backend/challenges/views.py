@@ -9,6 +9,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
+from common.params import int_param
 from common.period import parse_date, parse_period
 from common.permissions import IsAuthorOrReadOnly
 from common.throttles import AIWriteThrottle
@@ -48,14 +49,15 @@ class ChallengeViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = with_counts(Challenge.objects.select_related('creator', 'category'), self.request.user)
+        user = self.request.user
+        # 혼자 하기 챌린지는 목록·상세 모두 만든 사람에게만 보임
+        qs = qs.filter(Q(is_solo=False) | Q(creator=user)) if user.is_authenticated else qs.filter(is_solo=False)
         if self.action != 'list':
             return qs
         params = self.request.query_params
-        user = self.request.user
-        # 혼자 하기 챌린지는 목록에 만든 사람에게만 보임
-        qs = qs.filter(Q(is_solo=False) | Q(creator=user)) if user.is_authenticated else qs.filter(is_solo=False)
-        if params.get('category'):
-            qs = qs.filter(category_id=params['category'])
+        category = int_param(params, 'category')
+        if category is not None:
+            qs = qs.filter(category_id=category)
         if params.get('q'):
             qs = search(qs, params['q'])
         if params.get('recruiting') == 'true':  # 지금 참여할 수 있는 것만 (정원 찬 챌린지 제외)

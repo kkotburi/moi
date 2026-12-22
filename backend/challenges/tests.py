@@ -1149,7 +1149,7 @@ class SoloLeavePrivateTests(APITestCase):
         titles = lambda user: [c['title'] for c in self.as_user(user).get('/api/v1/challenges/').data['results']]
         self.assertIn('혼자 커피', titles(self.owner))
         self.assertNotIn('혼자 커피', titles(self.friend))
-        self.assertEqual(self.as_user(self.friend).post(self.members_url(solo['id'])).status_code, 400)
+        self.assertEqual(self.as_user(self.friend).post(self.members_url(solo['id'])).status_code, 404)  # 남의 혼자 하기 챌린지는 보이지 않음
         # 혼자 하기도 같은 게시판 (12/19 회의): 공개 글로 저장되지만 혼자 하는 동안은 만든 사람만 봄
         posts_url = f"/api/v1/challenges/{solo['id']}/posts/"
         with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'}):

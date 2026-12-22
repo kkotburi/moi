@@ -3,6 +3,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from common.params import int_param
 from common.period import parse_period
 
 from .models import Category, Expense
@@ -30,8 +31,8 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         if self.action == 'list':
             start, end = parse_period(self.request.query_params)
             qs = qs.filter(spent_on__range=(start, end))
-            category = self.request.query_params.get('category')
-            if category:
+            category = int_param(self.request.query_params, 'category')
+            if category is not None:
                 qs = qs.filter(category_id=category)
         return qs
 

@@ -40,6 +40,7 @@ class PasswordCheckView(APIView):
 class WithdrawView(APIView):
     """회원탈퇴: 비밀번호를 한 번 더 받아 확인한 뒤 계정과 관련 기록을 모두 지웁니다."""
     permission_classes = [IsAuthenticated]
+    throttle_classes = [PasswordCheckThrottle]
 
     def delete(self, request):
         wrong = _wrong_password(request)

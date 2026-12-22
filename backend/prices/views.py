@@ -5,6 +5,7 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from common.params import int_param
 from common.throttles import NearbyThrottle
 
 from . import nearby, tips
@@ -33,8 +34,9 @@ class ProductListView(generics.ListAPIView):
         params = self.request.query_params
         if params.get('search'):
             qs = qs.filter(Q(name__icontains=params['search']) | Q(kind__name__icontains=params['search']))
-        if params.get('kind'):
-            qs = qs.filter(kind_id=params['kind'])
+        kind = int_param(params, 'kind')
+        if kind is not None:
+            qs = qs.filter(kind_id=kind)
         return qs
 
 
@@ -89,7 +91,7 @@ class ShopListView(generics.ListAPIView):
             qs = qs.filter(business_type__in=RESTAURANT_TYPES)
         if params.get('q'):
             qs = qs.filter(Q(name__icontains=params['q']) | Q(menus__name__icontains=params['q'])).distinct()
-        if params.get('max_price', '').isdigit():
+        if params.get('max_price', '').isdecimal():
             qs = qs.filter(menus__order=1, menus__price__lte=int(params['max_price'])).distinct()
         return qs
 
