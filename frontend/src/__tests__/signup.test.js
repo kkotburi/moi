@@ -37,6 +37,23 @@ describe('회원가입: 아이디·닉네임 중복 미리 확인', () => {
     expect(w.get('[data-test=username]').classes()).toContain('is-valid')
   })
 
+  it('아이디에 한글을 쓰면 바로 알리고, 서버에 묻거나 가입 요청을 보내지 않음', async () => {
+    const w = mount(SignupView)
+    for (const [key, value] of Object.entries({ username: 'moi한글', nickname: '새닉', password1: 'test-pass-1', password2: 'test-pass-1' })) {
+      await w.get(`[data-test=${key}]`).setValue(value)
+    }
+    expect(w.get('[data-test=username-check]').text()).toContain('영문, 숫자')
+    expect(w.get('[data-test=username]').classes()).toContain('is-invalid')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(checkAvailability).not.toHaveBeenCalledWith({ username: 'moi한글' })
+    expect(auth.signup).not.toHaveBeenCalled()
+    await w.get('[data-test=username]').setValue('Gumi0201')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(auth.signup).toHaveBeenCalled()
+  })
+
   it('사용 중인 닉네임이면 가입 요청을 보내지 않음', async () => {
     const w = mount(SignupView)
     await w.get('[data-test=username]').setValue('new_one')

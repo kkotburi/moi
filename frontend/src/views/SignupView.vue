@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { checkAvailability } from '@/api/accounts'
 import { formProblems } from '@/utils/formCheck'
+import { USERNAME_MESSAGE, USERNAME_RULE } from '@/utils/limits'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -32,6 +33,9 @@ async function check(key) {
 
 function onInput(key) {
   if (errors.value[key]) errors.value = { ...errors.value, [key]: undefined } // 고치기 시작하면 서버 오류 지움
+  const value = form[key].trim()
+  // 한글처럼 못 쓰는 글자는 칸을 벗어나기 전에 바로 알림 (서버에 물어보지 않음)
+  if (key === 'username' && value && !USERNAME_RULE.test(value)) checks.username = { value, available: false, message: USERNAME_MESSAGE }
 }
 
 async function submit(event) {
@@ -73,7 +77,7 @@ async function submit(event) {
         </div>
         <form novalidate @submit.prevent="submit">
           <div v-for="field in [
-            { key: 'username', label: '아이디', type: 'text' },
+            { key: 'username', label: '아이디', type: 'text', hint: '영문과 숫자로 만들어 주세요. 한글은 쓸 수 없어요.' },
             { key: 'nickname', label: '닉네임', type: 'text' },
             { key: 'email', label: '이메일 (선택)', type: 'email' },
             { key: 'password1', label: '비밀번호', type: 'password' },
@@ -91,6 +95,7 @@ async function submit(event) {
             <div v-for="msg in errors[field.key]" :key="msg" class="invalid-feedback">{{ msg }}</div>
             <div v-if="!errors[field.key] && checkFor(field.key)" :data-test="`${field.key}-check`"
                  :class="checkFor(field.key).available ? 'valid-feedback' : 'invalid-feedback'">{{ checkFor(field.key).message }}</div>
+            <div v-if="field.hint && !errors[field.key] && !checkFor(field.key)" class="form-text">{{ field.hint }}</div>
           </div>
           <div class="mb-3">
             <label class="form-label" for="signup-household">가구원 수 (같은 인원 가구와 비교할 때 사용)</label>
