@@ -139,7 +139,7 @@ function changeText(rate) {
           <div class="text-end">
             <div class="small text-secondary">이 기간 기준 예상 절약액</div>
             <div class="stat-value text-positive" data-test="saving">{{ won(r.saving) }}</div>
-            <div class="small text-secondary">{{ won(r.base_cost) }} → {{ won(r.expected_cost) }} · 월 {{ won(r.monthly_saving) }}</div>
+            <div class="small text-secondary">{{ won(r.base_cost) }} → {{ won(r.expected_cost) }} · 월 약 {{ won(r.monthly_saving) }}</div>
           </div>
         </div>
         <p class="mt-2 mb-1"><i class="bi me-1" :class="r.ai_written ? 'bi-stars text-moi' : 'bi-list-check'"></i>{{ r.reason }}</p>

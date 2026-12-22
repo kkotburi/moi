@@ -368,13 +368,18 @@ loadCategories()
                   지금 {{ won(result.base_cost) }} → 목표대로면 <strong>{{ won(result.expected_cost) }}</strong>
                   <template v-if="result.saving"> ({{ percent(result.saving_rate) }} 감소)</template>
                 </p>
+                <!-- 줄인 결제를 대신하는 비용 (외식 → 집밥 등). 목표대로면 금액에 이미 들어 있음 -->
+                <p v-if="result.substitute" class="small text-secondary mb-2" data-test="substitute">
+                  {{ result.substitute.label }} {{ result.substitute.count }}번 × {{ won(result.substitute.unit_cost) }}
+                  = {{ won(result.substitute.cost) }}을 대신 쓴다고 보고 포함했어요.
+                </p>
                 <div class="d-flex gap-3 small">
-                  <span v-if="showMonthly" data-test="monthly">한 달로 치면 <strong>{{ won(result.monthly_saving) }}</strong></span>
-                  <span>1년으로 치면 <strong>{{ won(result.yearly_saving) }}</strong></span>
+                  <span v-if="showMonthly" data-test="monthly">한 달로 치면 약 <strong>{{ won(result.monthly_saving) }}</strong></span>
+                  <span data-test="yearly">1년으로 치면 약 <strong>{{ won(result.yearly_saving) }}</strong></span>
                 </div>
                 <details class="small text-secondary mt-2">
                   <summary>어떻게 계산했나요?</summary>
-                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} {{ showMonthly ? '한 달·1년' : '1년' }} 금액도 예상값이에요.</p>
+                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} {{ showMonthly ? '한 달·1년' : '1년' }} 금액은 기간을 늘려 잡은 어림값이에요.</p>
                 </details>
               </template>
             </div>

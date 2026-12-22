@@ -9,7 +9,11 @@
 - 내역 기반: 회원의 가계부에서 해당 카테고리 결제를 날짜별로 집계
 - 간편 입력: 하루 평균 결제 횟수 × 결제 1건 평균 금액 (매일 같은 패턴이라고 가정)
 
+줄인 결제는 그냥 사라지지 않고 다른 것으로 대신한다고 봅니다 (외식을 안 하면 집밥 재료비가 듦).
+예상 지출 = 규칙대로 쓴 돈 + 줄인 결제 수 × 대체 비용 (SUBSTITUTES)
+
 금액은 중간에 반올림하지 않고(Fraction) 마지막에 원 단위로 반올림(0.5는 올림)합니다.
+한 달·1년·챌린지 기간처럼 늘려 잡은 금액은 어림값이라 rough() 로 크게 반올림합니다.
 """
 from collections import defaultdict
 from fractions import Fraction
@@ -41,6 +45,13 @@ ASSUMPTIONS = {
     MAX_COUNT: '모든 날 목표를 지킨다고 가정하고, 결제 1건 평균 금액은 그대로예요.',
     MAX_DAILY_AMOUNT: '모든 날 목표를 지킨다고 가정해요.',
 }
+# 줄인 결제 1건을 대신할 때 드는 돈 (카테고리 code → (대신 하는 것, 1회 비용 원)). 없으면 대체 비용 0
+# 금액은 서비스가 정한 어림값: 집밥 한 끼 재료비 약 4,000원, 집에서 타 먹는 커피·간식 약 500원
+SUBSTITUTES = {
+    'eating_out': ('집밥·도시락', 4000),
+    'delivery': ('집밥', 4000),
+    'cafe': ('집에서 타 먹는 커피·간식', 500),
+}
 DAYS_PER_MONTH = 30
 DAYS_PER_YEAR = 365
 CHALLENGE_DAYS = (7, 14, 30)  # 챌린지 만들기에서 고르는 기간
@@ -63,6 +74,15 @@ LOG_VALUE_LABELS = {
 def won(value):
     """원 단위 반올림 (0 이상 값에서 0.5는 올림)"""
     return floor(Fraction(value) + Fraction(1, 2))
+
+
+def rough(value):
+    """어림 금액: 1만 원 미만은 100원, 100만 원 미만은 1,000원, 그 이상은 1만 원 단위로 반올림 (0.5는 올림)"""
+    value = Fraction(value)
+    size = abs(value)
+    unit = 100 if size < 10000 else 1000 if size < 1000000 else 10000
+    sign = -1 if value < 0 else 1
+    return sign * won(size / unit) * unit
 
 
 # ------------------------------------------------------------------ 기준 데이터
@@ -167,8 +187,8 @@ def check_value(ranges, rule_type, value):
 
 
 # ------------------------------------------------------------------ 계산
-def expected_cost(baseline, rule_type, value):
-    """규칙을 지켰을 때의 예상 지출 (반올림 전 Fraction)"""
+def spent_cost(baseline, rule_type, value):
+    """규칙을 지켰을 때 이 카테고리에 쓰는 돈 (반올림 전 Fraction, 대체 비용 빼고)"""
     days = baseline['days']
     if baseline['source'] == 'quick':
         per_day, price = baseline['daily_count'], baseline['unit_price']
@@ -186,6 +206,31 @@ def expected_cost(baseline, rule_type, value):
     return Fraction(sum(min(d['amount'], value) for d in daily))
 
 
+def substitute(baseline, rule_type, value):
+    """줄인 결제를 대신하는 비용 → (대신 하는 것, 1회 비용, 줄인 결제 수, 대체 비용) 또는 None
+
+    결제 1건 상한은 '목표 가격의 다른 것으로 바꾼다'는 가정이라 이미 대신한 셈이어서 더하지 않습니다.
+    하루 지출 상한은 줄어든 금액 ÷ 결제 1건 평균으로 줄인 결제 수를 어림합니다. (횟수 규칙은 이 값이 정확히 줄인 건수)
+    1회 비용은 결제 1건 평균보다 크지 않게 해서 절약액이 0 아래로 내려가지 않게 합니다.
+    """
+    item = SUBSTITUTES.get(baseline['category'].code)
+    price = unit_price(baseline)
+    if item is None or rule_type == MAX_UNIT_PRICE or not price:
+        return None
+    label, cost = item
+    removed = (baseline['base_cost'] - spent_cost(baseline, rule_type, value)) / price
+    if removed <= 0:
+        return None
+    cost = min(Fraction(cost), price)
+    return label, cost, removed, removed * cost
+
+
+def expected_cost(baseline, rule_type, value):
+    """규칙을 지켰을 때의 예상 지출 = 이 카테고리에 쓰는 돈 + 대체 비용 (반올림 전 Fraction)"""
+    sub = substitute(baseline, rule_type, value)
+    return spent_cost(baseline, rule_type, value) + (sub[3] if sub else 0)
+
+
 def rule_value_error(rule_type, value):
     """챌린지에 저장할 규칙값이 맞지 않으면 이유, 맞으면 None"""
     low, high, step = RULE_VALUE_LIMITS[rule_type]
@@ -195,8 +240,8 @@ def rule_value_error(rule_type, value):
 
 
 def challenge_saving(result, days, challenge_days):
-    """조회 기간의 하루 평균 예상 절약액을 챌린지 기간에 적용 (예상값)"""
-    return won(Fraction(result['saving'] * challenge_days, days))
+    """조회 기간의 하루 평균 예상 절약액을 챌린지 기간에 적용 (어림값)"""
+    return rough(Fraction(result['saving'] * challenge_days, days))
 
 
 def rule_text(category_name, rule_type, value):
@@ -210,9 +255,13 @@ def rule_text(category_name, rule_type, value):
 def simulate(baseline, rule_type, value):
     """기준 지출·예상 지출·절약액 (원 단위). 절약액 = 반올림한 기준 지출 − 반올림한 예상 지출"""
     base = won(baseline['base_cost'])
+    sub = substitute(baseline, rule_type, value)
     expected = won(expected_cost(baseline, rule_type, value))
     saving = base - expected
     days = baseline['days']
+    assumption = ASSUMPTIONS[rule_type]
+    if sub:
+        assumption += f' 줄인 결제는 {sub[0]}(1회 {won(sub[1]):,}원)로 대신한다고 보고 그 비용을 뺐어요.'
     return {
         'rule_type': rule_type,
         'rule_value': value,
@@ -222,9 +271,14 @@ def simulate(baseline, rule_type, value):
         'saving': saving,
         'saving_rate': round(saving / base, 4) if base else 0,
         'daily_saving': round(saving / days, 2),
-        'monthly_saving': won(Fraction(saving * DAYS_PER_MONTH, days)),
-        'yearly_saving': won(Fraction(saving * DAYS_PER_YEAR, days)),
-        'assumption': ASSUMPTIONS[rule_type],
+        'monthly_saving': rough(Fraction(saving * DAYS_PER_MONTH, days)),
+        'yearly_saving': rough(Fraction(saving * DAYS_PER_YEAR, days)),
+        # 줄인 결제를 대신하는 비용 (화면의 계산식에 씀). 없으면 None
+        'substitute': None if sub is None else {
+            'label': sub[0], 'unit_cost': won(sub[1]),
+            'count': round(float(sub[2]), 1), 'cost': won(sub[3]),
+        },
+        'assumption': assumption,
     }
 
 

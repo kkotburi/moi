@@ -5,7 +5,7 @@ import { fetchChallenges, fetchRecommendations } from '@/api/challenges'
 import { fetchSummary } from '@/api/ledger'
 import ChallengeCard from '@/components/ChallengeCard.vue'
 import TypeCharacter from '@/components/TypeCharacter.vue'
-import { percent, withObject, won } from '@/utils/format'
+import { percent, rough, withObject, won } from '@/utils/format'
 import { isFixedCost } from '@/utils/categories'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
@@ -106,7 +106,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
           </template>
           <div class="saving-tip mt-3">
             <i class="bi bi-graph-down-arrow"></i>
-            <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(Math.round(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
+            <span v-if="auth.isLoggedIn && topCategory">{{ withObject(topCategory.name) }} 20% 줄이면 30일 기준 약 <strong>{{ won(rough(topCategory.amount * 0.2 * 30 / summary.days)) }}</strong> 절약</span>
             <span v-else><span class="badge text-bg-light me-1">예시</span>외식을 20% 줄이면 1년에 약 <strong>1,170,000원</strong> 절약</span>
           </div>
         </div>

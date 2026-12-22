@@ -355,8 +355,10 @@ class RulePreviewTests(APITestCase):
         self.assertEqual(res.data['baseline']['count'], 34)
         self.assertEqual(res.data['baseline']['unit_price'], 5000)
         self.assertIsNone(res.data['result'])
-        cases = {('max_unit_price', 3000): (102000, 68000), ('max_count', 1): (85000, 85000),
-                 ('max_daily_amount', 6000): (102000, 68000)}
+        # 횟수·하루 상한은 줄인 결제를 집 커피(1회 500원)로 대신한 비용을 더함
+        # 하루 1회: 85,000 + 17건 × 500 / 하루 6,000원: 102,000 + (68,000 ÷ 5,000)건 × 500
+        cases = {('max_unit_price', 3000): (102000, 68000), ('max_count', 1): (93500, 76500),
+                 ('max_daily_amount', 6000): (108800, 61200)}
         for (rule_type, value), (expected, saving) in cases.items():
             result = self.saving(rule_type, value)
             self.assertEqual((result['base_cost'], result['expected_cost'], result['saving']), (170000, expected, saving))
@@ -379,10 +381,10 @@ class RulePreviewTests(APITestCase):
         self.spend(2, 4000)
         # 결제별 min(금액, 3000): 2000 + 3000 + 3000×3
         self.assertEqual(self.saving('max_unit_price', 3000)['expected_cost'], 14000)
-        # 날짜별 min(건수, 1) × 평균 단가 4,000 → 2일 × 4,000
-        self.assertEqual(self.saving('max_count', 1)['expected_cost'], 8000)
-        # 날짜별 min(합계, 9000): 8000 + 9000
-        self.assertEqual(self.saving('max_daily_amount', 9000)['expected_cost'], 17000)
+        # 날짜별 min(건수, 1) × 평균 단가 4,000 → 2일 × 4,000, 줄인 3건 × 집 커피 500원
+        self.assertEqual(self.saving('max_count', 1)['expected_cost'], 8000 + 1500)
+        # 날짜별 min(합계, 9000): 8000 + 9000, 줄인 3,000원 ÷ 4,000원 = 0.75건 × 500원
+        self.assertEqual(self.saving('max_daily_amount', 9000)['expected_cost'], 17000 + 375)
 
     def test_ranges_only_allow_lower_targets(self):
         self.spend(1, 5050)
@@ -409,13 +411,33 @@ class RulePreviewTests(APITestCase):
         self.assertFalse(any(r['available'] for r in res.data['ranges'].values()))
         self.assertEqual(self.preview(rule_type='max_count', rule_value=0).status_code, 400)
 
+    def test_no_substitute_for_price_rule_or_other_categories(self):
+        # 결제 1건 상한은 '더 싼 것으로 바꾸기'라 대체 비용이 없고, 표에 없는 카테고리(교통)도 대체 비용 0
+        self.every_day_two_coffees()
+        self.assertIsNone(self.saving('max_unit_price', 3000)['substitute'])
+        self.spend(1, 5000, self.bus)
+        self.spend(1, 5000, self.bus)
+        result = self.saving('max_count', 1, category=self.bus.id)
+        self.assertIsNone(result['substitute'])
+        self.assertEqual(result['saving'], 5000)
+
+    def test_monthly_and_yearly_savings_are_rounded(self):
+        from challenges.rules import rough
+        self.assertEqual([rough(v) for v in (0, 1249, 1250, 67036, 1237350, -1250)],
+                         [0, 1200, 1300, 67000, 1240000, -1300])
+        self.every_day_two_coffees()
+        result = self.saving('max_count', 1)   # 17일에 76,500원 → 30일 135,000원, 365일 1,642,500원
+        self.assertEqual((result['monthly_saving'], result['yearly_saving']), (135000, 1640000))
+
     def test_quick_fractional_count_and_rounding(self):
         quick = {'daily_count': '0.3', 'unit_price': 15000}  # 17일 × 0.3 = 5.1건
         res = self.preview(quick=quick)
         self.assertEqual(res.data['baseline']['base_cost'], 76500)
         self.assertEqual(res.data['ranges']['max_count']['max'], 0)
         result = self.saving('max_count', 0, quick=quick)
-        self.assertEqual((result['expected_cost'], result['saving']), (0, 76500))
+        # 5.1건을 모두 집 커피(500원)로 대신: 2,550원
+        self.assertEqual((result['expected_cost'], result['saving']), (2550, 73950))
+        self.assertEqual(result['substitute'], {'label': '집에서 타 먹는 커피·간식', 'unit_cost': 500, 'count': 5.1, 'cost': 2550})
 
     def test_input_validation(self):
         self.assertEqual(self.preview(rule_type='max_count').status_code, 400)

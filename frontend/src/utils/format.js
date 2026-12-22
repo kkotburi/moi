@@ -1,5 +1,13 @@
 export const won = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`
 
+// 어림 금액 (서버 challenges/rules.py 의 rough 와 같은 규칙): 1만 원 미만 100원, 100만 원 미만 1,000원, 그 이상 1만 원 단위
+export const rough = (value) => {
+  const n = Number(value) || 0
+  const size = Math.abs(n)
+  const unit = size < 10000 ? 100 : size < 1000000 ? 1000 : 10000
+  return Math.sign(n) * Math.floor(size / unit + 0.5) * unit
+}
+
 export const percent = (ratio) => `${Math.round((ratio || 0) * 1000) / 10}%`
 
 // 절약액 표시 (계산은 서버 값 그대로): 양수 '10,000원 절약', 음수 '10,000원 증가', 0 '지출 변화 없음'

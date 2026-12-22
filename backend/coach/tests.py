@@ -188,9 +188,11 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual(cafe['impulse_rate'], 0.6923)
         candidates = build_candidates(self.user, self.start, self.today, patterns)
         # 배달은 하루 1건이 최대라 횟수 규칙 후보가 없음, 0회(끊기) 후보는 만들지 않음
+        # 줄인 결제는 대체 비용을 뺌: 카페 하루 1회 = 14건 × 3,250원 − 14건 × 500원(집 커피) = 38,500원
+        # 카페 하루 4,000원 = 35,000원 − (35,000 ÷ 3,250)건 × 500원, 배달 하루 14,000원 = 18,000원 − 0.9건 × 4,000원(집밥)
         self.assertEqual([(c['id'], c['saving']) for c in candidates], [
-            ('cafe:max_count:1', 45500), ('cafe:max_daily_amount:4000', 35000), ('cafe:max_unit_price:2200', 32200),
-            ('delivery:max_daily_amount:14000', 18000), ('delivery:max_unit_price:14000', 18000),
+            ('cafe:max_count:1', 38500), ('cafe:max_unit_price:2200', 32200), ('cafe:max_daily_amount:4000', 29615),
+            ('delivery:max_unit_price:14000', 18000), ('delivery:max_daily_amount:14000', 14400),
         ])
 
     def test_ai_picks_are_validated_and_filled_with_server_values(self):
@@ -268,7 +270,7 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertNotIn('5,000원', card['reason'])
 
     def test_fallback_when_ai_down_or_reply_invalid(self):
-        expected = ['cafe:max_count:1', 'delivery:max_daily_amount:14000', 'cafe:max_daily_amount:4000']
+        expected = ['cafe:max_count:1', 'delivery:max_unit_price:14000', 'cafe:max_unit_price:2200']
         for side in [AIUnavailable('down'), None]:
             call, _ = fake_ai([reply('추천할게요! 카페를 줄이세요.')])
             patch = mock.patch('coach.recommend.call_ai', side_effect=side) if side else \

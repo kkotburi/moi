@@ -65,6 +65,18 @@ describe('시뮬레이션 (규칙)', () => {
     expect(w.get('[data-test=frequency]').text()).toBe('하루 2건')
   })
 
+  it('줄인 결제의 대체 비용 계산식과 어림값 표시를 보여 줌', async () => {
+    const res = withResult(2500, 93500)
+    Object.assign(res.data.result, {
+      rule_type: 'max_count', yearly_saving: 1640000,
+      substitute: { label: '집에서 타 먹는 커피·간식', unit_cost: 500, count: 17, cost: 8500 },
+    })
+    previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(res)
+    const w = await render()
+    expect(w.get('[data-test=substitute]').text()).toContain('집에서 타 먹는 커피·간식 17번 × 500원 = 8,500원')
+    expect(w.get('[data-test=yearly]').text()).toBe('1년으로 치면 약 1,640,000원')
+  })
+
   it("AI 추천의 '시뮬레이션에서 조정'으로 오면 같은 기간·규칙·목표로 시작함", async () => {
     route.query = { category: '4', rule_type: 'max_daily_amount', rule_value: '4200', start: '2026-12-01', end: '2026-12-17' }
     previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
