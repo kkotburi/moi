@@ -162,7 +162,8 @@ const widerRadius = computed(() => (byLocation.value ? RADII.find((r) => r > pla
 // 지도의 핀과 목록을 서로 이어 줌
 const selected = ref(null)
 const mapFailed = ref(false) // 지도를 못 불러왔으면 '지도에서 보기'를 숨김
-const showMap = computed(() => byLocation.value && !!mapKey() && !!data.value?.results.length)
+const hasSpot = (place) => place.latitude != null && place.longitude != null
+const showMap = computed(() => !!mapKey() && !!data.value?.results.some(hasSpot))
 watch(data, () => { selected.value = null })
 watch(showMap, (shown) => { if (shown) mapFailed.value = false })
 async function selectFromMap(id) {
@@ -279,7 +280,7 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
 
       <!-- 넓은 화면: 지도는 왼쪽에 고정, 목록은 오른쪽. 좁은 화면이나 지도가 없을 때는 위에서 아래로 -->
       <div :class="{ 'map-layout': showMap && !mapFailed }">
-        <NearbyMap v-if="showMap" ref="mapPane" class="map-pane" :center="here" :places="data.results" :selected="selected" @select="selectFromMap" @fail="mapFailed = true" />
+        <NearbyMap v-if="showMap" ref="mapPane" class="map-pane" :center="byLocation ? here : null" :places="data.results" :selected="selected" @select="selectFromMap" @fail="mapFailed = true" />
 
         <div>
           <ol v-if="data.results.length" class="list-unstyled d-grid gap-2">
@@ -289,7 +290,7 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
                 <div v-if="r.menu_name" class="small">{{ r.menu_name }}</div>
                 <div class="small text-secondary">
                   <template v-if="r.distance_km !== null">{{ r.distance_km.toFixed(1) }}km · </template>{{ r.address }}
-                  <button v-if="showMap && !mapFailed" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="showOnMap(r.id)">지도에서 보기</button>
+                  <button v-if="showMap && !mapFailed && hasSpot(r)" type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="showOnMap(r.id)">지도에서 보기</button>
                 </div>
                 <div class="small text-moi">{{ r.reason }}</div>
               </div>

@@ -9,6 +9,7 @@ vi.mock('@/api/prices', () => ({
   fetchShopFilters: vi.fn(), fetchProducts: vi.fn(), fetchMenuOptions: vi.fn(), fetchProductOffers: vi.fn(), fetchShopOffers: vi.fn(),
 }))
 const api = await import('@/api/prices')
+const { loadKakaoMap } = await import('@/utils/kakaoMap')
 const { default: NearbyView } = await import('@/views/NearbyView.vue')
 
 const GUMI = { sido: '경상북도', sigungu: '구미시' }
@@ -177,5 +178,46 @@ it('지도 키가 있으면 핀과 목록이 이어지고, 지도를 못 받아�
   expect(Element.prototype.scrollIntoView.mock.contexts[0]).toBe(w.get('.map-pane').element) // 화면 밖의 지도로 이동
   expect(w.findAll('[data-test=result]')[0].classes()).toContain('border-primary')
   expect(panTo).toHaveBeenCalledTimes(2)
+  append.mockRestore()
+})
+
+it('지역으로 찾아도 좌표가 있는 곳은 지도에 나오고, 내 위치 점은 없음', async () => {
+  vi.stubEnv('VITE_KAKAO_MAP_KEY', 'test')
+  const made = { Marker: 0, CustomOverlay: 0 }
+  const setBounds = vi.fn()
+  const setLevel = vi.fn()
+  class Thing { setMap() {} getPosition() { return 'p' } extend() {} }
+  const maps = {
+    load: (done) => done(), LatLng: Thing, LatLngBounds: Thing,
+    Marker: class extends Thing { constructor() { super(); made.Marker += 1 } },
+    CustomOverlay: class extends Thing { constructor() { super(); made.CustomOverlay += 1 } },
+    Map: class { setBounds = setBounds; setLevel = setLevel; setCenter() {} },
+    event: { addListener() {} },
+  }
+  vi.stubGlobal('kakao', { maps })
+  const append = vi.spyOn(document.head, 'append').mockImplementation((script) => script.onload())
+  Object.assign(await loadKakaoMap(), maps) // SDK 는 한 번만 받으므로 앞 테스트가 받아 둔 것도 바꿈
+
+  // 좌표가 있는 곳이 없으면 지도도 없음
+  const noSpot = { ...mart, id: 3, latitude: null, longitude: null }
+  api.fetchProductOffers.mockResolvedValue(answer([noSpot]))
+  let w = await render({ ...GUMI, product: '5' })
+  expect(w.find('.map-pane').exists()).toBe(false)
+  w.unmount()
+
+  const spot = { ...nearMart, distance_km: null }
+  api.fetchProductOffers.mockResolvedValue(answer([spot, { ...spot, id: 2 }, noSpot]))
+  w = await render({ ...GUMI, product: '5' })
+  expect(made).toEqual({ Marker: 2, CustomOverlay: 0 })
+  expect(setBounds).toHaveBeenCalledTimes(1)
+  expect(w.get('.map-pane').text()).not.toContain('내 위치')
+  expect(w.findAll('[data-test=result]').map((r) => r.text().includes('지도에서 보기'))).toEqual([true, true, false])
+  w.unmount()
+
+  // 한 곳뿐이면 지나치게 확대하지 않음
+  api.fetchProductOffers.mockResolvedValue(answer([spot]))
+  await render({ ...GUMI, product: '5' })
+  expect(setLevel).toHaveBeenCalledTimes(1)
+  expect(setBounds).toHaveBeenCalledTimes(1)
   append.mockRestore()
 })
