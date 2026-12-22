@@ -46,14 +46,14 @@ async function render() {
 describe('시뮬레이션 (규칙)', () => {
   beforeEach(() => {
     auth.user = null // 고정비 기본값(통신·구독)
-    route.query = {}
+    route.query = { category: '4' } // 카페·간식 하나로 시작 (주소에 없으면 전체)
     vi.clearAllMocks()
     vi.useRealTimers()
     fetchCategories.mockResolvedValue({ data: CATEGORIES })
     fetchChallenges.mockResolvedValue({ data: { results: [] } })
   })
 
-  it('카페·간식을 기본으로 기준 데이터를 받고, 첫 규칙의 가운데 값으로 서버에 계산을 요청함', async () => {
+  it('주소에 있는 카테고리로 기준 데이터를 받고, 첫 규칙의 가운데 값으로 서버에 계산을 요청함', async () => {
     previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
     const w = await render()
     expect(previewRule.mock.calls[0][0]).toMatchObject({ category: 4 })
@@ -171,7 +171,7 @@ describe('시뮬레이션 (규칙)', () => {
   it('고정비(통신·구독) 칩은 눌러도 계산하지 않고 안내만 보여 줌', async () => {
     previewRule.mockResolvedValueOnce({ data: base() }).mockResolvedValueOnce(withResult(2500, 85000))
     const w = await render()
-    expect(w.findAll('.chip').map((c) => c.text())).toEqual(['외식', '카페·간식', '통신'])
+    expect(w.findAll('.chip').map((c) => c.text())).toEqual(['전체', '외식', '카페·간식', '통신'])
     expect(w.find('[data-test=fixed-cost-note]').exists()).toBe(false)
     await w.get('[data-test=fixed-telecom]').trigger('click')
     await flushPromises()
@@ -188,7 +188,7 @@ describe('시뮬레이션 (규칙)', () => {
     const w = await render()
     expect(w.find('[data-test=fixed-eating_out]').exists()).toBe(true)
     expect(w.find('[data-test=fixed-telecom]').exists()).toBe(false)
-    expect(w.findAll('.chip:not(.chip-fixed)').map((c) => c.text())).toEqual(['카페·간식', '통신'])
+    expect(w.findAll('.chip:not(.chip-fixed)').map((c) => c.text())).toEqual(['전체', '카페·간식', '통신'])
   })
 
   it('목표 옆에 지금 수준을 보여 주고, 숫자 칸에 쓴 값은 범위·단위에 맞춰 계산함', async () => {
@@ -247,7 +247,76 @@ describe('시뮬레이션 (규칙)', () => {
     await w.findAll('.chip').find((c) => c.text() === '외식').trigger('click')
     await flushPromises()
     const last = previewRule.mock.calls.at(-1)[0]
-    expect(last).toMatchObject({ category: 1, rule_type: 'max_unit_price', rule_value: 11000 }) // 4,000원이 아니라 가운데 값
+    expect(last).toMatchObject({ categories: [1, 4], rule_type: 'max_unit_price', rule_value: 11000 }) // 4,000원이 아니라 가운데 값
+  })
+
+  describe('카테고리 전체·여러 개', () => {
+    const chip = (w, name) => w.findAll('.chip').find((c) => c.text() === name)
+    const active = (w) => w.findAll('.chip.active').map((c) => c.text())
+    const sent = () => previewRule.mock.calls.at(-1)[0]
+    const press = async (w, name) => { await chip(w, name).trigger('click'); await flushPromises() }
+    const THREE = [...CATEGORIES, { id: 3, code: 'delivery', name: '배달' }]
+    const label = '외식 외 2개'
+    beforeEach(() => {
+      route.query = {}
+      fetchCategories.mockResolvedValue({ data: THREE })
+      previewRule.mockImplementation(async (body) => {
+        const data = { ...(body.rule_type ? withResult(2500, 85000).data : base()) }
+        if (body.categories) {
+          Object.assign(data, { category: null, category_label: label, ranges: { ...RANGES, max_unit_price: { available: false, reason: '가격대가 달라서' } } })
+          data.baseline = { ...data.baseline, basis_label: `${label} 가계부 기준` }
+        }
+        return { data }
+      })
+    })
+
+    it('처음에는 전체 칩만 켜지고, 고정비를 뺀 모든 카테고리를 합쳐 계산함. 챌린지 만들기는 감춤', async () => {
+      const w = await render()
+      expect(active(w)).toEqual(['전체'])
+      expect(sent()).toMatchObject({ categories: [1, 4, 3], rule_type: 'max_count' }) // 막힌 '한 번에 쓰는 돈' 대신
+      expect(sent()).not.toHaveProperty('category')
+      expect(w.text()).toContain('전체 소비 진단')
+      expect(w.text()).toContain('전체 가계부 기준')
+      expect(w.get('[data-test=several-note]').text()).toContain('모든 카테고리')
+      expect(w.find('[data-test=open-create]').exists()).toBe(false)
+      expect(w.find('[data-test=joinable-title]').exists()).toBe(false)
+    })
+
+    it('카테고리를 누르면 전체가 풀리고 그 카테고리만, 이어서 누르면 더해짐', async () => {
+      const w = await render()
+      await press(w, '카페·간식')
+      expect(active(w)).toEqual(['카페·간식'])
+      expect(sent()).toMatchObject({ category: 4 })
+      expect(w.find('[data-test=open-create]').exists()).toBe(true)
+      await press(w, '외식')
+      expect(active(w)).toEqual(['외식', '카페·간식'])
+      expect(sent()).toMatchObject({ categories: [1, 4] })
+      expect(w.get('[data-test=several-note]').text()).toContain('카테고리 2개')
+      await press(w, '전체')
+      expect(active(w)).toEqual(['전체'])
+      expect(sent()).toMatchObject({ categories: [1, 4, 3] })
+    })
+
+    it('모두 빼거나 하나씩 모두 고르면 전체로 돌아감', async () => {
+      const w = await render()
+      await press(w, '외식')
+      await press(w, '외식')
+      expect(active(w)).toEqual(['전체'])
+      for (const name of ['외식', '카페·간식', '배달']) await press(w, name)
+      expect(active(w)).toEqual(['전체'])
+    })
+
+    it('전체에서 간편 입력으로 바꾸면 카페·간식 하나로 시작하고, 칩은 하나씩만 바뀜', async () => {
+      const w = await render()
+      await w.get('[data-test=mode-quick]').trigger('click')
+      await flushPromises()
+      expect(chip(w, '전체')).toBeUndefined()
+      expect(active(w)).toEqual(['카페·간식'])
+      expect(sent()).toMatchObject({ category: 4, quick: { unit_price: 5000 } })
+      await press(w, '외식')
+      expect(active(w)).toEqual(['외식'])
+      expect(sent()).toMatchObject({ category: 1 })
+    })
   })
 
   it('하루 1건이 안 되면 주 단위 건수로, 30일 기간이면 30일 환산을 숨김', async () => {

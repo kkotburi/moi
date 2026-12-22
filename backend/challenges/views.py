@@ -330,18 +330,19 @@ def rule_preview(request):
     본문: {"category": 4, "start": "2026-11-20", "end": "2026-12-19",
            "rule_type": "max_unit_price", "rule_value": 3000,
            "quick": {"daily_count": "2.0", "unit_price": 5000}}   ← quick 은 간편 입력일 때만
+    여러 카테고리를 합쳐 계산하려면 category 대신 "categories": [2, 3, 4] (간편 입력과 함께 쓸 수 없음)
     rule_type·rule_value 를 빼면 기준 데이터와 규칙별 선택 범위만 돌려줍니다.
     """
     form = RulePreviewSerializer(data=request.data)
     form.is_valid(raise_exception=True)
     data = form.validated_data
     start, end = parse_period({'start': data['start'].isoformat(), 'end': data['end'].isoformat()}, required=True)
-    category = data['category']
+    categories = data['categories']
     if data.get('quick'):
-        baseline = rules.quick_baseline(category, start, end, data['quick']['daily_count'],
+        baseline = rules.quick_baseline(categories[0], start, end, data['quick']['daily_count'],
                                         data['quick']['unit_price'])
     else:
-        baseline = rules.ledger_baseline(request.user, category, start, end)
+        baseline = rules.ledger_baseline(request.user, categories, start, end)
     ranges = rules.rule_ranges(baseline, request.user)
     result = None
     if data.get('rule_type'):
@@ -350,8 +351,10 @@ def rule_preview(request):
         if data.get('challenge_days'):
             result['challenge_days'] = data['challenge_days']
             result['challenge_saving'] = rules.challenge_saving(result, baseline['days'], data['challenge_days'])
+    picked = [{'id': c.id, 'code': c.code, 'name': c.name} for c in categories]
     return Response({
-        'category': {'id': category.id, 'code': category.code, 'name': category.name},
+        'category': picked[0] if len(picked) == 1 else None,  # 여러 개면 null
+        'categories': picked, 'category_label': rules.categories_label(categories),
         'start': start.isoformat(), 'end': end.isoformat(), 'days': baseline['days'],
         'baseline': rules.describe_baseline(baseline),
         'ranges': ranges,

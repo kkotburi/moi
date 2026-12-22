@@ -14,7 +14,8 @@ import { addDays, percent, today, won } from '@/utils/format'
 import { isEssential, isReducible } from '@/utils/categories'
 import { useLoader } from '@/composables/useLoader'
 
-// 카테고리 하나에 규칙 하나를 정하면 예상 절약액을 서버가 계산합니다. (금액 계산은 화면에서 하지 않음)
+// 카테고리에 규칙 하나를 정하면 예상 절약액을 서버가 계산합니다. (금액 계산은 화면에서 하지 않음)
+// 카테고리를 여러 개 고르면 지출을 합쳐 목표 하나로 계산만 하고, 챌린지는 카테고리가 하나일 때만 만듭니다.
 const RULES = [
   { type: 'max_unit_price', label: '한 번에 쓰는 돈 정하기', unit: '원', hint: '비싼 것을 더 싼 것으로 바꾸기' },
   { type: 'max_count', label: '하루에 사는 횟수 정하기', unit: '회', hint: '사는 횟수를 줄이기 (0회는 아예 안 사는 날)' },
@@ -31,12 +32,19 @@ const period = reactive(hasPeriod ? { start: route.query.start, end: route.query
 const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
 const fixedCategories = ref([]) // 내가 정한 고정비(기본 주거·공과금·통신·보험·구독)와 의료·병원: 칩은 보이되 누르면 안내만
 const fixedNotice = ref(null) // 누른 잠금 카테고리
-const categoryId = ref(null)
+const picked = ref([]) // 누른 카테고리. 비어 있으면 전체 (처음 상태)
+const isAll = computed(() => !picked.value.length)
+// 계산할 카테고리 (화면 순서). 전체는 줄일 수 있는 카테고리 모두
+const categoryIds = computed(() => categories.value.map((c) => c.id).filter((id) => isAll.value || picked.value.includes(id)))
 const mode = ref('ledger') // 'ledger' 내역 기반 | 'quick' 간편 입력
 const quick = reactive({ daily_count: 1, unit_price: 5000 })
 const presetType = RULES.some((r) => r.type === route.query.rule_type) ? route.query.rule_type : ''
 const ruleType = ref(presetType)
 const ruleValue = ref(presetType && route.query.rule_value !== undefined ? Number(route.query.rule_value) : null)
+
+const several = computed(() => categoryIds.value.length > 1)
+// 서버가 '생필품 외 8개'로 부르는 이름을 전체일 때는 '전체'로 보여 줌
+const named = (text) => (several.value && isAll.value && base.value?.category_label ? text.replace(base.value.category_label, '전체') : text)
 
 const base = ref(null) // 기준 데이터·선택 범위·비교 (규칙 없이 받은 응답)
 const result = ref(null)
@@ -104,7 +112,8 @@ const joinable = computed(() => {
 })
 
 function requestBody(withRule) {
-  const body = { category: categoryId.value, start: period.start, end: period.end }
+  const target = several.value ? { categories: [...categoryIds.value] } : { category: categoryIds.value[0] }
+  const body = { ...target, start: period.start, end: period.end }
   if (mode.value === 'quick') {
     body.quick = { daily_count: Number(quick.daily_count).toFixed(1), unit_price: Number(quick.unit_price) }
   }
@@ -114,7 +123,7 @@ function requestBody(withRule) {
 
 // 기간·카테고리·입력 방식이 바뀌면 처음부터: 기준 데이터와 범위 → 규칙 고르기 → 결과
 async function loadBase() {
-  if (!categoryId.value) return
+  if (!categoryIds.value.length) return
   clearTimeout(timer)
   stale.value = true
   creating.value = null
@@ -191,13 +200,34 @@ function onTyped(event) {
   onSlide()
 }
 
+function pickAll() {
+  fixedNotice.value = null
+  picked.value = []
+}
+
+// 전체에서 누르면 그 카테고리만, 그다음부터는 누를 때마다 넣고 뺌. 모두 빼거나 모두 넣으면 다시 전체
 function chooseCategory(c) {
   fixedNotice.value = null
-  categoryId.value = c.id
+  if (mode.value === 'quick') {
+    picked.value = [c.id]
+    return
+  }
+  const ids = picked.value.includes(c.id) ? picked.value.filter((id) => id !== c.id) : [...picked.value, c.id]
+  picked.value = ids.length === categories.value.length ? [] : ids
+}
+
+// 간편 입력은 한 카테고리의 횟수·금액을 적는 것이라 하나만 고름 (전체였으면 카페·간식)
+function useQuick() {
+  if (several.value) {
+    const cafe = categories.value.find((c) => c.code === 'cafe')
+    picked.value = [isAll.value && cafe ? cafe.id : categoryIds.value[0]]
+  }
+  mode.value = 'quick'
 }
 
 async function loadJoinable() {
-  const res = await runJoinable(() => fetchChallenges({ category: categoryId.value, recruiting: true, ordering: 'members' }))
+  if (several.value) return // 챌린지는 카테고리가 하나라 비슷한 것을 고를 수 없음
+  const res = await runJoinable(() => fetchChallenges({ category: categoryIds.value[0], recruiting: true, ordering: 'members' }))
   joinableAll.value = res ? res.data.results : []
 }
 
@@ -212,12 +242,12 @@ async function loadCategories() {
   const wanted = route.query.category
   const fixedWanted = fixedCategories.value.find((c) => String(c.id) === wanted || c.code === wanted)
   if (fixedWanted) fixedNotice.value = fixedWanted
-  const found = categories.value.find((c) => String(c.id) === wanted || c.code === wanted) || categories.value.find((c) => c.code === 'cafe')
-  categoryId.value = (found || categories.value[0])?.id ?? null
+  const found = categories.value.find((c) => String(c.id) === wanted || c.code === wanted)
+  if (found) picked.value = [found.id] // 분석·AI 추천에서 카테고리를 정해 온 경우. 아니면 전체
 }
 
 let quickTimer = null
-watch(() => [period.start, period.end, categoryId.value, mode.value], (now, old) => {
+watch(() => [period.start, period.end, categoryIds.value.join(), mode.value], (now, old) => {
   // 카테고리가 바뀌면 앞 카테고리에서 정한 목표 값(예: 카페 3,600원)을 쓰지 않고 새 범위의 가운데 값으로
   if (old?.[2] && now[2] !== old[2]) ruleValue.value = null
   loadBase()
@@ -233,7 +263,7 @@ loadCategories()
 
 <template>
   <PageHeader title="시뮬레이션" icon="bi-calculator"
-              subtitle="규칙 하나를 정하면 얼마를 아낄 수 있는지 계산해요" />
+              subtitle="카테고리와 규칙을 정하면 얼마를 아낄 수 있는지 계산해요" />
 
   <p v-if="categoryError" class="text-danger small">{{ categoryError }}</p>
 
@@ -242,17 +272,23 @@ loadCategories()
       <PeriodPicker v-model:start="period.start" v-model:end="period.end" />
       <div class="btn-group btn-group-sm" role="group" aria-label="입력 방식">
         <button type="button" class="btn" :class="mode === 'ledger' ? 'btn-moi' : 'btn-outline-secondary'" @click="mode = 'ledger'">내 가계부 기준</button>
-        <button type="button" class="btn" :class="mode === 'quick' ? 'btn-moi' : 'btn-outline-secondary'" @click="mode = 'quick'">간편 입력</button>
+        <button type="button" class="btn" :class="mode === 'quick' ? 'btn-moi' : 'btn-outline-secondary'" data-test="mode-quick" @click="useQuick">간편 입력</button>
       </div>
     </div>
     <div class="chips">
-      <button v-for="c in categories" :key="c.id" type="button" class="chip" :class="{ active: categoryId === c.id }"
-              @click="chooseCategory(c)">{{ c.name }}</button>
+      <button v-if="mode === 'ledger' && categories.length > 1" type="button" class="chip" :class="{ active: isAll }" :aria-pressed="isAll"
+              data-test="pick-all" @click="pickAll">전체</button>
+      <button v-for="c in categories" :key="c.id" type="button" class="chip" :class="{ active: picked.includes(c.id) }"
+              :aria-pressed="picked.includes(c.id)" @click="chooseCategory(c)">{{ c.name }}</button>
       <button v-for="c in fixedCategories" :key="c.id" type="button" class="chip chip-fixed" :class="{ active: fixedNotice?.id === c.id }"
               :data-test="`fixed-${c.code}`" @click="fixedNotice = c">
         <i class="bi bi-lock me-1"></i>{{ c.name }}
       </button>
     </div>
+    <p v-if="several" class="small text-secondary mt-2 mb-0" data-test="several-note">
+      <template v-if="isAll">모든 카테고리의 지출을 합쳐 목표 하나로 계산해요.<template v-if="fixedCategories.length"> 자물쇠가 있는 카테고리는 빠져요.</template></template>
+      <template v-else>고른 카테고리 {{ categoryIds.length }}개의 지출을 합쳐 목표 하나로 계산해요.</template>
+    </p>
     <div v-if="fixedNotice" class="alert alert-secondary small py-2 mt-2 mb-0" role="status" data-test="fixed-cost-note">
       <template v-if="isEssential(fixedNotice.code)">
         <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice.name }}</strong>처럼 꼭 필요한 지출은 아낄 대상으로 보지 않아서, 절약 규칙으로 계산하지 않아요.
@@ -290,10 +326,10 @@ loadCategories()
       <div class="col-lg-5">
         <div class="card h-100"><div class="card-body">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="fw-bold mb-0">{{ base.category.name }} 소비 진단</h6>
+            <h6 class="fw-bold mb-0">{{ base.category?.name || named(base.category_label) }} 소비 진단</h6>
             <span class="badge text-bg-light">{{ observedLabel }} · {{ base.days }}일</span>
           </div>
-          <p class="small text-secondary mb-3">{{ base.start }} ~ {{ base.end }} · {{ base.baseline.basis_label }}</p>
+          <p class="small text-secondary mb-3">{{ base.start }} ~ {{ base.end }} · {{ named(base.baseline.basis_label) }}</p>
           <div class="stat-label">이 기간 지출</div>
           <div class="stat-value mb-3" data-test="base-cost">{{ won(base.baseline.base_cost) }}</div>
           <dl class="row small mb-0">
@@ -328,7 +364,7 @@ loadCategories()
           </div>
 
           <EmptyState v-if="!ruleType" icon="bi-sliders" :message="ranges.max_count?.reason || '고를 수 있는 규칙이 없어요.'">
-            <button v-if="mode === 'ledger'" type="button" class="btn btn-sm btn-moi" @click="mode = 'quick'">간편 입력으로 계산하기</button>
+            <button v-if="mode === 'ledger'" type="button" class="btn btn-sm btn-moi" @click="useQuick">간편 입력으로 계산하기</button>
           </EmptyState>
 
           <template v-else>
@@ -376,7 +412,7 @@ loadCategories()
                 </p>
                 <!-- 줄인 결제를 대신하는 비용 (외식 → 집밥 등). 목표대로면 금액에 이미 들어 있음 -->
                 <p v-if="result.substitute" class="small text-secondary mb-2" data-test="substitute">
-                  {{ result.substitute.label }} {{ result.substitute.count }}번 × {{ won(result.substitute.unit_cost) }}
+                  {{ result.substitute.label }} {{ result.substitute.count }}번 × {{ several ? '평균 약 ' : '' }}{{ won(result.substitute.unit_cost) }}
                   = {{ won(result.substitute.cost) }}을 대신 쓴다고 보고 포함했어요.
                 </p>
                 <div class="d-flex gap-3 small">
@@ -385,14 +421,17 @@ loadCategories()
                 </div>
                 <details class="small text-secondary mt-2">
                   <summary>어떻게 계산했나요?</summary>
-                  <p class="mb-0 mt-1">{{ result.rule_text }} · {{ result.assumption }} {{ showMonthly ? '한 달·1년' : '1년' }} 금액은 기간을 늘려 잡은 어림값이에요.</p>
+                  <p class="mb-0 mt-1">{{ named(result.rule_text) }} · {{ result.assumption }} {{ showMonthly ? '한 달·1년' : '1년' }} 금액은 기간을 늘려 잡은 어림값이에요.</p>
                 </details>
               </template>
             </div>
-            <button v-if="!creating" type="button" class="btn btn-moi w-100 mt-3" data-test="open-create" :disabled="!result || outdated || !!resultError" @click="openCreate">
+            <p v-if="several" class="small text-secondary text-center mt-3 mb-0" data-test="several-no-create">
+              챌린지는 카테고리 하나로 만들어요. 하나만 고르면 이 자리에서 만들 수 있어요.
+            </p>
+            <button v-else-if="!creating" type="button" class="btn btn-moi w-100 mt-3" data-test="open-create" :disabled="!result || outdated || !!resultError" @click="openCreate">
               이 목표로 챌린지 만들기 <i class="bi bi-arrow-right"></i>
             </button>
-            <ChallengeCreatePanel v-if="creating" :request="creating" :rule-text="result?.rule_text || ''" @close="creating = null" />
+            <ChallengeCreatePanel v-if="creating && !several" :request="creating" :rule-text="result?.rule_text || ''" @close="creating = null" />
             <p class="small text-center mt-2 mb-0">
               <RouterLink to="/challenges/recommend" class="link-secondary"><i class="bi bi-stars me-1"></i>다른 규칙도 AI에게 추천받기</RouterLink>
             </p>
@@ -401,13 +440,15 @@ loadCategories()
       </div>
     </div>
 
-    <h6 class="fw-bold mt-4 mb-2" data-test="joinable-title">함께할 수 있는 챌린지</h6>
-    <div v-if="joinable.length" class="row g-3">
-      <div v-for="c in joinable" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
-    </div>
-    <EmptyState v-else icon="bi-flag" message="지금 참여할 수 있는 이 카테고리 챌린지가 없어요.">
-      <RouterLink to="/challenges/new" class="btn btn-sm btn-moi">직접 만들어 보기</RouterLink>
-    </EmptyState>
+    <template v-if="!several">
+      <h6 class="fw-bold mt-4 mb-2" data-test="joinable-title">함께할 수 있는 챌린지</h6>
+      <div v-if="joinable.length" class="row g-3">
+        <div v-for="c in joinable" :key="c.id" class="col-md-4"><ChallengeCard :challenge="c" /></div>
+      </div>
+      <EmptyState v-else icon="bi-flag" message="지금 참여할 수 있는 이 카테고리 챌린지가 없어요.">
+        <RouterLink to="/challenges/new" class="btn btn-sm btn-moi">직접 만들어 보기</RouterLink>
+      </EmptyState>
+    </template>
     <!-- 공공 통계를 함께 쓸 때만 출처를 밝힘 -->
     <DataSource v-if="base.comparison.available"
                 :sources="[base.baseline.source === 'quick' ? '직접 입력한 값' : '내 가계부', base.comparison.source]" />
