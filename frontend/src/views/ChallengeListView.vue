@@ -89,13 +89,13 @@ load()
 </script>
 
 <template>
-  <PageHeader title="절약 챌린지" icon="bi-flag" subtitle="목표를 정하고 모임에서 함께 인증하며 아껴요">
+  <PageHeader title="절약 챌린지" subtitle="목표를 정하고 모임에서 함께 인증하며 아껴요">
     <RouterLink v-if="auth.isLoggedIn" to="/challenges/recommend" class="btn btn-outline-secondary"><i class="bi bi-stars me-1"></i>AI 챌린지 추천</RouterLink>
     <RouterLink v-if="auth.isLoggedIn" to="/challenges/plan" class="btn btn-outline-secondary"><i class="bi bi-calculator me-1"></i>시뮬레이션</RouterLink>
     <RouterLink v-if="auth.isLoggedIn" to="/challenges/new" class="btn btn-moi"><i class="bi bi-plus-lg me-1"></i>챌린지 만들기</RouterLink>
   </PageHeader>
 
-  <section v-if="recommended.length" class="recommend mb-4">
+  <section v-if="recommended.length" class="recommend">
     <div class="d-flex align-items-center gap-2 mb-3">
       <i class="bi bi-stars text-moi"></i>
       <h6 class="fw-bold mb-0" data-test="recommended">나에게 맞는 추천 챌린지</h6>
@@ -147,5 +147,5 @@ load()
 </template>
 
 <style scoped>
-.recommend { background: linear-gradient(180deg, #eef3ff 0%, rgba(238, 243, 255, 0) 100%); border-radius: 20px; padding: 1.25rem; }
+.recommend { margin-bottom: 3rem; }
 </style>

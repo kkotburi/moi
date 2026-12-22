@@ -106,5 +106,5 @@ watch(days, loadSaving, { immediate: true })
 </template>
 
 <style scoped>
-.summary-box { background: #f5f7fa; border-radius: 10px; padding: 0.7rem 0.85rem; }
+.summary-box { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.7rem 0.85rem; }
 </style>

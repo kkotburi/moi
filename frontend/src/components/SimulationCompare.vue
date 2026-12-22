@@ -50,9 +50,9 @@ const KEEP = {
 <style scoped>
 .way {
   display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; width: 100%; text-align: left;
-  background: #fff; color: inherit; border: 1px solid var(--moi-border); border-radius: 12px; padding: 0.7rem 0.9rem;
+  background: #fff; color: inherit; border: 1px solid var(--moi-border); border-radius: var(--moi-radius); padding: 0.7rem 0.9rem;
 }
-.way:hover { background: #f8faff; }
+.way:hover { background: var(--moi-well); }
 .way:focus-visible { outline: 2px solid var(--moi-primary); outline-offset: 2px; }
 .way.on { background: var(--moi-primary-soft); border-color: var(--moi-primary); }
 .way-main { min-width: 0; }

@@ -60,6 +60,6 @@ async function submit() {
 <style scoped>
 .comments { border-top: 1px solid var(--moi-border); margin-top: 2rem; padding-top: 1.5rem; }
 .comment-form { display: flex; gap: 0.6rem; align-items: center; }
-.comment { display: flex; gap: 0.75rem; padding: 0.9rem 0; border-bottom: 1px solid #f0f2f5; }
+.comment { display: flex; gap: 0.75rem; padding: 0.9rem 0; border-bottom: 1px solid var(--moi-well); }
 .comment:last-child { border-bottom: 0; }
 </style>

@@ -251,7 +251,7 @@ load()
 
 <style scoped>
 .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; align-items: center; }
-.day { height: 44px; border: 0; border-radius: 10px; background: #eef3ff; font-size: 0.85rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.day { height: 44px; border: 0; border-radius: var(--moi-radius); background: var(--moi-well); font-size: 0.85rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .blank { height: 44px; }
 .day small { font-size: 0.7rem; }
 .day:disabled { background: none; color: #a5afb5; cursor: default; }
@@ -259,8 +259,8 @@ load()
 .day.ok { background: var(--moi-positive-soft); color: var(--moi-positive); }
 .day.no { background: var(--moi-negative-soft); color: var(--moi-negative); }
 .day.today { outline: 2px solid var(--moi-primary); }
-.day.picked { box-shadow: 0 0 0 3px #c9d8ff; }
-.usage { background: #f5f7fb; border-radius: 10px; padding: 0.55rem 0.75rem; }
-.editor { background: #f5f7fb; border-radius: 12px; padding: 0.85rem; }
+.day.picked { box-shadow: 0 0 0 3px var(--moi-border-strong); }
+.usage { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.55rem 0.75rem; }
+.editor { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.85rem; }
 .editor-info { height: 5.2rem; overflow-y: auto; }
 </style>

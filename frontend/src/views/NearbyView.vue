@@ -180,7 +180,7 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
 </script>
 
 <template>
-  <PageHeader title="내 주변 싼 곳" icon="bi-geo-alt" subtitle="고른 지역이나 내 위치 근처에서 같은 상품·메뉴를 싸게 파는 곳을 찾아요." />
+  <PageHeader title="내 주변 싼 곳" subtitle="고른 지역이나 내 위치 근처에서 같은 상품·메뉴를 싸게 파는 곳을 찾아요." />
 
   <ul class="nav nav-pills mb-3">
     <li class="nav-item"><button class="nav-link" :class="{ active: !isShop }" :aria-pressed="!isShop" data-test="tab-product" @click="change({ tab: '' })">생필품</button></li>

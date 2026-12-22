@@ -46,8 +46,8 @@ const hasTie = computed(() => rows.value.some((r) => r.leftPct === 50))
 .side { color: var(--moi-text-sub); white-space: nowrap; }
 .side.end { text-align: right; }
 .side.on { color: var(--moi-primary); font-weight: 700; }
-.track { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: #edf0f4; gap: 2px; }
-.fill { background: #d5dbe5; }
+.track { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--moi-well); gap: 2px; }
+.fill { background: var(--moi-mute); }
 .fill.on { background: var(--moi-primary); }
 @media (max-width: 575px) {
   .row-item { grid-template-columns: 1fr 1fr; }

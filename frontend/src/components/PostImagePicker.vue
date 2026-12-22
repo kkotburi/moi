@@ -78,7 +78,7 @@ function dropExisting(image) {
 
 <style scoped>
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 0.5rem; max-width: 520px; }
-.thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #f2f4f6; }
+.thumb { position: relative; aspect-ratio: 1; border-radius: var(--moi-radius); overflow: hidden; background: var(--moi-well); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .drop {
   position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border: 0; border-radius: 50%;

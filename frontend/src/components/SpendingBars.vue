@@ -70,7 +70,7 @@ const name = computed(() => (props.unit === 'day' ? '날짜별 지출' : '일주
       <rect v-if="current" :x="current.x - slot / 2" :y="TOP" :width="slot" :height="HEIGHT - TOP - BOTTOM" class="hover" />
       <line x1="0" :x2="width" :y1="HEIGHT - BOTTOM" :y2="HEIGHT - BOTTOM" class="base" />
       <template v-for="(b, i) in bars" :key="b.start">
-        <path v-if="b.height" :d="b.path" class="bar" :class="{ dim: current && i !== active }" data-test="bar" />
+        <path v-if="b.height" :d="b.path" class="bar" :class="{ dim: current && i !== active, peak: b === peak }" data-test="bar" />
       </template>
       <text v-if="!current" :x="clampX(peak.x, 34)" :y="peak.y - 6" text-anchor="middle" class="value">{{ won(peak.amount) }}</text>
       <text v-for="l in labels" :key="l.start" :x="clampX(l.x, 16)" :y="HEIGHT - 6" text-anchor="middle" class="axis">{{ shortDate(l.start) }}</text>
@@ -98,17 +98,18 @@ const name = computed(() => (props.unit === 'day' ? '날짜별 지출' : '일주
 <style scoped>
 .chart { position: relative; }
 svg { display: block; max-width: 100%; touch-action: pan-y; }
-svg:focus-visible { outline: 2px solid var(--moi-primary); outline-offset: 2px; border-radius: 8px; }
+svg:focus-visible { outline: 2px solid var(--moi-primary); outline-offset: 2px; border-radius: var(--moi-radius); }
 .base { stroke: var(--moi-border); stroke-width: 1; }
-.bar { fill: var(--moi-primary); }
+.bar { fill: var(--moi-mute); }
+.bar.peak { fill: var(--moi-aqua); } /* 가장 많이 쓴 때 */
 .bar.dim { opacity: .45; }
-.hover { fill: #f2f4f7; }
+.hover { fill: var(--moi-well); }
 .axis { fill: var(--moi-text-sub); font-size: 11px; font-variant-numeric: tabular-nums; }
 .value { fill: var(--moi-navy); font-size: 12px; font-weight: 700; }
 .tip {
   position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
   display: flex; flex-direction: column; align-items: center; padding: 0.2rem 0.6rem;
-  background: #fff; border: 1px solid var(--moi-border); border-radius: 8px; box-shadow: 0 4px 12px rgba(16, 24, 40, 0.12);
+  background: #fff; border: 1px solid var(--moi-border); border-radius: var(--moi-radius); box-shadow: 0 4px 12px rgba(16, 24, 40, 0.12);
 }
 .tip strong { color: var(--moi-navy); font-size: 0.85rem; }
 .tip span { color: var(--moi-text-sub); font-size: 0.72rem; }
