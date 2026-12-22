@@ -87,6 +87,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/simulation-multi-category` | `origin/develop` | 시뮬레이션 카테고리 전체(기본)·복수 선택: 지출을 합쳐 목표 하나로 계산, `rule-preview` API에 `categories` 추가, 챌린지 만들기는 카테고리가 하나일 때만 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-multi-category) |
 | `fix/simulation-calculation` | `origin/develop` | 시뮬레이션 계산 수정(서버): 하루 결제 횟수 상한을 날짜별 평균 금액과 실제로 줄어든 결제 수로 계산, 대체 비용 직접 입력·대체 없음, 기록 충분성·실제 분석 기간 응답 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fsimulation-calculation) |
 | `feat/simulation-ui-compare` | `origin/develop` | 시뮬레이션 화면 개선: 날짜별 지출 막대·기록 부족 안내·가구 평균 차이, 절약 방법 비교(`rule-compare` API), 대체 비용 선택, 유지·대체·절약 막대와 지출 증가 안내 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-ui-compare) |
+| `feat/simulation-saving-tips` | `origin/develop` | 시뮬레이션에 실제 절약 방법 연결: 고른 지역의 목표 금액 이하 착한가격업소 메뉴, 참가격에서 단위가격이 싼 상품과 집에서 먹을 상품 (`saving-tips` API) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fsimulation-saving-tips) |
 
 ## 구성
 
