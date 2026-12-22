@@ -598,6 +598,18 @@ class RuleChallengeTests(APITestCase):
         self.client.force_authenticate(self.friend)
         self.assertEqual(self.make().status_code, 201)
 
+    def test_medical_is_never_a_saving_target(self):
+        """의료·병원(줄이지 않는 지출)은 고정비를 비워 둬도 규칙 계산·규칙 챌린지가 막힘 (12/22)"""
+        from ledger.models import Category
+        medical = Category.objects.create(code='medical', name='의료·병원')
+        self.owner.fixed_cost_codes = []
+        self.owner.save(update_fields=['fixed_cost_codes'])
+        res = self.client.post('/api/v1/challenges/rule-preview/', {
+            'category': medical.id, 'start': self.day(-6), 'end': self.day(0),
+            'quick': {'daily_count': '1.0', 'unit_price': 10000}}, format='json')
+        self.assertTrue(all(not r['available'] and '꼭 필요한 지출' in r['reason'] for r in res.data['ranges'].values()))
+        self.assertEqual(self.make(category=medical.id).status_code, 400)
+
     def test_create_requires_category_today_start_and_short_description(self):
         from challenges.models import Challenge
         plain = {'title': '배달 줄이기', 'what': '배달 주 1회', 'category': self.cafe.id, 'target_amount': 30000,

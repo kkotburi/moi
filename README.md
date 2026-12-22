@@ -168,7 +168,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.
 - **로그인 유지**: 로그인은 브라우저 탭마다 따로입니다(`sessionStorage`). 탭을 닫거나 30분 동안 쓰지 않으면 로그아웃되고, 새 탭에서는 다시 로그인합니다 (`frontend/src/utils/session.js`). 서버도 마지막으로 쓴 때부터 35분이 지난 토큰을 지우고 401을 돌려줍니다 (`accounts/tokens.py`, `TOKEN_IDLE_SECONDS`. 화면이 사용 중임을 알리는 간격만큼 5분 여유). 토큰은 사용자마다 하나라 한 곳에서 직접 로그아웃하면 다른 탭·기기도 로그아웃됩니다.
 - **예정 지출**: 가계부에 미래 날짜도 적을 수 있습니다. 목록에는 '예정'으로 보이고, 그 날짜가 되기 전에는 가계부·분석·시뮬레이션·추천·MBTI 분석의 합계에 넣지 않습니다 (`Expense.objects.counted`). 요약의 `days`도 오늘까지만 셉니다.
-- **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 통신·구독, `accounts/user/`의 `fixed_cost_codes`). 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
+- **고정비**: 가계부에서 각자 고정비로 볼 카테고리를 고릅니다 (기본 주거·공과금·통신·보험·구독, `accounts/user/`의 `fixed_cost_codes`). 의료·병원은 줄이지 않는 지출이라 고정비 설정과 상관없이 늘 빠집니다. 고정비는 매달 정해진 돈이 나가 결제 습관으로는 줄지 않으므로, 홈·분석의 줄여 볼 카테고리, 시뮬레이션, 규칙 챌린지(만드는 사람 기준), AI 추천의 줄일 카테고리 후보에서 빠집니다 (`ledger/patterns.py`의 `fixed_cost_codes`).
 - **시뮬레이션**: 카테고리 하나에 규칙 하나(결제 1건 가격 상한·하루 결제 횟수 상한·하루 지출 상한)를 정하면, 서버가 지난 기간 가계부 기록에 그 규칙을 적용해 예상 지출과 절약액을 계산하고 한 달·1년으로 환산합니다 (`challenges/rules.py`). 지금보다 줄어드는 값만 고를 수 있게 규칙별 범위를 함께 돌려주고, 고정비(가계부에서 내가 고른 카테고리, 기본 통신·구독)는 계산하지 않습니다. 기록이 없으면 간편 입력(하루 결제 횟수·1건 가격)으로 계산합니다. 정한 목표로 바로 규칙 챌린지를 만들거나 목표가 비슷한 모집 중 챌린지에 참여할 수 있습니다.
   - 12/19 회의에서 예전 '금액 시뮬레이션'(카테고리마다 목표 금액)과 하나로 합쳤습니다. 예전 주소 `/simulation`은 이 화면으로 넘어갑니다. 화면에서 쓰지 않던 예전 앱 `simulations`와 `community`는 12/21에 지웠고, 기존 DB의 테이블은 `migrate`가 정리합니다 (`ledger/0002`).
 - **성공 캘린더**: 규칙이나 목표(금액·횟수)가 있는 챌린지는 매일 값을 적고 성공을 봅니다 (`challenges/logs.py`). 규칙 챌린지는 그날 값으로, 직접 만든 챌린지는 정한 기준(하루·일주일·기간 전체) 안에서 그날까지 더한 값이 목표 이하이면 성공입니다. 일주일은 시작일부터 7일씩 세고, 목표 금액은 기간 전체로 셉니다. 값은 가계부에서 불러올 수 있습니다. 기록이 생기면 카테고리·시작일·목표는 못 바꿉니다.
@@ -284,7 +284,7 @@ python -X utf8 manage.py collect_data
 
 | 명령어 | 하는 일 | 저장 테이블 |
 |---|---|---|
-| `loaddata categories survey` | 카테고리 10종, 소비 MBTI 축 3개·문항 15개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
+| `loaddata categories survey` | 카테고리 13종, 소비 MBTI 축 3개·문항 15개·유형 8개 | Category, SurveyAxis, SurveyQuestion, SpendingType |
 | `import_shops [경로.csv] [--base-date 2026-09-30]` | 착한가격업소 CSV. 메뉴 가격이 범위면 낮은 값, '시가'면 제외. 다시 넣어도 중복 없음 | GoodPriceShop, ShopMenu |
 | `fetch_prices [--weeks 4] [--dates 20261211] [--max-products 20] [--check]` | 판매점·상품·가격을 받아 **상품 × 매장 종류 × 조사일**로 요약. 매장별 가격은 상품마다 최근 조사일 2번만 남김 | Kind, Product, PriceSummary, Store, StoreProductPrice |
 | `fetch_price_index [--months 25]` | 소비자물가지수 901Y009 월별 | PriceIndex |
@@ -341,7 +341,7 @@ python -X utf8 manage.py loaddata categories community_sample
 | 참가격 품목 이름 코드 | 기준정보 `classCode=AL` | `PRICE_KIND_CLASS_CODE` (못 찾으면 품목 이름이 '분류 코드'로 표시됨) |
 | 매장 종류 | 판매점 업태 코드 → 없으면 **매장 이름으로 추정** (편의점 → SSM → 대형마트 → 백화점 → 시장 순서) | `prices/services.py`의 `STORE_TYPE_CODES`, `STORE_NAME_RULES` |
 | KOSIS 가계동향 통계표 | `orgId=101`, `tblId=DT_1L9U105` (가구원수별 가구당 월평균 가계수지, 전국·1인이상), 분류·항목 `ALL`, 연간(`Y`) | `KOSIS_HOUSEHOLD_TBL_ID` 등 `KOSIS_HOUSEHOLD_*` |
-| 통계 항목 ↔ 카테고리 묶음 | 음식·숙박 ↔ 외식·배달·카페, 식료품·가정용품 ↔ 생필품, 교통, 통신, 오락·문화 (이름으로 찾음) | `stats/mapping.py` |
+| 통계 항목 ↔ 카테고리 묶음 | 음식·숙박 ↔ 외식·배달·카페, 식료품·비주류음료 ↔ 식료품, 가정용품·가사서비스 ↔ 생필품, 주거·수도·광열 ↔ 주거·공과금, 보건 ↔ 의료·병원, 교통, 통신, 오락·문화 (이름으로 찾음) | `stats/mapping.py` |
 | 식당으로 볼 업종 | 한식, 중식, 경양식·일식, 일식, 양식, 기타외식업, 분식 (`기타요식업`은 대부분 카페·빵집이라 뺌) | `prices/services.py`의 `RESTAURANT_TYPES` |
 | 화면의 업종 묶음 | 원본 업종을 화면에서만 묶음: 미용업·이용업 → 이·미용, 일식·양식, 기타요식업·베이커리 → 카페·빵집·기타 음식, 기타비요식업 → 기타 서비스 등. 새 분기 자료에 모르는 업종이 있으면 원본 이름 그대로 보임 | `prices/services.py`의 `BUSINESS_GROUPS` |
 

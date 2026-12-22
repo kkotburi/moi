@@ -195,6 +195,15 @@ class ChallengeRecommendationTests(APITestCase):
             ('delivery:max_unit_price:14000', 18000), ('delivery:max_daily_amount:14000', 14400),
         ])
 
+    def test_medical_is_not_a_focus_category(self):
+        from ledger.patterns import analyze
+        medical = Category.objects.create(code='medical', name='의료·병원')
+        Expense.objects.create(user=self.user, category=medical, title='치과', amount=300000, spent_on=self.today)
+        patterns = analyze(self.user, self.start, self.today)
+        self.assertEqual(patterns['categories'][0]['code'], 'medical')   # 가장 많이 썼지만
+        self.assertTrue(patterns['categories'][0]['essential'])
+        self.assertEqual(patterns['focus'], ['cafe', 'delivery'])         # 줄이기 대상에서는 빠짐
+
     def test_ai_picks_are_validated_and_filled_with_server_values(self):
         answer = json.dumps({
             'summary': '카페·간식에 91,000원을 써서 가장 많아요.',

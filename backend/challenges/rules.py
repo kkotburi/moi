@@ -25,7 +25,7 @@ from common.limits import MAX_AMOUNT
 from common.period import passed_days
 
 from ledger.models import Category, Expense
-from ledger.patterns import fixed_cost_codes
+from ledger.patterns import ESSENTIAL_CODES, fixed_cost_codes
 from stats.mapping import GROUPS
 from stats.services import benchmark
 
@@ -147,9 +147,19 @@ FIXED_COST_REASON = ('고정비로 정한 카테고리는 요금제·계약을 �
                      '(고정비는 가계부에서 바꿀 수 있어요)')
 
 
+ESSENTIAL_REASON = '의료·병원비처럼 꼭 필요한 지출은 아낄 대상으로 보지 않아서, 절약 규칙으로 계산하지 않아요.'
+
+
 def fixed_cost_error(category, user=None):
-    """user 가 고정비로 보는 카테고리면 이유 문장, 아니면 None (12/19 회의: 고정비는 백엔드에서도 막음)"""
-    return FIXED_COST_REASON if category is not None and category.code in fixed_cost_codes(user) else None
+    """줄이기 규칙을 쓸 수 없는 카테고리면 이유 문장, 아니면 None (12/19 회의: 고정비는 백엔드에서도 막음)
+
+    user 가 고정비로 보는 카테고리, 또는 줄이지 않는 지출(의료·병원)
+    """
+    if category is None:
+        return None
+    if category.code in ESSENTIAL_CODES:
+        return ESSENTIAL_REASON
+    return FIXED_COST_REASON if category.code in fixed_cost_codes(user) else None
 
 
 def rule_ranges(baseline, user=None):

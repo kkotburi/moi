@@ -11,7 +11,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import DataSource from '@/components/DataSource.vue'
 import ChallengeCreatePanel from '@/components/ChallengeCreatePanel.vue'
 import { addDays, percent, today, won } from '@/utils/format'
-import { isFixedCost } from '@/utils/categories'
+import { isEssential, isReducible } from '@/utils/categories'
 import { useLoader } from '@/composables/useLoader'
 
 // 카테고리 하나에 규칙 하나를 정하면 예상 절약액을 서버가 계산합니다. (금액 계산은 화면에서 하지 않음)
@@ -29,8 +29,8 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '')
 const hasPeriod = isDate(route.query.start) && isDate(route.query.end)
 const period = reactive(hasPeriod ? { start: route.query.start, end: route.query.end } : { start: addDays(today(), -29), end: today() })
 const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
-const fixedCategories = ref([]) // 내가 정한 고정비 (기본 통신·구독): 칩은 보이되 누르면 안내만
-const fixedNotice = ref('') // 누른 고정비 카테고리 이름
+const fixedCategories = ref([]) // 내가 정한 고정비(기본 주거·공과금·통신·보험·구독)와 의료·병원: 칩은 보이되 누르면 안내만
+const fixedNotice = ref(null) // 누른 잠금 카테고리
 const categoryId = ref(null)
 const mode = ref('ledger') // 'ledger' 내역 기반 | 'quick' 간편 입력
 const quick = reactive({ daily_count: 1, unit_price: 5000 })
@@ -192,7 +192,7 @@ function onTyped(event) {
 }
 
 function chooseCategory(c) {
-  fixedNotice.value = ''
+  fixedNotice.value = null
   categoryId.value = c.id
 }
 
@@ -206,11 +206,12 @@ async function loadCategories() {
   if (!res) return
   // 고정비는 결제 습관 규칙으로 줄지 않아 고를 수 없음 (칩을 누르면 안내만, 12/19 회의 4번).
   // 어떤 카테고리가 고정비인지는 가계부에서 내가 정함 (12/20 결정)
-  categories.value = res.data.filter((c) => !isFixedCost(c.code, auth.user))
-  fixedCategories.value = res.data.filter((c) => isFixedCost(c.code, auth.user))
+  // 의료·병원(줄이지 않는 지출)도 같은 자리에 잠금 칩으로 둠
+  categories.value = res.data.filter((c) => isReducible(c.code, auth.user))
+  fixedCategories.value = res.data.filter((c) => !isReducible(c.code, auth.user))
   const wanted = route.query.category
   const fixedWanted = fixedCategories.value.find((c) => String(c.id) === wanted || c.code === wanted)
-  if (fixedWanted) fixedNotice.value = fixedWanted.name
+  if (fixedWanted) fixedNotice.value = fixedWanted
   const found = categories.value.find((c) => String(c.id) === wanted || c.code === wanted) || categories.value.find((c) => c.code === 'cafe')
   categoryId.value = (found || categories.value[0])?.id ?? null
 }
@@ -247,14 +248,19 @@ loadCategories()
     <div class="chips">
       <button v-for="c in categories" :key="c.id" type="button" class="chip" :class="{ active: categoryId === c.id }"
               @click="chooseCategory(c)">{{ c.name }}</button>
-      <button v-for="c in fixedCategories" :key="c.id" type="button" class="chip chip-fixed" :class="{ active: fixedNotice === c.name }"
-              :data-test="`fixed-${c.code}`" @click="fixedNotice = c.name">
+      <button v-for="c in fixedCategories" :key="c.id" type="button" class="chip chip-fixed" :class="{ active: fixedNotice?.id === c.id }"
+              :data-test="`fixed-${c.code}`" @click="fixedNotice = c">
         <i class="bi bi-lock me-1"></i>{{ c.name }}
       </button>
     </div>
     <div v-if="fixedNotice" class="alert alert-secondary small py-2 mt-2 mb-0" role="status" data-test="fixed-cost-note">
-      <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice }}</strong>은 고정비로 정한 카테고리예요. 고정비는 요금제·계약을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
-      <RouterLink to="/ledger" class="ms-1" data-test="fixed-setting-link">가계부에서 고정비 바꾸기</RouterLink>
+      <template v-if="isEssential(fixedNotice.code)">
+        <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice.name }}</strong>처럼 꼭 필요한 지출은 아낄 대상으로 보지 않아서, 절약 규칙으로 계산하지 않아요.
+      </template>
+      <template v-else>
+        <i class="bi bi-info-circle me-1"></i><strong>{{ fixedNotice.name }}</strong>은 고정비로 정한 카테고리예요. 고정비는 요금제·계약을 바꿔야 줄어서, 결제 습관 규칙으로는 계산하지 않아요.
+        <RouterLink to="/ledger" class="ms-1" data-test="fixed-setting-link">가계부에서 고정비 바꾸기</RouterLink>
+      </template>
     </div>
     <div v-if="mode === 'quick'" class="row g-2 mt-2">
       <div class="col-sm-6">

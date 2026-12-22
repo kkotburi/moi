@@ -65,7 +65,7 @@ async function saveFixed(codes) {
   if (savingFixed.value) return
   savingFixed.value = true
   try {
-    await auth.updateProfile({ fixed_cost_codes: codes }) // null = 기본값(통신·구독)으로
+    await auth.updateProfile({ fixed_cost_codes: codes }) // null = 기본값(주거·공과금·통신·보험·구독)으로
     editingFixed.value = false
   } catch (e) {
     showAlert(errorMessage(e, '고정비를 저장하지 못했어요.'))
@@ -254,7 +254,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
             <div class="d-flex gap-2">
               <button type="button" class="btn btn-sm btn-moi" :disabled="savingFixed" data-test="fixed-save" @click="saveFixed([...fixedDraft])">저장</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="savingFixed" @click="editingFixed = false">취소</button>
-              <button type="button" class="btn btn-sm btn-link ms-auto" :disabled="savingFixed" data-test="fixed-reset" @click="saveFixed(null)">기본값(통신·구독)으로</button>
+              <button type="button" class="btn btn-sm btn-link ms-auto" :disabled="savingFixed" data-test="fixed-reset" @click="saveFixed(null)">기본값으로</button>
             </div>
           </template>
         </div>
