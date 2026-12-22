@@ -1,4 +1,4 @@
-"""챌린지 규칙 시뮬레이션 (카테고리 하나 + 규칙 하나 → 예상 절약액)
+"""챌린지 규칙 시뮬레이션 (카테고리 하나 이상 + 규칙 하나 → 예상 절약액)
 
 규칙 3종 (가계부에는 수량이 없어 '결제 건' 단위로 셉니다)
 - max_unit_price  : 결제 1건 최고가 ≤ X원
@@ -8,6 +8,8 @@
 기준 데이터(baseline)는 두 가지로 만듭니다. 계산 함수는 같은 것을 씁니다.
 - 내역 기반: 회원의 가계부에서 해당 카테고리 결제를 날짜별로 집계
 - 간편 입력: 하루 평균 결제 횟수 × 결제 1건 평균 금액 (매일 같은 패턴이라고 가정)
+
+카테고리를 여러 개 고르면 지출을 모두 합쳐 규칙 하나로 계산합니다. (내역 기반만, 결제 1건 상한은 제외)
 
 줄인 결제는 그냥 사라지지 않고 다른 것으로 대신한다고 봅니다 (외식을 안 하면 집밥 재료비가 듦).
 예상 지출 = 규칙대로 쓴 돈 + 줄인 결제 수 × 대체 비용 (SUBSTITUTES)
@@ -86,22 +88,34 @@ def rough(value):
 
 
 # ------------------------------------------------------------------ 기준 데이터
-def ledger_baseline(user, category, start, end):
-    rows = Expense.objects.counted(user, start, end).filter(category=category).values_list(
-        'spent_on', 'amount')
-    payments = [amount for _day, amount in rows]
+def categories_label(categories):
+    """'외식' / '외식, 배달' / '외식 외 2개' (이름에 가운뎃점이 있어 쉼표로 이음)"""
+    names = [c.name for c in categories]
+    return ', '.join(names) if len(names) <= 2 else f'{names[0]} 외 {len(names) - 1}개'
+
+
+def ledger_baseline(user, categories, start, end):
+    """categories: 카테고리 목록. 여러 개면 지출을 합쳐서 집계합니다."""
+    rows = list(Expense.objects.counted(user, start, end).filter(category__in=categories).values_list(
+        'spent_on', 'amount', 'category_id'))
+    payments = [amount for _day, amount, _category in rows]
+    by_category = defaultdict(list)
     daily = defaultdict(lambda: {'count': 0, 'amount': 0, 'max_amount': 0})
-    for day, amount in rows:
+    for day, amount, category_id in rows:
+        by_category[category_id].append(amount)
         d = daily[day]
         d['count'] += 1
         d['amount'] += amount
         d['max_amount'] = max(d['max_amount'], amount)
     return {
-        'source': 'ledger', 'category': category, 'start': start, 'end': end,
+        'source': 'ledger', 'categories': categories, 'start': start, 'end': end,
         'days': passed_days(start, end),
         'base_cost': Fraction(sum(payments)), 'count': Fraction(len(payments)),
         'payments': payments, 'daily': dict(daily),
-        'basis_label': f'{category.name} 가계부 기준',
+        # 결제가 있는 카테고리별 (카테고리 code, 결제 수, 지출). 대체 비용 계산에 씀
+        'shares': [(c.code, Fraction(len(by_category[c.id])), Fraction(sum(by_category[c.id])))
+                   for c in categories if c.id in by_category],
+        'basis_label': f'{categories_label(categories)} 가계부 기준',
     }
 
 
@@ -111,9 +125,10 @@ def quick_baseline(category, start, end, daily_count, unit_price):
     per_day = Fraction(daily_count)
     count = per_day * days
     return {
-        'source': 'quick', 'category': category, 'start': start, 'end': end, 'days': days,
+        'source': 'quick', 'categories': [category], 'start': start, 'end': end, 'days': days,
         'base_cost': count * unit_price, 'count': count,
         'daily_count': per_day, 'unit_price': Fraction(unit_price),
+        'shares': [(category.code, count, count * unit_price)],
         'basis_label': '입력값 기준 · 매일 같은 패턴 가정',
     }
 
@@ -162,13 +177,18 @@ def fixed_cost_error(category, user=None):
     return FIXED_COST_REASON if category.code in fixed_cost_codes(user) else None
 
 
+MIXED_PRICE_REASON = '카테고리마다 가격대가 달라서, 이 규칙은 카테고리를 하나만 골랐을 때 쓸 수 있어요.'
+
+
 def rule_ranges(baseline, user=None):
     """규칙별 선택 범위. 지금보다 줄어드는 값만 고를 수 있게 상한을 정합니다."""
-    fixed = fixed_cost_error(baseline['category'], user)
+    several = len(baseline['categories']) > 1
+    fixed = next(filter(None, (fixed_cost_error(c, user) for c in baseline['categories'])), None)
     if fixed:
         return {t: {'available': False, 'reason': fixed} for t in RULE_TYPES}
     if not baseline['count']:
-        reason = '이 기간에 이 카테고리 결제 기록이 없어요. 간편 입력으로 계산해 보세요.'
+        reason = ('이 기간에 고른 카테고리의 결제 기록이 없어요.' if several
+                  else '이 기간에 이 카테고리 결제 기록이 없어요. 간편 입력으로 계산해 보세요.')
         return {t: {'available': False, 'reason': reason} for t in RULE_TYPES}
     top_price, top_count, top_daily = _peaks(baseline)
     ranges = {}
@@ -179,6 +199,8 @@ def rule_ranges(baseline, user=None):
         if high >= MIN_VALUES[MAX_UNIT_PRICE]
         else {'available': False, 'reason': '결제 금액이 이미 낮아 이 규칙으로 줄일 여지가 없어요.'}
     )
+    if several:
+        ranges[MAX_UNIT_PRICE] = {'available': False, 'reason': MIXED_PRICE_REASON}
     ranges[MAX_COUNT] = {'available': True, 'min': 0, 'max': top_count - 1, 'step': 1}
     ranges[MAX_DAILY_AMOUNT] = {
         'available': True, 'min': 0, 'max': _largest_step_below(top_daily, STEPS[MAX_DAILY_AMOUNT]),
@@ -219,19 +241,28 @@ def spent_cost(baseline, rule_type, value):
 def substitute(baseline, rule_type, value):
     """줄인 결제를 대신하는 비용 → (대신 하는 것, 1회 비용, 줄인 결제 수, 대체 비용) 또는 None
 
+    카테고리가 여러 개면 어느 결제를 줄일지 알 수 없어, 결제 수 비율대로 줄인다고 보고 1회 비용을 평균 냅니다.
+
     결제 1건 상한은 '목표 가격의 다른 것으로 바꾼다'는 가정이라 이미 대신한 셈이어서 더하지 않습니다.
     하루 지출 상한은 줄어든 금액 ÷ 결제 1건 평균으로 줄인 결제 수를 어림합니다. (횟수 규칙은 이 값이 정확히 줄인 건수)
     1회 비용은 결제 1건 평균보다 크지 않게 해서 절약액이 0 아래로 내려가지 않게 합니다.
     """
-    item = SUBSTITUTES.get(baseline['category'].code)
     price = unit_price(baseline)
-    if item is None or rule_type == MAX_UNIT_PRICE or not price:
+    if rule_type == MAX_UNIT_PRICE or not price:
         return None
-    label, cost = item
+    labels, total = [], Fraction(0)
+    for code, count, amount in baseline['shares']:
+        if code in SUBSTITUTES:
+            label, cost = SUBSTITUTES[code]
+            labels.append(label)
+            total += count * min(Fraction(cost), amount / count)
+    if not labels:
+        return None
     removed = (baseline['base_cost'] - spent_cost(baseline, rule_type, value)) / price
     if removed <= 0:
         return None
-    cost = min(Fraction(cost), price)
+    cost = total / baseline['count']
+    label = labels[0] if len(labels) == 1 else f'{labels[0]} 등'
     return label, cost, removed, removed * cost
 
 
@@ -271,11 +302,12 @@ def simulate(baseline, rule_type, value):
     days = baseline['days']
     assumption = ASSUMPTIONS[rule_type]
     if sub:
-        assumption += f' 줄인 결제는 {sub[0]}(1회 {won(sub[1]):,}원)로 대신한다고 보고 그 비용을 뺐어요.'
+        average = '평균 ' if len(baseline['shares']) > 1 else ''
+        assumption += f' 줄인 결제는 {sub[0]}(1회 {average}{won(sub[1]):,}원)로 대신한다고 보고 그 비용을 뺐어요.'
     return {
         'rule_type': rule_type,
         'rule_value': value,
-        'rule_text': rule_text(baseline['category'].name, rule_type, value),
+        'rule_text': rule_text(categories_label(baseline['categories']), rule_type, value),
         'base_cost': base,
         'expected_cost': expected,
         'saving': saving,
@@ -294,11 +326,12 @@ def simulate(baseline, rule_type, value):
 
 # ------------------------------------------------------------------ 비교 통계
 def comparison(user, baseline):
-    """가계동향 묶음이 이 카테고리 하나만 담을 때만 비교합니다. (여러 카테고리 묶음은 조건이 달라 비교하지 않음)"""
-    code = baseline['category'].code
-    group = next((g for g in GROUPS if g['categories'] == [code]), None)
+    """고른 카테고리가 가계동향 묶음과 똑같을 때만 비교합니다. (예: 외식·배달·카페를 모두 고르면 '음식·숙박'과 비교)"""
+    codes = {c.code for c in baseline['categories']}
+    group = next((g for g in GROUPS if set(g['categories']) == codes), None)
     if group is None:
-        return {'available': False, 'message': '이 카테고리만 따로 비교할 통계가 없어요.'}
+        return {'available': False, 'message': (
+            '이 카테고리만 따로 비교할 통계가 없어요.' if len(codes) == 1 else '고른 카테고리와 똑같이 묶인 통계가 없어요.')}
     data = benchmark(user, baseline['start'], baseline['end'])
     row = next((g for g in data.get('groups', []) if g['key'] == group['key']), None) if data['available'] else None
     if row is None:
@@ -366,7 +399,7 @@ def build_candidates(user, start, end, patterns):
     for code in patterns['focus']:
         pattern = by_code[code]
         category = categories[pattern['category']]
-        baseline = ledger_baseline(user, category, start, end)
+        baseline = ledger_baseline(user, [category], start, end)
         ranges = rule_ranges(baseline, user)
         for rule_type, value in candidate_values(pattern):
             if not _in_range(ranges, rule_type, value) or rule_value_error(rule_type, value):

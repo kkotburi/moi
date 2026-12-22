@@ -421,6 +421,68 @@ class RulePreviewTests(APITestCase):
         self.assertIsNone(result['substitute'])
         self.assertEqual(result['saving'], 5000)
 
+    def several(self, *categories, **body):
+        body = {'categories': [c.id for c in categories], 'start': self.START, 'end': self.END, **body}
+        return self.client.post(self.URL, body, format='json')
+
+    def test_several_categories_share_one_goal(self):
+        """여러 카테고리: 지출을 합쳐 규칙 하나로 계산하고, 대체 비용은 결제 수 비율로 평균"""
+        self.spend(1, 5000)
+        self.spend(1, 3000, self.bus)
+        self.spend(2, 4000)
+        self.spend(2, 8000, self.bus)
+        res = self.several(self.cafe, self.bus)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertIsNone(res.data['category'])
+        self.assertEqual(res.data['category_label'], '카페·간식, 교통')
+        self.assertEqual((res.data['baseline']['base_cost'], res.data['baseline']['count']), (20000, 4))
+        self.assertFalse(res.data['ranges']['max_unit_price']['available'])  # 가격대가 달라 막음
+        self.assertEqual(res.data['ranges']['max_daily_amount']['max'], 11900)  # 합친 하루 최대 12,000원
+
+        # 하루 1회: 2건 × 평균 5,000 + 줄인 2건 × 평균 대체 비용 (카페 2건 × 500 ÷ 전체 4건 = 250)
+        result = self.several(self.cafe, self.bus, rule_type='max_count', rule_value=1).data['result']
+        self.assertEqual((result['expected_cost'], result['saving']), (10500, 9500))
+        self.assertEqual(result['substitute'],
+                         {'label': '집에서 타 먹는 커피·간식', 'unit_cost': 250, 'count': 2.0, 'cost': 500})
+        self.assertIn('1회 평균 250원', result['assumption'])
+        self.assertEqual(result['rule_text'], '카페·간식, 교통 하루 1회 이하')
+        # 하루 6,000원: 합계 8,000·12,000 → 12,000 + 줄인 8,000 ÷ 5,000 = 1.6건 × 250
+        result = self.several(self.cafe, self.bus, rule_type='max_daily_amount', rule_value=6000).data['result']
+        self.assertEqual(result['expected_cost'], 12400)
+        self.assertEqual(self.several(self.cafe, self.bus, rule_type='max_unit_price', rule_value=3000).status_code, 400)
+
+    def test_several_with_one_or_repeated_category_is_same_as_single(self):
+        self.every_day_two_coffees()
+        single = self.preview(rule_type='max_count', rule_value=1).data
+        self.assertEqual(self.several(self.cafe, self.cafe, rule_type='max_count', rule_value=1).data, single)
+
+    def test_several_categories_input_validation(self):
+        from ledger.models import Category
+        self.spend(1, 5000)
+        self.assertEqual(self.several().status_code, 400)  # 빈 목록
+        self.assertEqual(self.several(self.cafe, category=self.cafe.id).status_code, 400)  # 둘 다 보냄
+        self.assertEqual(self.client.post(self.URL, {'start': self.START, 'end': self.END}, format='json').status_code, 400)
+        quick = {'daily_count': '1.0', 'unit_price': 5000}
+        self.assertEqual(self.several(self.cafe, self.bus, quick=quick).status_code, 400)
+        # 고정비가 하나라도 섞이면 막음
+        telecom = Category.objects.create(code='telecom', name='통신')
+        ranges = self.several(self.cafe, telecom).data['ranges']
+        self.assertTrue(all(not r['available'] and '고정비' in r['reason'] for r in ranges.values()))
+
+    def test_several_categories_compare_with_matching_group(self):
+        """가계동향 묶음(외식·배달·카페)을 모두 고르면 비교하고, 일부만 고르면 비교하지 않음"""
+        from ledger.models import Category
+        from stats.models import HouseholdSpending
+        food = [Category.objects.create(code='eating_out', name='외식'), Category.objects.create(code='delivery', name='배달')]
+        HouseholdSpending.objects.create(year=2025, household_size=self.user.household_size or 1,
+                                         item_code='food_out', item_name='음식·숙박', monthly_amount=300000)
+        self.spend(1, 17000)
+        data = self.several(self.cafe, *food).data
+        self.assertEqual(data['category_label'], '카페·간식 외 2개')
+        self.assertTrue(data['comparison']['available'], data['comparison'])
+        self.assertEqual((data['comparison']['my_monthly'], data['comparison']['average']), (30000, 300000))
+        self.assertFalse(self.several(self.cafe, food[0]).data['comparison']['available'])
+
     def test_monthly_and_yearly_savings_are_rounded(self):
         from challenges.rules import rough
         self.assertEqual([rough(v) for v in (0, 1249, 1250, 67036, 1237350, -1250)],

@@ -10,7 +10,7 @@ export const joinChallenge = (id) => client.post(`/challenges/${id}/members/`)
 export const leaveChallenge = (id) => client.delete(`/challenges/${id}/members/`)
 export const likeChallenge = (id) => client.post(`/challenges/${id}/likes/`)
 export const unlikeChallenge = (id) => client.delete(`/challenges/${id}/likes/`)
-// 챌린지 규칙 시뮬레이션: { category, start, end, rule_type?, rule_value?, quick?: { daily_count, unit_price } }
+// 챌린지 규칙 시뮬레이션: { category | categories, start, end, rule_type?, rule_value?, quick?: { daily_count, unit_price } }
 export const previewRule = (data) => client.post('/challenges/rule-preview/', data)
 // 일일 기록 (성공 캘린더): 본인 기록만
 export const fetchChallengeLogs = (id, params) => client.get(`/challenges/${id}/logs/`, { params })
