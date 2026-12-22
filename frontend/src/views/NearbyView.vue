@@ -187,83 +187,87 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
     <li class="nav-item"><button class="nav-link" :class="{ active: isShop }" :aria-pressed="isShop" data-test="tab-shop" @click="change({ tab: 'shop' })">외식·서비스</button></li>
   </ul>
 
-  <div class="card mb-3"><div class="card-body steps">
-    <div class="step" role="group" aria-labelledby="step-where">
-      <div id="step-where" class="step-label"><span>1</span>어디서</div>
-      <div class="d-flex flex-wrap gap-2">
-        <template v-if="byLocation">
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-test="use-region" @click="here = null"><i class="bi bi-map me-1"></i>지역으로 찾기</button>
-          <select v-model.number="radius[cond.tab]" class="form-select form-select-sm w-auto" aria-label="반경" data-test="radius">
-            <option v-for="r in RADII" :key="r" :value="r">{{ r }}km 안</option>
+  <div class="card mb-3"><div class="card-body search-card">
+    <div class="steps">
+      <div class="step" role="group" aria-labelledby="step-where">
+        <div id="step-where" class="step-label"><span>1</span>어디서</div>
+        <div class="d-flex flex-wrap gap-2">
+          <template v-if="byLocation">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-test="use-region" @click="here = null"><i class="bi bi-map me-1"></i>지역으로 찾기</button>
+            <select v-model.number="radius[cond.tab]" class="form-select form-select-sm w-auto" aria-label="반경" data-test="radius">
+              <option v-for="r in RADII" :key="r" :value="r">{{ r }}km 안</option>
+            </select>
+          </template>
+          <button v-else-if="canLocate" type="button" class="btn btn-sm btn-outline-secondary" :disabled="locating" data-test="locate" @click="locate">
+            <i class="bi bi-crosshair me-1"></i>{{ locating ? '찾는 중' : '현재 위치' }}
+          </button>
+          <select v-if="!byLocation" :value="cond.sido" class="form-select form-select-sm w-auto" aria-label="시·도" data-test="sido"
+                  @change="change({ sido: $event.target.value, sigungu: '' })">
+            <option value="" disabled>시·도</option>
+            <option v-for="s in options.sido" :key="s" :value="s">{{ s }}</option>
           </select>
-        </template>
-        <button v-else-if="canLocate" type="button" class="btn btn-sm btn-outline-secondary" :disabled="locating" data-test="locate" @click="locate">
-          <i class="bi bi-crosshair me-1"></i>{{ locating ? '찾는 중' : '현재 위치' }}
-        </button>
-        <select v-if="!byLocation" :value="cond.sido" class="form-select form-select-sm w-auto" aria-label="시·도" data-test="sido"
-                @change="change({ sido: $event.target.value, sigungu: '' })">
-          <option value="" disabled>시·도</option>
-          <option v-for="s in options.sido" :key="s" :value="s">{{ s }}</option>
-        </select>
-        <select v-if="!byLocation" :value="cond.sigungu" class="form-select form-select-sm w-auto" aria-label="시·군·구" data-test="sigungu"
-                :disabled="!cond.sido" @change="change({ sigungu: $event.target.value })">
-          <option value="" disabled>시·군·구</option>
-          <option v-for="s in sigunguOptions" :key="s" :value="s">{{ s }}</option>
-        </select>
-      </div>
-      <p v-if="locationError && canLocate" class="small text-danger step-more mb-0" role="alert" data-test="location-error">{{ locationError }}</p>
-    </div>
-
-    <div class="step" role="group" aria-labelledby="step-what">
-      <div id="step-what" class="step-label"><span>2</span>무엇을</div>
-      <div class="d-flex flex-wrap gap-2">
-        <select v-if="isShop" :value="cond.business_type" class="form-select form-select-sm w-auto" aria-label="업종" data-test="business-type"
-                @change="change({ business_type: $event.target.value, q: '' })">
-          <option value="" disabled>업종</option>
-          <option v-for="t in options.business_type" :key="t" :value="t">{{ t }}</option>
-        </select>
-        <form v-if="isShop" class="d-flex gap-2" @submit.prevent="change({ q: menuKeyword.trim() })">
-          <input v-model="menuKeyword" class="form-control form-control-sm" maxlength="50" placeholder="메뉴 (예: 김치찌개)" aria-label="메뉴" data-test="menu" />
-          <button class="btn btn-sm btn-outline-secondary text-nowrap">비교</button>
-        </form>
-        <form v-else class="d-flex gap-2" @submit.prevent="searchProducts">
-          <input v-model="productKeyword" class="form-control form-control-sm" placeholder="상품 검색 (예: 라면)" aria-label="상품" data-test="product" />
-          <button class="btn btn-sm btn-outline-secondary text-nowrap">검색</button>
-        </form>
-      </div>
-      <div class="step-more">
-        <div v-if="isShop && menus.length" data-test="menu-options">
-          <p class="small text-secondary mb-2">{{ placeName }}에서 고를 수 있는 메뉴</p>
-          <div class="d-flex flex-wrap gap-2">
-            <button v-for="m in menus" :key="m.name" type="button" class="btn btn-sm" :class="m.name === cond.q ? 'btn-moi' : 'btn-outline-secondary'"
-                    @click="change({ q: m.name })">{{ m.name }} <span class="small">{{ m.shop_count }}곳</span></button>
-          </div>
+          <select v-if="!byLocation" :value="cond.sigungu" class="form-select form-select-sm w-auto" aria-label="시·군·구" data-test="sigungu"
+                  :disabled="!cond.sido" @change="change({ sigungu: $event.target.value })">
+            <option value="" disabled>시·군·구</option>
+            <option v-for="s in sigunguOptions" :key="s" :value="s">{{ s }}</option>
+          </select>
         </div>
-        <template v-if="!isShop">
-          <p v-if="productLoader.error.value" class="small text-danger mb-0">{{ productLoader.error.value }}</p>
-          <p v-else-if="products && !products.length" class="small text-secondary mb-0">찾는 상품이 없어요. 다른 말로 검색해 보세요.</p>
-          <div v-else-if="products" class="list-group product-list" data-test="products">
-            <button v-for="p in products" :key="p.id" type="button" class="list-group-item list-group-item-action" @click="pickProduct(p)">
-              {{ p.name }} <span class="small text-secondary">{{ p.kind_name }}</span>
-            </button>
+        <p v-if="locationError && canLocate" class="small text-danger step-more mb-0" role="alert" data-test="location-error">{{ locationError }}</p>
+      </div>
+
+      <div class="step" role="group" aria-labelledby="step-what">
+        <div id="step-what" class="step-label"><span>2</span>무엇을</div>
+        <div class="d-flex flex-wrap gap-2">
+          <select v-if="isShop" :value="cond.business_type" class="form-select form-select-sm w-auto" aria-label="업종" data-test="business-type"
+                  @change="change({ business_type: $event.target.value, q: '' })">
+            <option value="" disabled>업종</option>
+            <option v-for="t in options.business_type" :key="t" :value="t">{{ t }}</option>
+          </select>
+          <form v-if="isShop" id="nearby-search" @submit.prevent="change({ q: menuKeyword.trim() })">
+            <input v-model="menuKeyword" class="form-control form-control-sm" maxlength="50" placeholder="메뉴 (예: 김치찌개)" aria-label="메뉴" data-test="menu" />
+          </form>
+          <form v-else id="nearby-search" @submit.prevent="searchProducts">
+            <input v-model="productKeyword" class="form-control form-control-sm" placeholder="상품 검색 (예: 라면)" aria-label="상품" data-test="product" />
+          </form>
+        </div>
+        <div class="step-more">
+          <div v-if="isShop && menus.length" data-test="menu-options">
+            <p class="small text-secondary mb-2">{{ placeName }}에서 고를 수 있는 메뉴</p>
+            <div class="d-flex flex-wrap gap-2">
+              <button v-for="m in menus" :key="m.name" type="button" class="btn btn-sm" :class="m.name === cond.q ? 'btn-moi' : 'btn-outline-secondary'"
+                      @click="change({ q: m.name })">{{ m.name }} <span class="small">{{ m.shop_count }}곳</span></button>
+            </div>
           </div>
-        </template>
+          <template v-if="!isShop">
+            <p v-if="productLoader.error.value" class="small text-danger mb-0">{{ productLoader.error.value }}</p>
+            <p v-else-if="products && !products.length" class="small text-secondary mb-0">찾는 상품이 없어요. 다른 말로 검색해 보세요.</p>
+            <div v-else-if="products" class="list-group product-list" data-test="products">
+              <button v-for="p in products" :key="p.id" type="button" class="list-group-item list-group-item-action" @click="pickProduct(p)">
+                {{ p.name }} <span class="small text-secondary">{{ p.kind_name }}</span>
+              </button>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div class="step" role="group" aria-labelledby="step-option">
+        <div id="step-option" class="step-label"><span>3</span>더 고르기</div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <div class="input-group input-group-sm w-auto">
+            <span class="input-group-text">내가 산 가격</span>
+            <input v-model.lazy.number="myPrice" type="number" min="1" step="1" class="form-control my-price" aria-label="내가 산 가격 (안 써도 돼요)" aria-describedby="my-price-hint" data-test="my-price" />
+            <span class="input-group-text">원</span>
+          </div>
+          <select v-if="byLocation" v-model="mode" class="form-select form-select-sm w-auto" aria-label="정렬" data-test="mode">
+            <option v-for="m in MODES" :key="m.value" :value="m.value">{{ m.label }}</option>
+          </select>
+          <span id="my-price-hint" class="small text-secondary">안 써도 돼요. 산 가격을 쓰면 더 싼 곳만 보여 줘요.</span>
+        </div>
       </div>
     </div>
-
-    <div class="step" role="group" aria-labelledby="step-option">
-      <div id="step-option" class="step-label"><span>3</span>더 고르기</div>
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <div class="input-group input-group-sm w-auto">
-          <span class="input-group-text">내가 산 가격</span>
-          <input v-model.lazy.number="myPrice" type="number" min="1" step="1" class="form-control my-price" aria-label="내가 산 가격 (안 써도 돼요)" aria-describedby="my-price-hint" data-test="my-price" />
-          <span class="input-group-text">원</span>
-        </div>
-        <select v-if="byLocation" v-model="mode" class="form-select form-select-sm w-auto" aria-label="정렬" data-test="mode">
-          <option v-for="m in MODES" :key="m.value" :value="m.value">{{ m.label }}</option>
-        </select>
-        <span id="my-price-hint" class="small text-secondary">안 써도 돼요. 산 가격을 쓰면 더 싼 곳만 보여 줘요.</span>
-      </div>
+    <!-- 입력칸의 form 과 이어져 있어 Enter 로도 검색됨 -->
+    <div class="search-side">
+      <button type="submit" form="nearby-search" class="btn btn-moi search-button" data-test="search"><i class="bi bi-search me-2"></i>검색</button>
     </div>
   </div></div>
 
@@ -325,7 +329,10 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
 
 <style scoped>
 .my-price { width: 90px; }
-.steps { display: grid; gap: 1rem; }
+.search-card { display: flex; gap: 1.25rem; }
+.search-side { display: flex; align-items: center; padding-left: 1.25rem; border-left: 1px solid var(--bs-border-color); }
+.search-button { min-width: 7.5rem; padding: 0.9rem 1.25rem; font-weight: 600; white-space: nowrap; }
+.steps { display: grid; gap: 1rem; flex: 1; min-width: 0; align-content: start; }
 .step { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.5rem; align-items: start; }
 .step-label { font-weight: 600; font-size: 0.875rem; line-height: 2rem; white-space: nowrap; }
 .step-label span {
@@ -335,6 +342,9 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
 .step-more { grid-column: 2; }
 .step-more:empty { display: none; }
 @media (max-width: 575.98px) { /* 휴대폰: 지도가 너무 아래로 밀리지 않게 줄이고, 메뉴·상품 목록은 넓게 */
+  .search-card { flex-direction: column; gap: 0.9rem; }
+  .search-side { padding-left: 0; border-left: 0; }
+  .search-button { width: 100%; padding: 0.6rem; }
   .steps { gap: 0.6rem; }
   .step { grid-template-columns: 4.7rem minmax(0, 1fr); gap: 0.35rem; }
   .step-label { font-size: 0.8rem; }

@@ -77,6 +77,23 @@ it('상품을 검색해서 고름', async () => {
   expect(api.fetchProductOffers).toHaveBeenLastCalledWith({ ...GUMI, product: '9' })
 })
 
+it('오른쪽 검색 버튼이 생필품·외식 입력칸을 모두 검색함', async () => {
+  api.fetchProducts.mockResolvedValue({ data: { results: [] } })
+  route.query = GUMI
+  const w = mount(NearbyView, { attachTo: document.body }) // 버튼이 form 밖에 있어 문서에 붙여야 이어짐
+  await flushPromises()
+  await w.get('[data-test=product]').setValue('라면')
+  await w.get('[data-test=search]').trigger('click')
+  await flushPromises()
+  expect(api.fetchProducts).toHaveBeenLastCalledWith({ search: '라면' })
+  await w.get('[data-test=tab-shop]').trigger('click')
+  await w.get('[data-test=business-type]').setValue('한식')
+  await w.get('[data-test=menu]').setValue('비빔밥')
+  await w.get('[data-test=search]').trigger('click')
+  await flushPromises()
+  expect(api.fetchShopOffers).toHaveBeenLastCalledWith({ ...GUMI, business_type: '한식', q: '비빔밥' })
+})
+
 it('외식·서비스는 지역에 있는 메뉴를 눌러 비교하고, 참가격 안내는 하지 않음', async () => {
   const w = await render({ ...GUMI, tab: 'shop', business_type: '한식' })
   expect(api.fetchShopOffers).not.toHaveBeenCalled()
