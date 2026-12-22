@@ -78,7 +78,7 @@ describe('성공 캘린더', () => {
     expect(w.get('#log-value').element.value).toBe('0')
   })
 
-  it('입력 칸은 처음부터 보이고 오늘이 골라져 있음. 기록하기를 누르면 오늘로 돌아옴', async () => {
+  it('입력 칸은 처음부터 보이고 오늘이 골라져 있음. 날짜를 누르면 그 날짜로 바뀜', async () => {
     api.fetchChallengeLogs.mockResolvedValue(logs([{ date: '2026-12-16', value: 3000, success: true }]))
     const w = await renderCalendar()
     const label = () => w.get('label[for=log-value]').text()
@@ -86,8 +86,8 @@ describe('성공 캘린더', () => {
     await day(w, '2026-12-16').trigger('click')
     expect(label()).toContain('2026-12-16')
     expect(w.get('#log-value').element.value).toBe('3000')
-    expect(w.get('[data-test=record]').text()).toBe('기록하기')
-    await w.get('[data-test=record]').trigger('click')
+    expect(w.find('[data-test=record]').exists()).toBe(false) // 기록하기 버튼 자리에 입력 칸이 있음
+    await day(w, '2026-12-19').trigger('click')
     expect(label()).toContain('2026-12-19')
   })
 
