@@ -9,7 +9,7 @@ vi.mock('@/api/challenges', () => ({
   fetchRecommendations: vi.fn().mockResolvedValue({ data: [{
     id: 1, title: '카페 주 3회', what: '카페', category_name: '카페·간식', status: 'ongoing', start_on: '2026-12-01', end_on: '2026-12-14',
     duration_days: 14, target_amount: null, target_text: '', member_count: 1, max_members: null, like_count: 0, post_count: 0,
-    is_recruiting: true, is_member: false, reason: "'코스 짜는 고양이' 유형에 추천하는 카페·간식 챌린지예요.",
+    is_recruiting: true, is_member: false, reason: "'특별한 하루 예약하는 고양이' 유형에 추천하는 카페·간식 챌린지예요.",
   }] }),
 }))
 
@@ -20,7 +20,7 @@ describe('추천 챌린지', () => {
     const w = mount(ChallengeListView, { global: { stubs: { RouterLink: RouterLinkStub, PageHeader: true } } })
     await flushPromises()
     expect(w.get('[data-test=recommended]').text()).toBe('나에게 맞는 추천 챌린지')
-    expect(w.get('[data-test=recommend-reason]').text()).toContain('코스 짜는 고양이')
-    expect(w.text().split('코스 짜는 고양이').length).toBe(2)
+    expect(w.get('[data-test=recommend-reason]').text()).toContain('특별한 하루 예약하는 고양이')
+    expect(w.text().split('특별한 하루 예약하는 고양이').length).toBe(2)
   })
 })

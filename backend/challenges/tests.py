@@ -1281,7 +1281,7 @@ class MbtiRecommendTests(APITestCase):
         today = timezone.localdate()
         Expense.objects.create(user=self.user, category=self.cats['transport'], title='버스', amount=9000, spent_on=today)
         Expense.objects.create(user=self.user, category=self.cats['cafe'], title='커피', amount=5000, spent_on=today)
-        self.type = SpendingType.objects.create(code='PEX', name='코스 짜는 고양이')
+        self.type = SpendingType.objects.create(code='PEX', name='특별한 하루 예약하는 고양이')
         self.client.force_authenticate(self.user)
 
     def rows(self):
@@ -1300,8 +1300,8 @@ class MbtiRecommendTests(APITestCase):
         rows = self.rows()
         # 카페: 가계부 + PEX 둘 다 → 맨 앞, 그다음 가계부(교통)·MBTI(외식) 번갈아
         self.assertEqual([t for t, _ in rows], ['cafe', 'transport', 'eating_out'])
-        self.assertIn("'코스 짜는 고양이' 유형에 맞는", rows[0][1])
-        self.assertEqual(rows[2][1], "'코스 짜는 고양이' 유형에 추천하는 외식 챌린지예요.")
+        self.assertIn("'특별한 하루 예약하는 고양이' 유형에 맞는", rows[0][1])
+        self.assertEqual(rows[2][1], "'특별한 하루 예약하는 고양이' 유형에 추천하는 외식 챌린지예요.")
 
 
 class PostImageTests(APITestCase):

@@ -69,7 +69,7 @@ Table ledger_expense [note: '가계부 지출. 미래 날짜는 예정 지출'] 
 Table surveys_spendingtype [note: '소비 MBTI 유형 (fixture 8개)'] {
   id bigint [pk, increment]
   code varchar(10) [not null, unique, note: '예: PVX']
-  name varchar(30) [not null, note: '예: 지도 그리는 부엉이']
+  name varchar(30) [not null, note: '예: 최저가 코스 짜는 부엉이']
   summary varchar(200) [not null, default: '']
   description text [not null, default: '']
 }
