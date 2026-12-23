@@ -5,6 +5,47 @@
 > **데이터는 설계 문서의 '추천 조합'을 전제로 만들었습니다.** 키를 `backend/.env`에 넣고 `collect_data`를 실행하면 DB가 채워집니다.
 > 참가격 생필품 가격 · 착한가격업소 · 한국은행 소비자물가지수 · KOSIS 가계동향조사 ([데이터 넣기](#데이터-넣기))
 
+**서비스 주소:** https://earlybird-moi.duckdns.org (AWS EC2, HTTPS)
+
+## 팀원과 업무 분담
+
+SSAFY 16기 Python 트랙 구미 2반 **EarlyBird**
+
+<!-- 초안: 기획 문서의 역할표와 커밋 기록으로 정리함. 제출 전에 두 사람이 확인 -->
+
+| 이름 | 역할 | 맡은 일 |
+|---|---|---|
+| 이혜영 | 팀장·PM, 백엔드 | 규칙 시뮬레이션과 절약 방법 비교, 규칙 챌린지와 성공 캘린더, AI 챌린지 추천 Agent, 착한가격업소·참가격·가계동향 데이터, 주변 절약 판매처, 자동 로그아웃, 화면 디자인 교체, AWS 배포 |
+| 최준혁 | 프론트엔드 리드, 백엔드 | 프로젝트 초기 구성, Vue 화면과 사용자 경험, 회원·프로필, 가계부·고정비, 소비 MBTI 8유형과 간이 검사, 챌린지 게시판·사진·추천, 생필품 가격 그래프, 착한가격업소 좌표, 접근 권한 점검 |
+
+기능마다 주로 맡은 사람을 적었고, 화면과 테스트는 함께 고쳤습니다.
+
+## 목표와 구현 정도
+
+**목표:** 소비를 기록하는 데서 끝나지 않고, 습관을 바꾸면 얼마를 아끼는지 금액으로 보여 준 뒤 바로 챌린지로 이어 줍니다. 대상은 대학생·취업 준비생, 사회초년생, 자취생과 1인 가구입니다.
+
+```
+가계부 기록 → 소비 분석·소비 MBTI → 시뮬레이션(절약액) → 챌린지 참여 → 성공 캘린더·게시판 → 다시 기록
+```
+
+자율 주제라 명세의 '도서'를 **챌린지**(추천·커뮤니티)와 **착한가격업소·생필품**(데이터)으로 바꿔 적용했습니다.
+
+| 번호 | 요구사항 | 구현 | 상태 |
+|---|---|---|:---:|
+| F1301 | 추천 | 규칙 기반 챌린지 추천, AI 챌린지 추천, 더 싼 상품과 주변 판매처 추천 | 완료 |
+| F1302 | API 활용 | 참가격, 한국은행 ECOS, KOSIS, 생성형 AI(GMS), 카카오맵 | 완료 |
+| F1303 | 커뮤니티 | 챌린지 게시판(사진 10장), 댓글, 좋아요, 팔로우, 예시 fixture | 완료 |
+| F1304 | RESTful 원칙 | 자원 중심 주소, HTTP 메서드와 상태 코드 구분 | 완료 |
+| F1305 | 배포 (선택) | AWS EC2 한 대, Nginx, HTTPS | 완료 |
+| NF1301 | Git 활용 | 브랜치·커밋 원칙과 브랜치별 용도 정리, PR로 병합 | 커밋 화면 캡처 필요 |
+| NF1302 | API Key 관리 | 키는 서버 `.env`에만 두고 저장소에서 제외 | 완료 |
+| NF1303 | 데이터 500건 이상 | 실제 착한가격업소 12,934곳을 fixture로 제공 | 완료 |
+| NF1304 | 페이지 5개 이상 | 화면 20개 | 완료 |
+
+- 자동 테스트는 백엔드 205개, 화면 197개가 모두 통과했습니다 (2026-12-23).
+- **한계:** 절약액은 규칙을 매일 지킨다고 가정한 추정값입니다. 가격은 조사일·기준일의 값이라 지금과 다를 수 있습니다. 참가격 판매점은 좌표가 있는 곳이 적어 현재 위치로 찾으면 결과가 적습니다.
+- 요구사항 전체 목록은 [기능명세서](docs/명세서_v3/기능명세서_v3.md)에 있습니다.
+
 ## Git 협업 규칙 (NF1301)
 
 13회차 과제 명세의 **1. 필수 요구사항 1) Git 활용**(6–7쪽)을 따른다. 아래 규칙은 현재 GitHub 기본 브랜치인 `develop`을 기준으로 작성한 **팀 합의안**이다. 합의 후 이 문서에 합의일과 변경된 규칙을 기록한다. AI 도구에도 같은 규칙을 적용한다. [AGENTS.md](AGENTS.md)
@@ -94,6 +135,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `chore/deploy-aws-ec2` | `origin/develop` | AWS EC2 한 대 배포용 Nginx·systemd 설정과 설치·업데이트·백업·화면 업로드 스크립트, 배포 안내 문서 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Achore%2Fdeploy-aws-ec2) |
 | `feat/prices-shop-coordinates` | `origin/develop` | 착한가격업소 fixture에 위도·경도 추가(상가정보 공공데이터), 외식·서비스도 현재 위치·지도로 찾기, 지역으로 찾을 때도 지도 표시, 검색 버튼을 카드 오른쪽으로 분리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-shop-coordinates) |
 | `docs/prices-coords-source` | `origin/develop` | 매장 좌표에 쓴 상가(상권)정보를 화면 하단 데이터 출처, README, 데이터 정의서에 표기 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fprices-coords-source) |
+| `docs/readme-submission` | `origin/develop` | README에 제출 필수 항목(팀·업무 분담, 구현 정도, 추천 알고리즘, AI 활용, 회고)과 ERD 추가, v3 설계 문서를 현재 코드에 맞춤 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Freadme-submission) |
 | `fix/accounts-password-token` | `origin/develop` | 비밀번호를 바꾸면 예전 로그인 토큰을 지워 다른 기기를 로그아웃시키고 바꾼 기기는 새 토큰으로 이어 쓰기, 비밀번호 변경 시도 횟수 제한 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Faccounts-password-token) |
 | `refactor/frontend-design-polish` | `origin/develop` | 화면 디자인 교체: 대표색 PANTONE 14-4812 Aqua Splash(#85ced1), 사진 첫 화면과 새 홈 구성, 큰 제목·검은 윗줄 구역, 가운데 메뉴, 지출 기록 바로가기, 막대·배지 색 정리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-design-polish) |
 | `style/frontend-ui-feedback` | `origin/develop` | 화면 의견 반영: 입력 검사 알림 빨간 테두리, 기록 입력 칸을 달성 현황 카드로 이동, 게시판 거르기를 글 목록 위로, 노란 하트, 기본 프로필 실루엣, 생필품 시세 카드 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Astyle%2Ffrontend-ui-feedback) |
@@ -199,6 +241,52 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **챌린지 AI 판단**: 모임 글을 쓰거나 내용을 고치면 AI가 챌린지와 관련 있는지 판단해 `관련도 높음`·`관련도 낮음` 배지와 이유를 붙입니다. 글은 막지 않고 표시만 하며(12/19 회의), 게시판 필터로 거를 수 있습니다. AI 서버를 쓸 수 없을 때는 `판단 보류`로 올립니다. 관련도 낮은 글을 400으로 막으려면 `backend/.env`에서 `CHALLENGE_POST_BLOCK_UNRELATED=True`.
 - **챌린지 추천**: 최근 30일에 많이 쓴 카테고리와 내 소비 MBTI 유형에 맞는 카테고리(`MBTI_CATEGORY_CODES`, 유형 설명의 '추천 챌린지'를 따름)의 모집 중 챌린지를 하나씩 번갈아 고르고, 둘이 겹치는 카테고리를 먼저 고릅니다 → 부족하면 인기 챌린지. 항목마다 이유(`reason`)를 붙여 홈·소비 MBTI·챌린지 목록의 카드 아래에 보여 줍니다. (`challenges/services.py`의 `recommend`)
 
+## 추천 알고리즘
+
+추천은 네 가지이고, 순위와 금액은 모두 서버가 계산합니다.
+
+| 추천 | 쓰는 데이터 | 방법 | 코드 |
+|---|---|---|---|
+| 챌린지 (기본) | 최근 30일 가계부, 소비 MBTI, 참여 인원·좋아요 | 아래 순서 | `challenges/services.py` |
+| 챌린지 (AI) | 가계부 소비 패턴, 게시판 글, 공공 가격 | 서버가 만든 규칙 후보에서 AI가 1~3개 고르기 | `coach/recommend.py` |
+| 더 싼 상품 | 참가격 | 같은 품목·단위에서 단위가격이 더 낮은 상품 | `prices/services.py` |
+| 주변 판매처 | 참가격 매장, 착한가격업소, 거리 | 가격과 거리를 합친 점수 | `prices/nearby.py` |
+
+**챌린지 기본 추천**
+
+1. 최근 30일에 많이 쓴 카테고리 3개와, 소비 MBTI 유형에 맞는 카테고리를 구합니다.
+2. 두 쪽이 겹치는 카테고리를 맨 앞에 두고, 나머지는 가계부와 MBTI를 번갈아 놓습니다.
+3. 카테고리마다 지금 참여할 수 있는 챌린지를 참여 인원, 좋아요 순으로 하나씩 돌아가며 고릅니다. 이미 참여 중인 챌린지는 뺍니다.
+4. 모자라면 인기 챌린지로 채우고, 카드마다 추천 이유를 붙입니다.
+
+한 카테고리로 쏠리지 않게 번갈아 고르며, 가계부 기록이나 MBTI가 없는 사용자도 인기 챌린지를 볼 수 있습니다.
+
+**주변 판매처의 균형 점수**
+
+```
+가격 점수 = max(0, 1 - (가격 / 후보 최저가 - 1) / 0.5)    # 최저가보다 50% 이상 비싸면 0
+거리 점수 = 1 - 거리 / 반경
+균형 점수 = 가격 점수 × 0.6 + 거리 점수 × 0.4
+```
+
+AI 추천의 동작은 바로 아래 절에 있습니다.
+
+## 생성형 AI를 활용한 부분
+
+**서비스 안에서** (SSAFY GMS, 기본 모델 `gpt-5.4-nano`, 임베딩 `text-embedding-3-small`)
+
+| 기능 | AI가 하는 일 | 서버가 막아 주는 것 | 프롬프트 위치 |
+|---|---|---|---|
+| 가계부 소비 MBTI | 유형을 고르고 이유 쓰기 | 뚜렷한 축은 서버가 먼저 정하고, 등록된 8유형이 아니면 버림 | `ai-proxy/main.py`의 `/mbti` |
+| 게시글 관련도 | 글이 챌린지와 관련 있는지 판단 | 글을 막지 않고 배지로만 표시 | `ai-proxy/main.py`의 `/relevance` |
+| 챌린지 추천 Agent | 후보에서 1~3개 고르고 이유와 팁 쓰기, 필요한 도구 고르기 | 후보에 없는 규칙과 금액은 버리고, 실패하면 규칙 기반 결과로 대신함 | `backend/coach/recommend.py`의 `SYSTEM_PROMPT` |
+| 의미 검색 (RAG) | 게시판 글을 벡터로 바꾸기 | 비공개 글과 혼자 하기 글은 검색하지 않음 | 프롬프트 없음 (`backend/coach/rag.py`) |
+
+- 가계부는 집계값만 보내고 메모와 아이디는 보내지 않습니다. 게시글 기능은 글의 제목과 본문을 보내지만 사진은 보내지 않습니다. 사용자마다 하루 호출 횟수도 제한합니다.
+- **관통 프로젝트 모듈 적용:** PJT07에서 배운 AI Proxy를 `ai-proxy/`(FastAPI)로 만들어 키를 분리했습니다.
+
+**개발 과정에서:** 코드 작성, 점검, 테스트, 문서 정리에 Claude Code를 썼습니다. 함께 만든 커밋에는 `Co-Authored-By`를 남겼고, AI 도구가 따를 규칙은 [AGENTS.md](AGENTS.md)에 정했습니다.
+
 ## AI 챌린지 추천 (RAG + Agent)
 
 서버가 가계부로 **소비 패턴과 챌린지 규칙 후보(예상 절약액 포함)를 먼저 계산**하고, AI는 후보 중 1~3개를 골라 이유와 실천 팁을 씁니다. 필요하면 AI가 **보조 도구를 스스로 골라(Agent)** 부르고, Django가 DB에서 찾아 준 값만 **근거로(RAG)** 씁니다. (`coach/recommend.py`)
@@ -220,6 +308,46 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 - **안전장치:** 도구는 로그인한 본인 데이터만 읽고(AI가 사용자를 고를 수 없음), 데이터를 바꾸는 도구는 없습니다. 금액은 서버 계산값으로 보여 주고, AI가 후보에 없는 규칙이나 금액을 쓰면 버립니다. AI를 쓸 수 없으면 규칙 기반 순위로 대신 추천합니다. 게시판 글 안의 지시는 따르지 않게 했습니다.
 - **비용 제한:** 사용자당 하루 30번(`COACH_THROTTLE_RATE`), 한 번에 도구 단계 3번까지 (도구 결과는 2,500자, 규칙 후보는 5,000자까지만 AI에 보냄).
 - 대화형 'AI 소비 코치'(`/coach`)는 12/21에 없앴습니다. 앱 이름과 설정 이름(`coach`, `COACH_*`)은 그대로 둡니다.
+
+## 데이터베이스 모델링 (ERD)
+
+테이블은 27개이고, 아래는 테이블 사이의 관계입니다. 좋아요·댓글·게시글·기록은 모두 회원(`accounts_user`)과도 연결되지만 선을 생략했습니다.
+
+```mermaid
+erDiagram
+    accounts_user ||--o{ accounts_user_followings : "팔로우"
+    surveys_spendingtype |o--o{ accounts_user : "최근 유형"
+    accounts_user ||--o{ ledger_expense : "기록"
+    ledger_category ||--o{ ledger_expense : "분류"
+    surveys_surveyaxis ||--o{ surveys_surveyquestion : "문항"
+    accounts_user ||--o{ surveys_surveyresult : "판정"
+    surveys_spendingtype ||--o{ surveys_surveyresult : "결과"
+
+    accounts_user ||--o{ challenges_challenge : "개설"
+    ledger_category |o--o{ challenges_challenge : "분류"
+    challenges_challenge ||--o{ challenges_membership : "참여"
+    accounts_user ||--o{ challenges_membership : "참여"
+    challenges_challenge ||--o{ challenges_challenge_like_users : "좋아요"
+    challenges_challenge ||--o{ challenges_challengepost : "게시글"
+    challenges_challengepost ||--o{ challenges_challengepost_like_users : "좋아요"
+    challenges_challengepost ||--o{ challenges_challengepostimage : "사진"
+    challenges_challengepost ||--o{ challenges_challengecomment : "댓글"
+    challenges_challenge ||--o{ challenges_challengelog : "기록"
+    accounts_user ||--o{ coach_agentrun : "실행"
+    challenges_challengepost |o..o| coach_embedding : "다형 참조"
+
+    prices_kind ||--o{ prices_product : "분류"
+    prices_product ||--o{ prices_pricesummary : "요약"
+    prices_product ||--o{ prices_storeproductprice : "판매점별 가격"
+    prices_store ||--o{ prices_storeproductprice : "조사 가격"
+    prices_goodpriceshop ||--o{ prices_shopmenu : "메뉴"
+
+    stats_householdspending
+    stats_priceindex
+```
+
+- 가격(`prices_*`)과 통계(`stats_*`)는 공공 데이터라 회원 테이블과 연결하지 않습니다. 점선은 외래키가 아닌 참조입니다.
+- 컬럼까지 나온 영역별 ERD는 [ERD_v3.md](docs/명세서_v3/ERD_v3.md), dbdiagram.io용 코드는 [ERD_v3.dbml](docs/명세서_v3/ERD_v3.dbml), 컬럼 설명과 코드값은 [데이터 정의서](docs/명세서_v3/데이터_정의서_v3.md)에 있습니다.
 
 ## API (모두 `/api/v1/`로 시작, `Authorization: Token <키>`)
 
@@ -417,6 +545,37 @@ AWS EC2 한 대에 올리는 순서와 설정 파일은 [deploy/README.md](deplo
 - AI 프록시는 외부에 열지 말고 백엔드 서버 안에서만(`127.0.0.1`) 접근하게 둡니다.
 - 주변 절약 판매처 요청 주소에는 사용자 위치(`lat`, `lng`)와 내가 낸 금액(`my_price`)이 붙습니다. 개발 서버 로그에서는 가려지지만, 배포할 때는 웹 서버·앱 서버 접속 로그에서도 `/api/v1/nearby/`와 `/api/v1/saving-tips/`(금액만)의 쿼리를 빼야 합니다(예: Nginx `log_format`에서 `$request` 대신 `$request_method $uri`, gunicorn `--access-logformat`에서 `%(q)s`를 뺌).
 - 발표·배포 전 샘플 데이터는 `python manage.py load_sample --clear`로 지웁니다. 시연용 샘플 계정은 남기고 가격·통계 예시만 지우려면 `collect_data`로 실제 데이터를 받은 뒤 `load_sample --clear-data`를 씁니다.
+
+## 개발하며 배운 것
+
+<!-- 초안: 기획 문서의 회고와 커밋 기록으로 정리함. 제출 전에 두 사람이 자기 경험으로 고치기 -->
+
+### 단계별로 한 일
+
+| 단계 | 한 일 | 배운 것 |
+|---|---|---|
+| 기획·설계 (12회차) | 기획서, ERD, 화면 설계 ([12-pjt](https://lab.ssafy.com/hylee_12/12-pjt)) | 요구사항을 화면, 데이터 모델, API로 잇는 방법 |
+| 기본 기능 | 회원, 가계부, 챌린지, 게시판, AI 연결 | 브라우저에 보이는 환경변수와 서버에만 둘 키의 차이 |
+| 데이터 수집 | 참가격, 착한가격업소, 물가지수, 가계동향 | 출처, 기준일, 제외 기준을 남겨야 다시 만들 수 있다는 점 |
+| 유저테스트 반영 (12/19 회의) | 시뮬레이션 통합, 간이 검사 15문항, 관련도 배지, 고정비 선택 | 기능을 더하는 것보다 합치고 줄이는 편이 쓰기 쉬울 때가 있다는 점 |
+| 배포 | EC2, Nginx, HTTPS | 앱 코드뿐 아니라 웹 서버 로그에서도 개인정보를 지켜야 한다는 점 |
+
+### 어려웠던 점과 해결
+
+| 문제 | 원인 | 해결 |
+|---|---|---|
+| 거의 같은 가계부인데 AI 소비 유형이 바뀜 | 애매한 축까지 모두 AI가 골랐음 | 뚜렷한 축은 서버가 정하고, 애매한 축은 지난 결과를 유지 |
+| 하루 결제 횟수를 줄였을 때 절약액이 크게 나옴 | 전체 평균 금액을 써서, 줄지 않는 날의 비싼 결제까지 섞임 | 줄인 날의 평균 금액과 실제로 줄어든 결제 수로 계산 |
+| 가계동향조사에서 저장할 데이터가 없음 | 고른 통계표에 가구원 수 구분이 없었음 | 가구원수별 통계표(`DT_1L9U105`)로 교체 |
+| 착한가격업소를 거리로 찾을 수 없음 | 원본에 좌표가 없음 | 상가(상권)정보의 주소와 맞춰 12,934곳 중 12,837곳의 좌표를 만듦 |
+| 위치와 금액이 웹 서버 로그에 남을 수 있음 | HTTPS로 넘기는 설정 블록에 로그 보호가 없었음 | 인증서 발급 스크립트가 같은 로그 설정을 함께 넣게 함 |
+
+### 느낀 점
+
+분석 결과만 보여 주는 것보다 바로 실행할 방법과 챌린지를 함께 줘야 행동으로 이어진다고 느꼈습니다. AI에 모든 결정을 맡기지 않고, 서버가 계산한 근거를 쉬운 말로 전하게 하는 편이 더 믿을 만했습니다.
+
+- **이혜영:** (작성 필요)
+- **최준혁:** (작성 필요)
 
 ## 추후 (기능 목록의 [추후])
 

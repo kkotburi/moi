@@ -1,9 +1,9 @@
 # 모이(moi) ERD
 
-`데이터_정의서_v3.md` 기준이다. 컬럼의 길이, 기본값, 코드값은 데이터 정의서를 따른다.
+`데이터_정의서_v3.md` 기준이다(2026-12-23 현재 코드에 맞춰 갱신). 컬럼의 길이, 기본값, 코드값은 데이터 정의서를 따른다.
 
-- 테이블은 26개다: 기존 24개(M:N 연결 테이블 3개 포함)와 F1334 신규 2개(`prices_store`, `prices_storeproductprice`).
-- F1334 변경: `prices_goodpriceshop`에 `latitude`, `longitude`를 추가한다.
+- 테이블은 27개다: M:N 연결 테이블 3개, F1334로 만든 2개(`prices_store`, `prices_storeproductprice`), 12/22에 추가한 게시글 사진 `challenges_challengepostimage`를 포함한다.
+- F1334 변경: `prices_goodpriceshop`에 `latitude`, `longitude`를 추가했다.
 - `accounts_user`의 Django 기본 컬럼과 Django 기본 테이블(권한, 세션, 토큰)은 생략했다.
 - 같은 내용의 dbdiagram.io용 코드는 `ERD_v3.dbml`에 있다.
 - 표기: PK 기본키, FK 외래키, UK 고유. 같은 테이블에서 "UK1"이 붙은 컬럼은 묶어서 하나의 복합 고유 제약이다.
@@ -15,7 +15,7 @@
 | 영역 | 테이블 |
 |---|---|
 | A. 회원·가계부·소비 MBTI | `accounts_*`, `ledger_*`, `surveys_*` (8개) |
-| B. 챌린지·AI | `challenges_*`, `coach_*` (9개) |
+| B. 챌린지·AI | `challenges_*`, `coach_*` (10개, 게시글 사진 포함) |
 | C. 가격·통계 | `prices_*`, `stats_*` (9개, 신규 2개 포함) |
 
 `accounts_user`는 A에 속한다. 각 영역 그림에서 다른 영역의 테이블은 연결에 필요한 컬럼만 적었다.
@@ -37,6 +37,7 @@ erDiagram
     challenges_challenge ||--o{ challenges_challenge_like_users : "좋아요"
     challenges_challenge ||--o{ challenges_challengepost : "게시글"
     challenges_challengepost ||--o{ challenges_challengepost_like_users : "좋아요"
+    challenges_challengepost ||--o{ challenges_challengepostimage : "사진"
     challenges_challengepost ||--o{ challenges_challengecomment : "댓글"
     challenges_challenge ||--o{ challenges_challengelog : "기록"
     accounts_user ||--o{ coach_agentrun : "실행"
@@ -52,7 +53,7 @@ erDiagram
     stats_priceindex
 ```
 
-- 좋아요·댓글·게시글·기록 테이블은 모두 `accounts_user`와도 연결되지만 개요에서는 선을 생략했다(1.2 참조).
+- 챌린지·게시글의 좋아요와 댓글·게시글·기록 테이블은 모두 `accounts_user`와도 연결되지만 개요에서는 선을 생략했다(1.2 참조).
 - `coach_embedding`의 점선은 FK가 아닌 다형 참조다.
 - `stats_*`는 다른 테이블과 연결되지 않는다.
 
@@ -166,6 +167,7 @@ erDiagram
     accounts_user ||--o{ challenges_challengepost : "작성"
     challenges_challengepost ||--o{ challenges_challengepost_like_users : "좋아요"
     accounts_user ||--o{ challenges_challengepost_like_users : "좋아요"
+    challenges_challengepost ||--o{ challenges_challengepostimage : "사진"
     challenges_challengepost ||--o{ challenges_challengecomment : "댓글"
     accounts_user ||--o{ challenges_challengecomment : "작성"
     challenges_challenge ||--o{ challenges_challengelog : "기록"
@@ -234,6 +236,14 @@ erDiagram
         bigint id PK
         bigint challengepost_id FK "UK1"
         bigint user_id FK "UK1"
+    }
+
+    challenges_challengepostimage {
+        bigint id PK
+        bigint post_id FK "CASCADE"
+        varchar image "challenge_posts/"
+        smallint order
+        datetime created_at
     }
 
     challenges_challengecomment {
@@ -397,6 +407,7 @@ erDiagram
 | `challenges_challenge` | `challenges_challengepost` | 1 : N | CASCADE | 모임 게시글 |
 | `accounts_user` | `challenges_challengepost` | 1 : N | CASCADE | 게시글 작성자 |
 | `challenges_challengepost` ↔ `accounts_user` | `challenges_challengepost_like_users` | M : N | CASCADE | 게시글 좋아요 |
+| `challenges_challengepost` | `challenges_challengepostimage` | 1 : N | CASCADE | 게시글 사진(글 하나에 최대 10장). 행을 지우면 파일도 지움 |
 | `challenges_challengepost` | `challenges_challengecomment` | 1 : N | CASCADE | 댓글 |
 | `accounts_user` | `challenges_challengecomment` | 1 : N | CASCADE | 댓글 작성자 |
 | `challenges_challenge` | `challenges_challengelog` | 1 : N | CASCADE | 하루 기록 |
