@@ -56,9 +56,8 @@ async function onLogout() {
 <template>
   <nav ref="navEl" class="navbar navbar-expand-lg moi-nav sticky-top" :class="{ 'over-photo': overPhoto, scrolled }">
     <div class="container">
-      <RouterLink class="navbar-brand d-flex align-items-center gap-2" to="/">
-        <span class="logo-mark"><i class="bi bi-wallet2"></i></span>
-        <span class="brand-text">모이</span>
+      <RouterLink class="navbar-brand" to="/">
+        <img class="brand-logo" src="@/assets/logo/moi_logo.svg" alt="모이" width="123" height="44" />
       </RouterLink>
       <button ref="togglerEl" class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav"
               aria-controls="nav" aria-expanded="false" aria-label="메뉴 열기·닫기">
@@ -135,19 +134,15 @@ async function onLogout() {
   #nav { justify-content: flex-end; }
   .navbar-nav { position: absolute; left: 50%; transform: translateX(-50%); gap: 1.5rem; }
   .over-photo { background: transparent; }
-  .over-photo .brand-text, .over-photo .navbar-nav > .nav-item > .nav-link { color: #fff !important; }
+  .over-photo .brand-logo { filter: brightness(0) invert(1); } /* 사진 위에서는 메뉴 글자처럼 흰색 */
+  .over-photo .navbar-nav > .nav-item > .nav-link { color: #fff !important; }
 }
 @media (max-width: 991px) {
   #nav { padding-bottom: 0.75rem; }
   .navbar-nav { padding-block: 0.75rem; }
 }
-.logo-mark {
-  width: 34px; height: 34px; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--moi-aqua);
-  color: var(--moi-navy); font-size: 1.05rem;
-}
-.brand-text { font-weight: 600; font-size: 1.25rem; color: var(--moi-navy); letter-spacing: -0.03em; }
+.navbar-brand { padding: 0; }
+.brand-logo { display: block; margin-left: -5px; } /* 그림 파일의 왼쪽 여백만큼 당겨 본문과 줄을 맞춤 */
 .nav-link { font-weight: 600; color: var(--moi-text); padding: 0.45rem 0.8rem !important; }
 .nav-link:hover { color: var(--moi-primary); }
 .nav-link.active, .nav-link.router-link-active { color: var(--moi-primary) !important; }

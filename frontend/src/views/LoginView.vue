@@ -39,7 +39,7 @@ async function submit(event) {
     <div class="col-md-6 col-lg-4">
       <div class="card mt-lg-4"><div class="card-body p-4 p-lg-5">
                 <div class="text-center mb-4">
-          <span class="auth-logo"><i class="bi bi-wallet2"></i></span>
+          <img class="auth-logo" src="@/assets/logo/moi_logo.svg" alt="모이" width="178" height="64" />
           <h4 class="fw-bold mt-3 mb-1">다시 만나서 반가워요</h4>
           <p class="small text-secondary mb-0">모이에 로그인하고 내 소비 리포트를 확인하세요</p>
         </div>

@@ -224,11 +224,7 @@ main > div > h4.fw-bold,
 .stat-icon.warning { background: var(--moi-warning-soft); color: var(--moi-warning); }
 
 /* ---------- 로그인·회원가입 로고 ---------- */
-.auth-logo {
-  width: 52px; height: 52px; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--moi-aqua); color: var(--moi-navy); font-size: 1.5rem;
-}
+.auth-logo { max-width: 100%; height: auto; }
 .card.empty { border: 1px dashed var(--moi-border-strong); border-radius: var(--moi-radius); background: var(--moi-well); }
 
 /* ---------- 칩 필터·검색칸 (챌린지·커뮤니티 공통) ---------- */
