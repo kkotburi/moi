@@ -13,8 +13,9 @@ import RelevanceBadge from '@/components/RelevanceBadge.vue'
 import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { ruleHow, ruleWhat } from '@/utils/rules'
-import { errorMessage } from '@/utils/error'
+import { errorMessage, loadErrorMessage } from '@/utils/error'
 import { formProblem } from '@/utils/formCheck'
+import LoadState from '@/components/LoadState.vue'
 import FormAlert from '@/components/FormAlert.vue'
 import PostImagePicker from '@/components/PostImagePicker.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
@@ -39,20 +40,18 @@ const newPost = reactive({ title: '', content: '', images: [] })
 const posting = ref(false)
 const notice = ref('')
 const postError = ref('')
-const notFound = ref(false)
 const acting = ref(false) // 참여·나가기·삭제 중복 클릭 방지
 const liking = ref(false) // 좋아요는 따로 막음 (같이 막으면 누를 때마다 삭제 버튼이 깜빡임)
+const { error: loadError, missing, run: runChallenge } = useLoader((e) => loadErrorMessage(e, '챌린지'))
 // 글 필터·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
 const { error: postsError, run: runPosts } = useLoader('게시판 글을 불러오지 못했어요.')
 
 async function loadChallenge() {
-  try {
-    const [c, m] = await Promise.all([fetchChallenge(id), fetchMembers(id)])
-    challenge.value = c.data
-    members.value = m.data
-  } catch {
-    notFound.value = true
-  }
+  const res = await runChallenge(() => Promise.all([fetchChallenge(id), fetchMembers(id)]))
+  if (!res) return // 이미 보고 있던 내용은 그대로 두고 위에 알림만 보임
+  const [c, m] = res
+  challenge.value = c.data
+  members.value = m.data
 }
 
 async function loadPosts() {
@@ -61,6 +60,9 @@ async function loadPosts() {
   const res = await runPosts(() => fetchChallengePosts(id, params))
   if (res) posts.value = res.data
 }
+
+// 처음부터 못 불러왔으면 게시판 글도 함께 다시 불러옴
+const retry = () => Promise.all([loadChallenge(), loadPosts()])
 
 function needLogin() {
   if (auth.isLoggedIn) return false
@@ -156,7 +158,12 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
 <template>
   <RouterLink to="/challenges" class="back-link"><i class="bi bi-arrow-left"></i>챌린지 목록</RouterLink>
-  <p v-if="notFound" class="text-secondary">챌린지를 찾을 수 없어요.</p>
+  <div v-if="loadError && !missing && challenge" class="alert alert-warning d-flex justify-content-between align-items-center gap-2" role="alert">
+    <span>{{ loadError }}</span>
+    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @click="loadChallenge">다시 시도</button>
+  </div>
+  <p v-if="missing" class="text-secondary">{{ loadError }}</p>
+  <LoadState v-else-if="loadError && !challenge" :error="loadError" @retry="retry" />
   <div v-else-if="challenge" class="layout">
     <div class="area-summary">
       <!-- 요약 -->
