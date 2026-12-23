@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addDays, daysBetween, percent, periodProgress, relativeTime, rough, savingClass, savingText, withObject, won } from '@/utils/format'
+import { addDays, daysBetween, percent, periodProgress, relativeTime, rough, savingClass, withObject, won } from '@/utils/format'
 import { characterUrl, parseTypeDescription } from '@/utils/mbti'
 
 describe('금액·비율 표시', () => {
@@ -12,14 +12,13 @@ describe('금액·비율 표시', () => {
   })
 })
 
-describe('절약액 표시', () => {
+describe('절약액 색', () => {
   it.each([
-    [10000, '10,000원 절약', 'text-positive'],
-    [-10000, '10,000원 증가', 'text-negative'],
-    [0, '지출 변화 없음', 'text-secondary'],
-    [null, '지출 변화 없음', 'text-secondary'],
-  ])('%s → %s', (amount, text, cls) => {
-    expect(savingText(amount)).toBe(text)
+    [10000, 'text-positive'],
+    [-10000, 'text-negative'],
+    [0, 'text-secondary'],
+    [null, 'text-secondary'],
+  ])('%s → %s', (amount, cls) => {
     expect(savingClass(amount)).toBe(cls)
   })
 })

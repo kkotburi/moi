@@ -69,7 +69,7 @@ p, h1, h2, h3, h4 { text-wrap: pretty; }
 .text-secondary { color: var(--moi-text-sub) !important; }
 
 /* 숫자는 자릿수가 맞게 */
-.fs-3, .fs-4, .fw-bold, td, .stat-value, .money { font-variant-numeric: tabular-nums; }
+.fs-3, .fs-4, .fw-bold, td, .stat-value { font-variant-numeric: tabular-nums; }
 
 /* ---------- 페이지 제목 ---------- */
 main > h4.fw-bold,
@@ -221,7 +221,6 @@ main > div > h4.fw-bold,
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--moi-primary-soft); color: var(--moi-primary); font-size: 1.15rem;
 }
-.stat-icon.positive { background: var(--moi-positive-soft); color: var(--moi-positive); }
 .stat-icon.warning { background: var(--moi-warning-soft); color: var(--moi-warning); }
 
 /* ---------- 로그인·회원가입 로고 ---------- */
