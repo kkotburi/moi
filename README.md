@@ -42,7 +42,7 @@ SSAFY 16기 Python 트랙 구미 2반 **EarlyBird**
 | NF1303 | 데이터 500건 이상 | 실제 착한가격업소 12,934곳을 fixture로 제공 | 완료 |
 | NF1304 | 페이지 5개 이상 | 화면 20개 | 완료 |
 
-- 자동 테스트는 백엔드 203개, 화면 185개가 모두 통과했습니다 (2026-12-23).
+- 자동 테스트는 백엔드 205개, 화면 197개가 모두 통과했습니다 (2026-12-23).
 - **한계:** 절약액은 규칙을 매일 지킨다고 가정한 추정값입니다. 가격은 조사일·기준일의 값이라 지금과 다를 수 있습니다. 참가격 판매점은 좌표가 있는 곳이 적어 현재 위치로 찾으면 결과가 적습니다.
 - 요구사항 전체 목록은 [기능명세서](docs/명세서_v3/기능명세서_v3.md)에 있습니다.
 
@@ -135,8 +135,10 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `feat/prices-shop-coordinates` | `origin/develop` | 착한가격업소 fixture에 위도·경도 추가(상가정보 공공데이터), 외식·서비스도 현재 위치·지도로 찾기, 지역으로 찾을 때도 지도 표시, 검색 버튼을 카드 오른쪽으로 분리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afeat%2Fprices-shop-coordinates) |
 | `docs/prices-coords-source` | `origin/develop` | 매장 좌표에 쓴 상가(상권)정보를 화면 하단 데이터 출처, README, 데이터 정의서에 표기 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fprices-coords-source) |
 | `docs/readme-submission` | `origin/develop` | README에 제출 필수 항목(팀·업무 분담, 구현 정도, 추천 알고리즘, AI 활용, 회고)과 ERD 추가, v3 설계 문서를 현재 코드에 맞춤 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Freadme-submission) |
+| `fix/accounts-password-token` | `origin/develop` | 비밀번호를 바꾸면 예전 로그인 토큰을 지워 다른 기기를 로그아웃시키고 바꾼 기기는 새 토큰으로 이어 쓰기, 비밀번호 변경 시도 횟수 제한 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Faccounts-password-token) |
 | `refactor/frontend-design-polish` | `origin/develop` | 화면 디자인 교체: 대표색 PANTONE 14-4812 Aqua Splash(#85ced1), 사진 첫 화면과 새 홈 구성, 큰 제목·검은 윗줄 구역, 가운데 메뉴, 지출 기록 바로가기, 막대·배지 색 정리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-design-polish) |
 | `style/frontend-ui-feedback` | `origin/develop` | 화면 의견 반영: 입력 검사 알림 빨간 테두리, 기록 입력 칸을 달성 현황 카드로 이동, 게시판 거르기를 글 목록 위로, 노란 하트, 기본 프로필 실루엣, 생필품 시세 카드 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Astyle%2Ffrontend-ui-feedback) |
+| `fix/frontend-load-errors` | `origin/develop` | 챌린지·게시글·프로필·상품 화면에서 불러오기 실패 이유(없음, 서버 오류, 연결 끊김, 로그인 끝남)를 구분해 알리고 다시 시도 버튼 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-load-errors) |
 
 ## 구성
 
@@ -351,7 +353,7 @@ erDiagram
 |---|---|---|
 | 회원가입 / 로그인 / 로그아웃 | POST | `accounts/signup/` `accounts/login/` `accounts/logout/` |
 | 내 정보·프로필 수정 (고정비 카테고리 `fixed_cost_codes` 포함) | GET, PATCH | `accounts/user/` |
-| 비밀번호 변경 | POST | `accounts/password/change/` |
+| 비밀번호 변경 (분당 5회. 다른 기기는 로그아웃되고, 응답의 새 토큰 `key`로 이어서 씀) | POST | `accounts/password/change/` |
 | 가입 전 아이디·닉네임 중복 확인 (로그인 없이, 보낸 것만 `available`·`message`로 답함) | GET | `accounts/availability/?username=&nickname=` |
 | 탈퇴 전 비밀번호 확인 (본문 `password`, 맞으면 204·틀리면 400, 분당 5회) | POST | `accounts/password/check/` |
 | 회원탈퇴 (본문 `password`) | DELETE | `accounts/withdraw/` |
