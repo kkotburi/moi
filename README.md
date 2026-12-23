@@ -141,6 +141,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `style/frontend-ui-feedback` | `origin/develop` | 화면 의견 반영: 입력 검사 알림 빨간 테두리, 기록 입력 칸을 달성 현황 카드로 이동, 게시판 거르기를 글 목록 위로, 노란 하트, 기본 프로필 실루엣, 생필품 시세 카드 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Astyle%2Ffrontend-ui-feedback) |
 | `refactor/frontend-mbti-characters` | `origin/develop` | 소비 MBTI 캐릭터 8종을 은은한 입체감의 같은 그림체로 다시 그리기 (유형·코드는 그대로) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-mbti-characters) |
 | `fix/frontend-load-errors` | `origin/develop` | 챌린지·게시글·프로필·상품 화면에서 불러오기 실패 이유(없음, 서버 오류, 연결 끊김, 로그인 끝남)를 구분해 알리고 다시 시도 버튼 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-load-errors) |
+| `fix/challenges-calendar-text` | `origin/develop` | 성공 캘린더 안내 문구의 조사 수정("그 주이" → "그 주가") | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fchallenges-calendar-text) |
 
 ## 구성
 

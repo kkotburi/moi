@@ -239,7 +239,7 @@ load()
         </div>
         <p v-if="byDate[todayIso]" class="small text-secondary mt-2 mb-0">오늘: {{ show(byDate[todayIso].value) }} ({{ byDate[todayIso].success ? '성공' : '미달성' }})</p>
         <p class="small text-secondary mt-3 mb-0">매일 기록할 값: {{ data.rule.value_label }}. {{ usage
-          ? `사지 않은 날은 0으로 입력해 주세요. 목표를 넘은 날부터 ${usage.span === 'week' ? '그 주' : '기간'}이 끝날 때까지는 미달성이에요.${usage.span === 'week' ? ' 일주일은 시작일부터 7일씩 세요.' : ''}`
+          ? `사지 않은 날은 0으로 입력해 주세요. 목표를 넘은 날부터 ${usage.span === 'week' ? '그 주가' : '기간이'} 끝날 때까지는 미달성이에요.${usage.span === 'week' ? ' 일주일은 시작일부터 7일씩 세요.' : ''}`
           : '사지 않은 날은 0으로 입력하면 성공이에요.' }}</p>
       </div></div>
     </div>
