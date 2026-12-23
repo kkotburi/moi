@@ -14,7 +14,7 @@ Nginx가 화면(`dist/`)과 사진을 직접 내보내고, `/api`와 `/admin`은
 
 ```bash
 sudo mkdir -p /srv/moi && sudo chown ubuntu:ubuntu /srv/moi
-git clone -b develop https://github.com/kkotburi/moi.git /srv/moi
+git clone -b master https://github.com/kkotburi/moi.git /srv/moi
 bash /srv/moi/deploy/setup.sh moi.example.com
 ```
 
