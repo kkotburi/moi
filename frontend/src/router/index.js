@@ -19,7 +19,8 @@ const routes = [
   { path: '/shops', name: 'shops', component: () => import('@/views/ShopListView.vue') },
   { path: '/nearby', name: 'nearby', component: () => import('@/views/NearbyView.vue') },
   // 소비 MBTI
-  { path: '/mbti', name: 'mbti', component: () => import('@/views/MbtiView.vue'), meta: { requiresAuth: true } },
+  // 내 결과 화면. 로그인 전에는 볼 결과가 없으니 로그인 화면 대신 간이 검사로 보냄
+  { path: '/mbti', name: 'mbti', component: () => import('@/views/MbtiView.vue'), meta: { requiresAuth: true, guestTo: 'mbti-quiz' } },
   // 간이 검사는 로그인 없이도 해 볼 수 있음 (결과 저장은 가입한 뒤)
   { path: '/mbti/quiz', name: 'mbti-quiz', component: () => import('@/views/MbtiQuizView.vue') },
   // 시뮬레이션은 하나로 합침: 예전 주소(/simulation)는 규칙 시뮬레이션으로 보냄
@@ -55,6 +56,7 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (auth.isLoggedIn && !auth.user) await auth.loadMe()
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
+    if (to.meta.guestTo) return { name: to.meta.guestTo }
     return { name: 'login', query: { next: to.fullPath } }
   }
   if (to.meta.guestOnly && auth.isLoggedIn) return { name: 'home' }
