@@ -96,6 +96,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/accounts-password-token` | `origin/develop` | 비밀번호를 바꾸면 예전 로그인 토큰을 지워 다른 기기를 로그아웃시키고 바꾼 기기는 새 토큰으로 이어 쓰기, 비밀번호 변경 시도 횟수 제한 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Faccounts-password-token) |
 | `refactor/frontend-design-polish` | `origin/develop` | 화면 디자인 교체: 대표색 PANTONE 14-4812 Aqua Splash(#85ced1), 사진 첫 화면과 새 홈 구성, 큰 제목·검은 윗줄 구역, 가운데 메뉴, 지출 기록 바로가기, 막대·배지 색 정리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-design-polish) |
 | `style/frontend-ui-feedback` | `origin/develop` | 화면 의견 반영: 입력 검사 알림 빨간 테두리, 기록 입력 칸을 달성 현황 카드로 이동, 게시판 거르기를 글 목록 위로, 노란 하트, 기본 프로필 실루엣, 생필품 시세 카드 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Astyle%2Ffrontend-ui-feedback) |
+| `refactor/frontend-mbti-characters` | `origin/develop` | 소비 MBTI 캐릭터 8종을 은은한 입체감의 같은 그림체로 다시 그리기 (유형·코드는 그대로) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-mbti-characters) |
 | `fix/frontend-load-errors` | `origin/develop` | 챌린지·게시글·프로필·상품 화면에서 불러오기 실패 이유(없음, 서버 오류, 연결 끊김, 로그인 끝남)를 구분해 알리고 다시 시도 버튼 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-load-errors) |
 
 ## 구성
