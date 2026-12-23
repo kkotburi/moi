@@ -82,7 +82,7 @@ function dropExisting(image) {
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .drop {
   position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border: 0; border-radius: 50%;
-  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.7rem; display: grid; place-items: center; padding: 0;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.75rem; display: grid; place-items: center; padding: 0;
 }
 .drop:hover { background: rgba(0, 0, 0, 0.8); }
 </style>

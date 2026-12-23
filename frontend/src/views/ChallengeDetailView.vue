@@ -211,7 +211,7 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
         <!-- 끝난 챌린지: 결과 확인과 다음 챌린지로 -->
         <div v-if="challenge.status === 'ended' && challenge.is_member" class="ended-box mb-4" data-test="ended-box">
-          <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요!</div>
+          <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요.</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
             <button v-if="challenge.has_calendar" type="button" class="btn btn-sm btn-outline-success" @click="showResult">내 결과 보기</button>
             <RouterLink to="/challenges/recommend" class="btn btn-sm btn-moi">다음 챌린지 추천 받기 <i class="bi bi-arrow-right"></i></RouterLink>
@@ -359,17 +359,17 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
   .member-list { max-height: 11.5rem; overflow-y: auto; }
 }
 .info {
-  background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem 0.85rem; height: 100%;
-  display: flex; flex-direction: column; gap: 0.15rem;
+  background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem; height: 100%;
+  display: flex; flex-direction: column; gap: 2px;
 }
-.info i { color: var(--moi-primary); font-size: 1.05rem; }
+.info i { color: var(--moi-primary); font-size: 1rem; }
 .info .label { font-size: 0.75rem; color: var(--moi-text-sub); }
-.info strong { font-size: 0.92rem; word-break: keep-all; }
+.info strong { font-size: 0.875rem; word-break: keep-all; }
 .composer { border-color: var(--moi-border-strong); }
 .post-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: var(--moi-radius); flex-shrink: 0; align-self: center; }
-.notice { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.6rem 0.8rem; }
+.notice { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
 .min-w-0 { min-width: 0; }
 .progress-bar.bg-danger { background-color: var(--moi-negative) !important; }
-.ended-box { background: var(--moi-well); border: 1px solid var(--moi-border-strong); border-radius: var(--moi-radius); padding: 0.85rem 1rem; }
+.ended-box { background: var(--moi-well); border: 1px solid var(--moi-border-strong); border-radius: var(--moi-radius); padding: 0.75rem 1rem; }
 .tabs-anchor { scroll-margin-top: 80px; } /* 위쪽 메뉴에 가리지 않게 */
 </style>

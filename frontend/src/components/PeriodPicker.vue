@@ -54,5 +54,5 @@ function preset(kind) {
 </template>
 
 <style scoped>
-.period-label { font-size: 1.05rem; margin-left: 0.25rem; }
+.period-label { font-size: 1rem; margin-left: 0.25rem; }
 </style>

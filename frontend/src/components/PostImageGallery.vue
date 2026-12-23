@@ -46,7 +46,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </template>
 
 <style scoped>
-.gallery { display: grid; gap: 6px; border-radius: var(--moi-radius); overflow: hidden; }
+.gallery { display: grid; gap: 8px; border-radius: var(--moi-radius); overflow: hidden; }
 .gallery.one { grid-template-columns: 1fr; max-width: 560px; }
 .gallery.two { grid-template-columns: 1fr 1fr; }
 .gallery.many { grid-template-columns: repeat(3, 1fr); }
@@ -58,11 +58,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .viewer img { max-width: 92vw; max-height: 86vh; object-fit: contain; border-radius: 6px; }
 .ctl {
   position: absolute; border: 0; background: rgba(255, 255, 255, 0.14); color: #fff; width: 44px; height: 44px;
-  border-radius: 50%; display: grid; place-items: center; font-size: 1.1rem;
+  border-radius: 50%; display: grid; place-items: center; font-size: 1.125rem;
 }
 .ctl:hover { background: rgba(255, 255, 255, 0.26); }
 .close { top: 16px; right: 16px; }
 .prev { left: 16px; top: 50%; transform: translateY(-50%); }
 .next { right: 16px; top: 50%; transform: translateY(-50%); }
-.counter { position: absolute; bottom: 18px; color: #fff; font-size: 0.9rem; opacity: 0.85; }
+.counter { position: absolute; bottom: 18px; color: #fff; font-size: 0.875rem; opacity: 0.85; }
 </style>

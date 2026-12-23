@@ -139,5 +139,5 @@ watch(() => [period.start, period.end], load, { immediate: true })
 </template>
 
 <style scoped>
-.infl-sentence { background: var(--moi-primary-soft); border-radius: var(--moi-radius); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+.infl-sentence { background: var(--moi-primary-soft); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; font-size: 0.875rem; }
 </style>

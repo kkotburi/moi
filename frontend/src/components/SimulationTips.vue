@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { fetchSavingTips, fetchShopFilters } from '@/api/prices'
 import { useLoader } from '@/composables/useLoader'
 import { nearbyQueryOf } from '@/utils/categories'
-import { won } from '@/utils/format'
+import { count, won } from '@/utils/format'
 import { saveRegion, savedRegion } from '@/utils/nearbyRegion'
 
 const props = defineProps({
@@ -96,7 +96,7 @@ function changeSigungu(sigungu) {
           <template v-else>이 지역에는 등록된 {{ category.name }} 착한가격업소가 없어요. 가까운 다른 지역을 골라 보세요.</template>
         </p>
         <template v-else>
-          <p class="small text-secondary mb-2">대표 메뉴가 {{ priceText }} 이하인 곳 {{ shops.count }}곳<template v-if="shops.count > shops.items.length"> 중 {{ shops.items.length }}곳</template></p>
+          <p class="small text-secondary mb-2">대표 메뉴가 {{ priceText }} 이하인 곳 {{ count(shops.count) }}곳<template v-if="shops.count > shops.items.length"> 중 {{ shops.items.length }}곳</template></p>
           <ul class="tips list-unstyled mb-0">
             <li v-for="s in shops.items" :key="s.shop_id">
               <div class="d-flex justify-content-between gap-2"><span class="fw-semibold">{{ s.menu_name }}</span><strong class="text-nowrap">{{ won(s.price) }}</strong></div>
@@ -137,5 +137,5 @@ function changeSigungu(sigungu) {
 <style scoped>
 .loading { opacity: .5; }
 .tips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: .5rem; }
-.tips li { border: 1px solid var(--moi-border); border-radius: .5rem; padding: .625rem .75rem; min-width: 0; overflow-wrap: anywhere; }
+.tips li { border: 1px solid var(--moi-border); border-radius: .5rem; padding: 0.75rem; min-width: 0; overflow-wrap: anywhere; }
 </style>

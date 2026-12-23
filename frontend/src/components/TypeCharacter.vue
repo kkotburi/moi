@@ -26,5 +26,5 @@ const src = computed(() => (failed.value ? '' : characterUrl(props.code)))
 .type-character { display: inline-block; flex-shrink: 0; border-radius: 50%; }
 .small { overflow: hidden; }
 .small img { display: block; width: 100%; height: 100%; transform: scale(1.6); transform-origin: 50% 56%; }
-.fallback { display: inline-grid; place-items: center; background: var(--moi-primary-soft); color: var(--moi-primary); font-weight: 800; }
+.fallback { display: inline-grid; place-items: center; background: var(--moi-primary-soft); color: var(--moi-primary); font-weight: 700; }
 </style>

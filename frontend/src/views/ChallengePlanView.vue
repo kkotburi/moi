@@ -374,7 +374,7 @@ loadCategories()
             </button>
             <ChallengeCreatePanel v-if="creating && !several" :request="creating" :rule-text="result?.rule_text || ''" @close="creating = null" />
             <p class="small text-center mt-2 mb-0">
-              <RouterLink to="/challenges/recommend" class="link-secondary"><i class="bi bi-stars me-1"></i>다른 규칙도 AI에게 추천받기</RouterLink>
+              <RouterLink to="/challenges/recommend" class="link-secondary">다른 규칙도 AI에게 추천받기</RouterLink>
             </p>
           </div></div>
         </div>

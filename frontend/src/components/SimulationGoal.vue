@@ -116,11 +116,11 @@ const showSub = computed(() => props.type !== 'max_unit_price' && options.value.
 <style scoped>
 .rules .btn { white-space: normal; }
 .active-rule { background: var(--moi-primary-soft); }
-.goal { background: #fff; border: 1px solid var(--moi-border); border-radius: var(--moi-radius); padding: 0.9rem 1rem; }
+.goal { background: #fff; border: 1px solid var(--moi-border); border-radius: var(--moi-radius); padding: 1rem; }
 .goal-control { min-height: 55px; } /* 슬라이더 대신 안내 문장이 나와도 같은 높이 */
-.goal-sentence { font-size: 1.05rem; }
-.goal-sentence strong { font-size: 1.35rem; }
+.goal-sentence { font-size: 1rem; }
+.goal-sentence strong { font-size: 1.25rem; }
 .goal-input { width: 9.5rem; flex-shrink: 0; }
-.sub-title { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.5rem; }
+.sub-title { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
 .sub-input { max-width: 11rem; }
 </style>

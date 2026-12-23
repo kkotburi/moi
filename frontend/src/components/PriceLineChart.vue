@@ -114,10 +114,10 @@ svg:focus-visible { outline: 2px solid var(--moi-primary); outline-offset: 2px; 
 .value { fill: var(--moi-navy); font-size: 13px; font-weight: 700; }
 .tip {
   position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
-  display: flex; flex-direction: column; align-items: center; padding: 0.3rem 0.6rem;
+  display: flex; flex-direction: column; align-items: center; padding: 0.25rem 0.5rem;
   background: #fff; border: 1px solid var(--moi-border); border-radius: var(--moi-radius); box-shadow: 0 4px 12px rgba(16, 24, 40, 0.12);
 }
-.tip strong { color: var(--moi-navy); font-size: 0.9rem; }
+.tip strong { color: var(--moi-navy); font-size: 0.875rem; }
 .tip span { color: var(--moi-text-sub); font-size: 0.75rem; }
 summary { cursor: pointer; width: fit-content; }
 </style>

@@ -279,6 +279,6 @@ async function submit(event) {
 .section-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--moi-navy); margin-bottom: 1rem; }
 .section-title span {
   width: 24px; height: 24px; border-radius: 50%; background: var(--moi-primary); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 0.78rem;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem;
 }
 </style>

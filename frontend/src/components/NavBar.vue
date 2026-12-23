@@ -123,7 +123,7 @@ async function onLogout() {
   min-height: var(--moi-nav-height);
   background: var(--moi-surface);
   border-bottom: 1px solid transparent;
-  padding: 0.65rem 0;
+  padding: 0.75rem 0;
   transition: background-color 0.2s;
   /* 화면 안의 sticky 카드(챌린지 멤버 목록 등, z-index 1020)보다 위에: 프로필 메뉴가 가려지지 않게 */
   z-index: 1030;
@@ -143,10 +143,10 @@ async function onLogout() {
 }
 .navbar-brand { padding: 0; }
 .brand-logo { display: block; margin-left: -5px; } /* 그림 파일의 왼쪽 여백만큼 당겨 본문과 줄을 맞춤 */
-.nav-link { font-weight: 600; color: var(--moi-text); padding: 0.45rem 0.8rem !important; }
+.nav-link { font-weight: 600; color: var(--moi-text); padding: 0.5rem 0.75rem !important; }
 .nav-link:hover { color: var(--moi-primary); }
 .nav-link.active, .nav-link.router-link-active { color: var(--moi-primary) !important; }
-.moi-nav .btn { border-radius: 99px; padding-inline: 1rem; }
+.moi-nav .btn { padding-inline: 1rem; }
 /* 넓은 화면 + 마우스: 메뉴에 올리면 열림 (좁은 화면·터치는 지금처럼 눌러서 열기) */
 @media (min-width: 992px) and (hover: hover) {
   .hover-dropdown:hover > .dropdown-menu { display: block; margin-top: 0; top: 100%; }
@@ -154,16 +154,16 @@ async function onLogout() {
   /* 메뉴 이름과 목록 사이 틈에서 마우스가 빠져 닫히지 않게 */
   .hover-dropdown > .dropdown-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
 }
-.moi-menu { border: 1px solid var(--moi-border); border-radius: var(--moi-radius); padding: 0.4rem; min-width: 260px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
-.moi-menu .dropdown-item { display: flex; gap: 0.75rem; align-items: center; border-radius: var(--moi-radius); padding: 0.55rem 0.7rem; }
+.moi-menu { border: 1px solid var(--moi-border); border-radius: var(--moi-radius); padding: 0.5rem; min-width: 260px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
+.moi-menu .dropdown-item { display: flex; gap: 0.75rem; align-items: center; border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
 .moi-menu .dropdown-item i {
   width: 34px; height: 34px; border-radius: var(--moi-radius); flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--moi-primary-soft); color: var(--moi-primary);
 }
 .moi-menu .dropdown-item span { display: flex; flex-direction: column; line-height: 1.25; }
-.moi-menu .dropdown-item small { color: var(--moi-text-sub); font-size: 0.76rem; }
+.moi-menu .dropdown-item small { color: var(--moi-text-sub); font-size: 0.75rem; }
 .moi-menu .dropdown-item:active, .moi-menu .dropdown-item.router-link-active { background: var(--moi-primary-soft); color: var(--moi-navy); }
-.user-chip { display: inline-flex; align-items: center; gap: 0.45rem; background: var(--moi-surface); border: 1px solid var(--moi-border-strong); color: var(--moi-navy); }
+.user-chip { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--moi-surface); border: 1px solid var(--moi-border-strong); color: var(--moi-navy); }
 .dropdown-menu-end { border-radius: var(--moi-radius); border-color: var(--moi-border); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
 </style>

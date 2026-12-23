@@ -102,7 +102,7 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
 /* 휴대폰에서 금액과 "원"이 두 줄로 나뉘지 않도록 글자와 칸 간격을 줄이고, 제목만 띄어쓰기에서 줄을 바꿈 */
 @media (max-width: 575.98px) {
   .price-table { font-size: 0.75rem; }
-  .price-table th, .price-table td { padding-left: 0.2rem; padding-right: 0.2rem; }
+  .price-table th, .price-table td { padding-left: 0.25rem; padding-right: 0.25rem; }
   .price-table th { word-break: keep-all; }
 }
 </style>

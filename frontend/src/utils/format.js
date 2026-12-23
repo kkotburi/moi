@@ -1,3 +1,5 @@
+// 개수: 12934 → 12,934
+export const count = (value) => Number(value || 0).toLocaleString('ko-KR')
 export const won = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`
 
 // 어림 금액 (서버 challenges/rules.py 의 rough 와 같은 규칙): 1만 원 미만 100원, 100만 원 미만 1,000원, 그 이상 1만 원 단위

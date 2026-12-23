@@ -4,7 +4,7 @@ import { fetchShopFilters, fetchShops } from '@/api/prices'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DataSource from '@/components/DataSource.vue'
-import { won } from '@/utils/format'
+import { count, won } from '@/utils/format'
 import PageHeader from '@/components/PageHeader.vue'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
@@ -99,7 +99,7 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
     </div>
   </div></div>
 
-  <p class="small text-secondary">{{ data.count }}곳</p>
+  <p class="small text-secondary">{{ count(data.count) }}곳</p>
   <LoadState :loading="loading" :error="error" @retry="load">
     <div v-if="data.results.length" class="row g-3">
       <div v-for="shop in data.results" :key="shop.id" class="col-md-6">

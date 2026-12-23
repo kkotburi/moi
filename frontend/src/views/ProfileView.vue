@@ -202,7 +202,7 @@ watch(challengePage, loadChallenges)
 </template>
 
 <style scoped>
-.count-box { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.5rem 0.9rem; min-width: 72px; }
+.count-box { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.5rem 1rem; min-width: 72px; }
 a.count-box:hover { background: var(--moi-primary-soft); }
 .people-list li + li { border-top: 1px solid var(--moi-border); }
 .profile-tabs { scroll-margin-top: 84px; } /* 위에 붙은 메뉴에 가리지 않게 */
