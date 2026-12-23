@@ -31,7 +31,7 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '')
 const hasPeriod = isDate(route.query.start) && isDate(route.query.end)
 const period = reactive(hasPeriod ? { start: route.query.start, end: route.query.end } : { start: addDays(today(), -29), end: today() })
 const categories = ref([]) // 규칙으로 계산할 수 있는 카테고리
-const fixedCategories = ref([]) // 내가 정한 고정비(기본 주거·공과금·통신·보험·구독)와 의료·병원: 칩은 보이되 누르면 안내만
+const fixedCategories = ref([]) // 내가 정한 고정비(기본 주거·공과금·통신·보험·구독·교육)와 의료·병원: 칩은 보이되 누르면 안내만
 const fixedNotice = ref(null) // 누른 잠금 카테고리
 const picked = ref([]) // 누른 카테고리. 비어 있으면 전체 (처음 상태)
 const isAll = computed(() => !picked.value.length)

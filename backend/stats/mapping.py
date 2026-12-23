@@ -52,6 +52,12 @@ GROUPS = [
         'price_index': ['보건'],
     },
     {
+        'key': 'education', 'label': '교육',
+        'categories': ['education'],
+        'household': ['교육'],
+        'price_index': ['교육'],
+    },
+    {
         'key': 'culture', 'label': '문화·여가',
         'categories': ['culture'],
         'household': ['오락문화'],

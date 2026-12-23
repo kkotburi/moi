@@ -31,6 +31,18 @@ class LedgerTests(APITestCase):
         self.assertEqual(res.data['total'], 15000)
         self.assertEqual(res.data['by_category'][0]['name'], '식비')
 
+    def test_page_size(self):
+        Expense.objects.bulk_create([
+            Expense(user=self.user, category=self.food, title=f'{i}', amount=1, spent_on='2026-11-02') for i in range(45)])
+        url = '/api/v1/expenses/?start=2026-11-01&end=2026-11-30'
+        first = self.client.get(url).data
+        self.assertEqual((first['count'], len(first['results'])), (45, 20))
+        # 두 쪽을 한 번에 받은 것과 한 쪽씩 받은 것이 같음
+        both = self.client.get(url + '&page_size=40').data
+        second = self.client.get(url + '&page=2').data
+        self.assertEqual([e['id'] for e in both['results']], [e['id'] for e in first['results'] + second['results']])
+        self.assertTrue(both['next'])
+
     def test_bad_period(self):
         res = self.client.get('/api/v1/expenses/?start=2026-12-01&end=2026-11-01')
         self.assertEqual(res.status_code, 400)
@@ -182,6 +194,33 @@ class UpcomingExpenseTests(APITestCase):
         res = self.client.post('/api/v1/challenges/rule-preview/', {'category': self.cat.id, **self.period}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual((res.data['baseline']['base_cost'], res.data['days']), (5000, 10))
+
+
+class EducationCategoryMigrationTests(TestCase):
+    """교육 카테고리 추가 마이그레이션 (12/23)"""
+
+    def run_migration(self):
+        import importlib
+
+        from django.apps import apps
+        importlib.import_module('ledger.migrations.0004_education_category').forwards(apps, None)
+
+    def test_added_to_existing_db_same_as_fixture(self):
+        from django.core.management import call_command
+        rows = lambda: list(Category.objects.values_list('pk', 'code', 'name', 'order', 'color'))
+        call_command('loaddata', 'categories', verbosity=0)
+        fixture = rows()
+        self.assertEqual([r[2] for r in fixture][-4:], ['의료·병원', '교육', '문화·여가', '기타'])
+        Category.objects.filter(code='education').delete()   # 13종이던 때로
+        Category.objects.filter(code='culture').update(order=12)
+        Category.objects.filter(code='etc').update(order=13)
+        self.run_migration()
+        self.run_migration()                                 # 다시 돌려도 늘어나지 않음
+        self.assertEqual(rows(), fixture)
+
+    def test_empty_db_is_left_for_loaddata(self):
+        self.run_migration()
+        self.assertFalse(Category.objects.exists())
 
 
 class ThirteenCategoriesMigrationTests(TestCase):

@@ -63,7 +63,7 @@ def find_type(code):
         raise ValidationError({'detail': f'{code} 유형이 아직 등록되지 않았어요.'})
 
 
-# 축 판단에 쓰는 카테고리 묶음 (생필품·교통·통신·구독·기타는 필수 지출이라 빼고 봄)
+# 축 판단에 쓰는 카테고리 묶음 (생필품·교통·통신·구독·교육·기타는 필수 지출이라 빼고 봄)
 EXPERIENCE_CODES = {'eating_out', 'delivery', 'cafe', 'culture'}   # 경험(X)
 GOODS_CODES = {'shopping'}                                         # 소유(O)
 SATISFACTION_CODES = {'cafe', 'shopping', 'culture'}               # 가심비(E): 꼭 필요하진 않지만 기분·만족을 위한 지출
