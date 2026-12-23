@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { changePassword, checkAvailability, checkPassword as verifyPassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
+import { checkAvailability, checkPassword as verifyPassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
 import { errorMessage } from '@/utils/error'
 import { nextPath } from '@/utils/nextPath'
 import PageHeader from '@/components/PageHeader.vue'
@@ -151,7 +151,7 @@ function savePassword() {
   message.value.password = ''
   if (!valid(PASSWORD_FIELDS)) return
   return send('password', async () => {
-    await changePassword(passwords)
+    await auth.changePassword(passwords)
     Object.assign(passwords, { old_password: '', new_password1: '', new_password2: '' })
     for (const key of PASSWORD_FIELDS) delete touched[key]
     return goProfile('password', '비밀번호를 바꿨어요.')

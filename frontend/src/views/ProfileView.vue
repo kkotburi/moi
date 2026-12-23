@@ -7,9 +7,10 @@ import { fetchFollowers, fetchFollowings, fetchProfile, follow, unfollow } from 
 import { fetchAuthoredPosts, fetchChallenges } from '@/api/challenges'
 import UserLink from '@/components/UserLink.vue'
 import ChallengeCard from '@/components/ChallengeCard.vue'
+import LoadState from '@/components/LoadState.vue'
 import Pagination from '@/components/Pagination.vue'
 import TypeCharacter from '@/components/TypeCharacter.vue'
-import { errorMessage } from '@/utils/error'
+import { errorMessage, loadErrorMessage } from '@/utils/error'
 import { relativeTime } from '@/utils/format'
 import { useLoader } from '@/composables/useLoader'
 import { showAlert } from '@/utils/dialog'
@@ -32,22 +33,17 @@ const isMe = computed(() => !!auth.user && auth.user.username === route.params.u
 const tabs = computed(() => TABS.filter((t) => !t.mine || isMe.value))
 const currentTab = computed(() => TABS.find((t) => t.key === tab.value))
 const people = ref(null) // { kind: 'followers' | 'followings', title, list }
-const notFound = ref(false)
 const followBusy = ref(false)
 
 // 주소의 아이디가 빠르게 바뀌어도 마지막 사용자 정보만 반영
-const { error: profileError, run: runProfile } = useLoader()
+const { error: profileError, missing, run: runProfile } = useLoader((e) => loadErrorMessage(e, '사용자'))
 const { error: challengesError, run: runChallenges } = useLoader('목록을 불러오지 못했어요.')
 
 async function loadProfile() {
-  notFound.value = false
   people.value = null
   const res = await runProfile(() => fetchProfile(route.params.username))
   if (res) profile.value = res.data
-  else if (profileError.value) {
-    profile.value = null
-    notFound.value = true
-  }
+  else if (profileError.value) profile.value = null
 }
 
 async function loadChallenges() {
@@ -62,6 +58,8 @@ async function loadChallenges() {
   const res = await runChallenges(request)
   if (res) challenges.value = res.data
 }
+
+const retry = () => Promise.all([loadProfile(), loadChallenges()])
 
 function chooseTab(key) {
   if (tab.value === key) return
@@ -124,7 +122,8 @@ watch(challengePage, loadChallenges)
 </script>
 
 <template>
-  <p v-if="notFound" class="text-secondary">사용자를 찾을 수 없어요.</p>
+  <p v-if="missing" class="text-secondary">{{ profileError }}</p>
+  <LoadState v-else-if="profileError" :error="profileError" @retry="retry" />
   <div v-else-if="profile">
     <div class="card mb-4 profile-card"><div class="card-body p-4 d-flex flex-wrap align-items-center gap-4">
       <UserAvatar :user="profile" :size="72" />
