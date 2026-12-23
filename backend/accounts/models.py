@@ -15,7 +15,7 @@ class User(AbstractUser):
         'surveys.SpendingType', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='+',
     )
-    # 내가 고정비로 보는 카테고리 code 목록 (12/20 결정). 비어 있으면(None) 기본값(통신·구독).
+    # 내가 고정비로 보는 카테고리 code 목록 (12/20 결정). 비어 있으면(None) 기본값(주거·공과금·통신·보험·구독·교육).
     # 고정비는 줄이기 추천·시뮬레이션·규칙 챌린지에서 빠짐: ledger.patterns.fixed_cost_codes()
     fixed_cost_codes = models.JSONField('고정비 카테고리', null=True, blank=True)
     # 프로필 사진: accounts/avatar.py 가 256px JPEG로 다시 저장한 파일만 들어옴

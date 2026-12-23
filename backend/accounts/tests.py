@@ -37,7 +37,7 @@ class AuthFlowTests(APITestCase):
 
 
 class FixedCostSettingTests(APITestCase):
-    """가계부 고정비 카테고리를 사용자가 고름 (12/20 결정). 고르기 전에는 주거·공과금·통신·보험·구독 (12/22)"""
+    """가계부 고정비 카테고리를 사용자가 고름 (12/20 결정). 고르기 전에는 주거·공과금·통신·보험·구독·교육 (12/23)"""
     URL = '/api/v1/accounts/user/'
 
     def setUp(self):
@@ -48,14 +48,14 @@ class FixedCostSettingTests(APITestCase):
         self.client.force_authenticate(self.user)
 
     def test_default_then_choose_and_reset(self):
-        self.assertEqual(self.client.get(self.URL).data['fixed_cost_codes'], ['housing', 'subscription', 'telecom'])
+        self.assertEqual(self.client.get(self.URL).data['fixed_cost_codes'], ['education', 'housing', 'subscription', 'telecom'])
         res = self.client.patch(self.URL, {'fixed_cost_codes': ['transport', 'telecom', 'transport']}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual(res.data['fixed_cost_codes'], ['telecom', 'transport'])
         res = self.client.patch(self.URL, {'fixed_cost_codes': []}, format='json')
         self.assertEqual(res.data['fixed_cost_codes'], [])  # 고정비 없음
         res = self.client.patch(self.URL, {'fixed_cost_codes': None}, format='json')
-        self.assertEqual(res.data['fixed_cost_codes'], ['housing', 'subscription', 'telecom'])  # 기본값으로
+        self.assertEqual(res.data['fixed_cost_codes'], ['education', 'housing', 'subscription', 'telecom'])  # 기본값으로
 
     def test_rejects_unknown_codes(self):
         for bad in (['nope'], 'telecom', [1]):

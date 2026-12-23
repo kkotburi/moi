@@ -85,7 +85,7 @@
     "fields": {
       "code": "culture",
       "name": "문화·여가",
-      "order": 12,
+      "order": 13,
       "color": "#4DB6AC"
     }
   },
@@ -95,7 +95,7 @@
     "fields": {
       "code": "etc",
       "name": "기타",
-      "order": 13,
+      "order": 14,
       "color": "#90A4AE"
     }
   },
@@ -127,6 +127,16 @@
       "name": "의료·병원",
       "order": 11,
       "color": "#E57373"
+    }
+  },
+  {
+    "model": "ledger.category",
+    "pk": 14,
+    "fields": {
+      "code": "education",
+      "name": "교육",
+      "order": 12,
+      "color": "#FFB74D"
     }
   }
 ]

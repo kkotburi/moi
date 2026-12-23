@@ -196,6 +196,33 @@ class UpcomingExpenseTests(APITestCase):
         self.assertEqual((res.data['baseline']['base_cost'], res.data['days']), (5000, 10))
 
 
+class EducationCategoryMigrationTests(TestCase):
+    """교육 카테고리 추가 마이그레이션 (12/23)"""
+
+    def run_migration(self):
+        import importlib
+
+        from django.apps import apps
+        importlib.import_module('ledger.migrations.0004_education_category').forwards(apps, None)
+
+    def test_added_to_existing_db_same_as_fixture(self):
+        from django.core.management import call_command
+        rows = lambda: list(Category.objects.values_list('pk', 'code', 'name', 'order', 'color'))
+        call_command('loaddata', 'categories', verbosity=0)
+        fixture = rows()
+        self.assertEqual([r[2] for r in fixture][-4:], ['의료·병원', '교육', '문화·여가', '기타'])
+        Category.objects.filter(code='education').delete()   # 13종이던 때로
+        Category.objects.filter(code='culture').update(order=12)
+        Category.objects.filter(code='etc').update(order=13)
+        self.run_migration()
+        self.run_migration()                                 # 다시 돌려도 늘어나지 않음
+        self.assertEqual(rows(), fixture)
+
+    def test_empty_db_is_left_for_loaddata(self):
+        self.run_migration()
+        self.assertFalse(Category.objects.exists())
+
+
 class ThirteenCategoriesMigrationTests(TestCase):
     """카테고리 10종 → 13종 마이그레이션 (12/22): 기존 DB 에는 새 카테고리를 넣고 이름·순서를 고침"""
 

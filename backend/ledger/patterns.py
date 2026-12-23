@@ -13,7 +13,7 @@ from .models import Category, Expense
 
 # 고정비 성격: 매달 정해진 돈이 나가 결제 습관으로는 줄지 않음 → 줄이기 추천·습관 챌린지 대상에서 뺌.
 # 사용자가 가계부에서 직접 고를 수 있고(User.fixed_cost_codes), 고르기 전에는 이 기본값을 씀
-DEFAULT_FIXED_COST_CODES = frozenset({'housing', 'telecom', 'subscription'})
+DEFAULT_FIXED_COST_CODES = frozenset({'housing', 'telecom', 'subscription', 'education'})
 # 줄이지 않는 지출: 아끼라고 하면 안 되는 카테고리 (의료·병원). 고정비 설정과 상관없이 늘 줄이기 대상에서 뺌
 ESSENTIAL_CODES = frozenset({'medical'})
 MIN_RECORDS = 10   # 이보다 적으면 패턴을 말하기 어려움
