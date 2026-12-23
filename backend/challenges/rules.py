@@ -40,11 +40,6 @@ MAX_UNIT_PRICE = 'max_unit_price'
 MAX_COUNT = 'max_count'
 MAX_DAILY_AMOUNT = 'max_daily_amount'
 RULE_TYPES = (MAX_UNIT_PRICE, MAX_COUNT, MAX_DAILY_AMOUNT)
-RULE_LABELS = {
-    MAX_UNIT_PRICE: '결제 1건 가격 상한',
-    MAX_COUNT: '하루 결제 횟수 상한',
-    MAX_DAILY_AMOUNT: '하루 지출 상한',
-}
 STEPS = {MAX_UNIT_PRICE: 100, MAX_COUNT: 1, MAX_DAILY_AMOUNT: 100}  # 금액 규칙은 100원 단위로 통일 (12/19 유저테스트)
 MIN_VALUES = {MAX_UNIT_PRICE: 100, MAX_COUNT: 0, MAX_DAILY_AMOUNT: 0}
 ASSUMPTIONS = {
@@ -525,7 +520,6 @@ def compare_rules(baseline, user=None, substitute_options=None):
 CANDIDATE_RATIO = Fraction(7, 10)   # 지금보다 30% 낮춘 값을 목표로
 MIN_CANDIDATE_PRICE = 1000          # 결제 1건 상한 후보가 이보다 낮으면 버림
 MIN_CANDIDATE_DAILY = 1000
-MAX_CANDIDATE_CATEGORIES = 3
 
 
 def candidate_values(pattern):
