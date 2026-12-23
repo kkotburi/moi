@@ -2,31 +2,33 @@
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchProduct } from '@/api/prices'
+import LoadState from '@/components/LoadState.vue'
 import DataSource from '@/components/DataSource.vue'
 import PriceLineChart from '@/components/PriceLineChart.vue'
 import { won } from '@/utils/format'
+import { loadErrorMessage } from '@/utils/error'
 import { useLoader } from '@/composables/useLoader'
 
 const route = useRoute()
 const data = ref(null)
-const notFound = ref(false)
-const { error, run } = useLoader() // 상품을 빠르게 바꿔 눌러도 마지막 상품의 응답만 반영
+const { error, missing, run } = useLoader((e) => loadErrorMessage(e, '상품')) // 상품을 빠르게 바꿔 눌러도 마지막 상품의 응답만 반영
 
 // 더 싼 상품을 누르면 같은 화면에서 주소만 바뀌므로 id 가 바뀔 때마다 다시 읽음
-watch(() => route.params.id, async (id) => {
+async function load() {
+  const { id } = route.params
   if (!id) return
-  notFound.value = false
   const res = await run(() => fetchProduct(id))
   if (res) data.value = res.data
-  else if (error.value) notFound.value = true
-}, { immediate: true })
+}
+watch(() => route.params.id, load, { immediate: true })
 
 const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${product.unit}당`)
 </script>
 
 <template>
   <RouterLink to="/products" class="back-link"><i class="bi bi-arrow-left"></i>생필품 시세</RouterLink>
-  <p v-if="notFound" class="text-secondary">상품을 찾을 수 없어요.</p>
+  <p v-if="missing" class="text-secondary">{{ error }}</p>
+  <LoadState v-else-if="error" :error="error" @retry="load" />
   <div v-else-if="data">
     <div class="card mb-4"><div class="card-body">
       <div class="d-flex align-items-center gap-3">
