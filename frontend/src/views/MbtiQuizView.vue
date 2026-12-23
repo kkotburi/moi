@@ -147,6 +147,7 @@ async function submit() {
     </ul>
     <p v-if="!auth.isLoggedIn" class="small text-secondary" data-test="guest-note">
       <i class="bi bi-person me-1"></i>로그인하지 않아도 검사할 수 있어요. 결과는 가입하면 저장돼요.
+      전에 저장한 결과는 <RouterLink :to="{ name: 'login', query: { next: '/mbti' } }" data-test="see-saved">로그인</RouterLink>하면 볼 수 있어요.
     </p>
     <div class="tip mb-4">
       <i class="bi bi-lightbulb me-1"></i>
