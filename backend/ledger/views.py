@@ -1,5 +1,6 @@
 from rest_framework import generics, viewsets
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
@@ -18,12 +19,19 @@ class CategoryListView(generics.ListAPIView):
     pagination_class = None
 
 
+class ExpensePagination(PageNumberPagination):
+    # 무한 스크롤로 여러 쪽을 본 뒤 기록을 고치면, 보던 만큼을 한 번에 다시 불러옴
+    page_size_query_param = 'page_size'
+    max_page_size = 1000
+
+
 class ExpenseViewSet(viewsets.ModelViewSet):
     """내 가계부 기록. ?start=2026-12-01&end=2026-12-31&category=3 으로 기간·카테고리 지정.
 
     남의 기록은 queryset 에서 빠지므로 404 가 납니다.
     """
     serializer_class = ExpenseSerializer
+    pagination_class = ExpensePagination
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):

@@ -31,6 +31,18 @@ class LedgerTests(APITestCase):
         self.assertEqual(res.data['total'], 15000)
         self.assertEqual(res.data['by_category'][0]['name'], '식비')
 
+    def test_page_size(self):
+        Expense.objects.bulk_create([
+            Expense(user=self.user, category=self.food, title=f'{i}', amount=1, spent_on='2026-11-02') for i in range(45)])
+        url = '/api/v1/expenses/?start=2026-11-01&end=2026-11-30'
+        first = self.client.get(url).data
+        self.assertEqual((first['count'], len(first['results'])), (45, 20))
+        # 두 쪽을 한 번에 받은 것과 한 쪽씩 받은 것이 같음
+        both = self.client.get(url + '&page_size=40').data
+        second = self.client.get(url + '&page=2').data
+        self.assertEqual([e['id'] for e in both['results']], [e['id'] for e in first['results'] + second['results']])
+        self.assertTrue(both['next'])
+
     def test_bad_period(self):
         res = self.client.get('/api/v1/expenses/?start=2026-12-01&end=2026-11-01')
         self.assertEqual(res.status_code, 400)

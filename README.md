@@ -363,7 +363,7 @@ erDiagram
 | 프로필 / 팔로우 / 팔로워·팔로잉 | GET / POST, DELETE / GET | `profiles/{username}/` `…/follow/` `…/followers/` `…/followings/` |
 | 내 프로필 사진 올리기 (multipart `avatar`, JPG·PNG·WEBP 5MB) / 지우기 | PUT / DELETE | `accounts/avatar/` |
 | 카테고리 | GET | `categories/` |
-| 가계부 | GET, POST / GET, PATCH, DELETE | `expenses/?start=&end=&category=` `expenses/{id}/` |
+| 가계부 | GET, POST / GET, PATCH, DELETE | `expenses/?start=&end=&category=&page=&page_size=` `expenses/{id}/` |
 | 기간 요약 | GET | `analysis/summary/?start=&end=` |
 | MBTI 문항·축 / 유형 | GET | `surveys/questions/` `surveys/types/` `surveys/types/{code}/` |
 | 간이 검사 제출·내 기록 | POST, GET | `surveys/results/` |
