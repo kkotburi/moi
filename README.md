@@ -143,6 +143,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/frontend-load-errors` | `origin/develop` | 챌린지·게시글·프로필·상품 화면에서 불러오기 실패 이유(없음, 서버 오류, 연결 끊김, 로그인 끝남)를 구분해 알리고 다시 시도 버튼 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-load-errors) |
 | `fix/challenges-calendar-text` | `origin/develop` | 성공 캘린더 안내 문구의 조사 수정("그 주이" → "그 주가") | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fchallenges-calendar-text) |
 | `refactor/ledger-entry-form` | `origin/develop` | 가계부 입력 순서(날짜·카테고리·내용·금액)와 금액 쉼표, 목록에서 그 자리 수정, 무한 스크롤, 충동 표시 노란색, 교육 카테고리 추가(14종, 기본 고정비) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Fledger-entry-form) |
+| `docs/deploy-master-branch` | `origin/develop` | 배포 안내의 서버 설치 브랜치를 `develop`에서 `master`로 수정 (12/23 서버를 `master`로 전환) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Adocs%2Fdeploy-master-branch) |
 
 ## 구성
 
