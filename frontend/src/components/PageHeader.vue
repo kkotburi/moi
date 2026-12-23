@@ -21,5 +21,5 @@ defineProps({
   display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem;
   flex-wrap: wrap; margin: clamp(0.5rem, 3vw, 2.75rem) 0 clamp(1.75rem, 4vw, 3.25rem);
 }
-.page-title { font-size: clamp(2.1rem, 5vw, 4rem); line-height: 1.25; letter-spacing: -0.03em; margin-bottom: 0.6rem; }
+.page-title { font-size: clamp(2.1rem, 5vw, 4rem); line-height: 1.25; letter-spacing: -0.02em; margin-bottom: 0.5rem; }
 </style>

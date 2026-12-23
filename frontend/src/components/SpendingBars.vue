@@ -104,15 +104,15 @@ svg:focus-visible { outline: 2px solid var(--moi-primary); outline-offset: 2px; 
 .bar.peak { fill: var(--moi-aqua); } /* 가장 많이 쓴 때 */
 .bar.dim { opacity: .45; }
 .hover { fill: var(--moi-well); }
-.axis { fill: var(--moi-text-sub); font-size: 11px; font-variant-numeric: tabular-nums; }
+.axis { fill: var(--moi-text-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
 .value { fill: var(--moi-navy); font-size: 12px; font-weight: 700; }
 .tip {
   position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
-  display: flex; flex-direction: column; align-items: center; padding: 0.2rem 0.6rem;
+  display: flex; flex-direction: column; align-items: center; padding: 0.25rem 0.5rem;
   background: #fff; border: 1px solid var(--moi-border); border-radius: var(--moi-radius); box-shadow: 0 4px 12px rgba(16, 24, 40, 0.12);
 }
-.tip strong { color: var(--moi-navy); font-size: 0.85rem; }
-.tip span { color: var(--moi-text-sub); font-size: 0.72rem; }
+.tip strong { color: var(--moi-navy); font-size: 0.875rem; }
+.tip span { color: var(--moi-text-sub); font-size: 0.75rem; }
 .table-box { max-height: 220px; overflow-y: auto; }
 summary { cursor: pointer; width: fit-content; }
 </style>

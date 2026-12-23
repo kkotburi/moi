@@ -24,10 +24,10 @@ const inGroup = (items) => items.some((item) => route.path.startsWith(item.to))
 const moneyActive = computed(() => inGroup(MONEY))
 const savingActive = computed(() => inGroup(SAVING))
 
-// 넓은 화면의 홈 맨 위에서는 첫 사진 위에 투명하게 떠 있음
+// 넓은 화면의 홈 맨 위에서는 첫 배너 위에 투명하게 떠 있음
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 40 }
-const overPhoto = computed(() => route.name === 'home' && !scrolled.value)
+const overHero = computed(() => route.name === 'home' && !scrolled.value)
 onMounted(() => { onScroll(); window.addEventListener('scroll', onScroll, { passive: true }) })
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 
@@ -54,11 +54,10 @@ async function onLogout() {
 </script>
 
 <template>
-  <nav ref="navEl" class="navbar navbar-expand-lg moi-nav sticky-top" :class="{ 'over-photo': overPhoto, scrolled }">
+  <nav ref="navEl" class="navbar navbar-expand-lg moi-nav sticky-top" :class="{ 'over-hero': overHero, scrolled }">
     <div class="container">
-      <RouterLink class="navbar-brand d-flex align-items-center gap-2" to="/">
-        <span class="logo-mark"><i class="bi bi-wallet2"></i></span>
-        <span class="brand-text">모이</span>
+      <RouterLink class="navbar-brand" to="/">
+        <img class="brand-logo" src="@/assets/logo/moi_logo.svg" alt="모이" width="123" height="44" />
       </RouterLink>
       <button ref="togglerEl" class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav"
               aria-controls="nav" aria-expanded="false" aria-label="메뉴 열기·닫기">
@@ -124,7 +123,7 @@ async function onLogout() {
   min-height: var(--moi-nav-height);
   background: var(--moi-surface);
   border-bottom: 1px solid transparent;
-  padding: 0.65rem 0;
+  padding: 0.75rem 0;
   transition: background-color 0.2s;
   /* 화면 안의 sticky 카드(챌린지 멤버 목록 등, z-index 1020)보다 위에: 프로필 메뉴가 가려지지 않게 */
   z-index: 1030;
@@ -134,24 +133,20 @@ async function onLogout() {
 @media (min-width: 992px) {
   #nav { justify-content: flex-end; }
   .navbar-nav { position: absolute; left: 50%; transform: translateX(-50%); gap: 1.5rem; }
-  .over-photo { background: transparent; }
-  .over-photo .brand-text, .over-photo .navbar-nav > .nav-item > .nav-link { color: #fff !important; }
+  .over-hero { background: transparent; }
+  .over-hero .brand-logo { filter: brightness(0) invert(1); } /* 배너 위에서는 메뉴 글자처럼 흰색 */
+  .over-hero .navbar-nav > .nav-item > .nav-link { color: #fff !important; }
 }
 @media (max-width: 991px) {
   #nav { padding-bottom: 0.75rem; }
   .navbar-nav { padding-block: 0.75rem; }
 }
-.logo-mark {
-  width: 34px; height: 34px; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--moi-aqua);
-  color: var(--moi-navy); font-size: 1.05rem;
-}
-.brand-text { font-weight: 600; font-size: 1.25rem; color: var(--moi-navy); letter-spacing: -0.03em; }
-.nav-link { font-weight: 600; color: var(--moi-text); padding: 0.45rem 0.8rem !important; }
+.navbar-brand { padding: 0; }
+.brand-logo { display: block; margin-left: -5px; } /* 그림 파일의 왼쪽 여백만큼 당겨 본문과 줄을 맞춤 */
+.nav-link { font-weight: 600; color: var(--moi-text); padding: 0.5rem 0.75rem !important; }
 .nav-link:hover { color: var(--moi-primary); }
 .nav-link.active, .nav-link.router-link-active { color: var(--moi-primary) !important; }
-.moi-nav .btn { border-radius: 99px; padding-inline: 1rem; }
+.moi-nav .btn { padding-inline: 1rem; }
 /* 넓은 화면 + 마우스: 메뉴에 올리면 열림 (좁은 화면·터치는 지금처럼 눌러서 열기) */
 @media (min-width: 992px) and (hover: hover) {
   .hover-dropdown:hover > .dropdown-menu { display: block; margin-top: 0; top: 100%; }
@@ -159,16 +154,16 @@ async function onLogout() {
   /* 메뉴 이름과 목록 사이 틈에서 마우스가 빠져 닫히지 않게 */
   .hover-dropdown > .dropdown-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
 }
-.moi-menu { border: 1px solid var(--moi-border); border-radius: var(--moi-radius); padding: 0.4rem; min-width: 260px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
-.moi-menu .dropdown-item { display: flex; gap: 0.75rem; align-items: center; border-radius: var(--moi-radius); padding: 0.55rem 0.7rem; }
+.moi-menu { border: 1px solid var(--moi-border); border-radius: var(--moi-radius); padding: 0.5rem; min-width: 260px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
+.moi-menu .dropdown-item { display: flex; gap: 0.75rem; align-items: center; border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
 .moi-menu .dropdown-item i {
   width: 34px; height: 34px; border-radius: var(--moi-radius); flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--moi-primary-soft); color: var(--moi-primary);
 }
 .moi-menu .dropdown-item span { display: flex; flex-direction: column; line-height: 1.25; }
-.moi-menu .dropdown-item small { color: var(--moi-text-sub); font-size: 0.76rem; }
+.moi-menu .dropdown-item small { color: var(--moi-text-sub); font-size: 0.75rem; }
 .moi-menu .dropdown-item:active, .moi-menu .dropdown-item.router-link-active { background: var(--moi-primary-soft); color: var(--moi-navy); }
-.user-chip { display: inline-flex; align-items: center; gap: 0.45rem; background: var(--moi-surface); border: 1px solid var(--moi-border-strong); color: var(--moi-navy); }
+.user-chip { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--moi-surface); border: 1px solid var(--moi-border-strong); color: var(--moi-navy); }
 .dropdown-menu-end { border-radius: var(--moi-radius); border-color: var(--moi-border); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1); }
 </style>

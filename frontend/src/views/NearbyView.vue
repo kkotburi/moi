@@ -9,7 +9,7 @@ import LoadState from '@/components/LoadState.vue'
 import NearbyMap from '@/components/NearbyMap.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useLoader } from '@/composables/useLoader'
-import { daysBetween, today, won } from '@/utils/format'
+import { count, daysBetween, today, won } from '@/utils/format'
 import { mapKey } from '@/utils/kakaoMap'
 import { saveRegion, savedRegion } from '@/utils/nearbyRegion'
 
@@ -235,7 +235,7 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
             <p class="small text-secondary mb-2">{{ placeName }}에서 고를 수 있는 메뉴</p>
             <div class="d-flex flex-wrap gap-2">
               <button v-for="m in menus" :key="m.name" type="button" class="btn btn-sm" :class="m.name === cond.q ? 'btn-moi' : 'btn-outline-secondary'"
-                      @click="change({ q: m.name })">{{ m.name }} <span class="small">{{ m.shop_count }}곳</span></button>
+                      @click="change({ q: m.name })">{{ m.name }} <span class="small">{{ count(m.shop_count) }}곳</span></button>
             </div>
           </div>
           <template v-if="!isShop">
@@ -276,7 +276,7 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
     <template v-if="data">
       <h6 class="fw-bold mb-1">{{ isShop ? cond.q : data.query.product_name }}</h6>
       <p class="small text-secondary">
-        {{ placeName }} {{ data.count }}곳<template v-if="data.count > data.results.length"> 중 {{ data.results.length }}곳</template>
+        {{ placeName }} {{ count(data.count) }}곳<template v-if="data.count > data.results.length"> 중 {{ data.results.length }}곳</template>
         <template v-if="data.surveyed_on"> · {{ data.surveyed_on }} 조사</template>
         <template v-if="data.base_date"> · {{ data.base_date }} 기준</template>
         <span v-if="isOld" class="badge text-bg-warning ms-1" data-test="old">오래된 가격</span>
@@ -331,23 +331,23 @@ const onlyPriceBlocked = computed(() => data.value?.count === 0 && data.value.ex
 .my-price { width: 90px; }
 .search-card { display: flex; gap: 1.25rem; }
 .search-side { display: flex; align-items: center; padding-left: 1.25rem; border-left: 1px solid var(--bs-border-color); }
-.search-button { min-width: 7.5rem; padding: 0.9rem 1.25rem; font-weight: 600; white-space: nowrap; }
+.search-button { min-width: 7.5rem; padding: 1rem 1.25rem; font-weight: 600; white-space: nowrap; }
 .steps { display: grid; gap: 1rem; flex: 1; min-width: 0; align-content: start; }
 .step { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.5rem; align-items: start; }
 .step-label { font-weight: 600; font-size: 0.875rem; line-height: 2rem; white-space: nowrap; }
 .step-label span {
-  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 0.35rem;
-  border-radius: 50%; background: var(--moi-primary); color: #fff; font-size: 0.72rem;
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 0.25rem;
+  border-radius: 50%; background: var(--moi-primary); color: #fff; font-size: 0.75rem;
 }
 .step-more { grid-column: 2; }
 .step-more:empty { display: none; }
 @media (max-width: 575.98px) { /* 휴대폰: 지도가 너무 아래로 밀리지 않게 줄이고, 메뉴·상품 목록은 넓게 */
-  .search-card { flex-direction: column; gap: 0.9rem; }
+  .search-card { flex-direction: column; gap: 1rem; }
   .search-side { padding-left: 0; border-left: 0; }
-  .search-button { width: 100%; padding: 0.6rem; }
-  .steps { gap: 0.6rem; }
-  .step { grid-template-columns: 4.7rem minmax(0, 1fr); gap: 0.35rem; }
-  .step-label { font-size: 0.8rem; }
+  .search-button { width: 100%; padding: 0.5rem; }
+  .steps { gap: 0.5rem; }
+  .step { grid-template-columns: 4.7rem minmax(0, 1fr); gap: 0.25rem; }
+  .step-label { font-size: 0.8125rem; }
   .step-label span { width: 17px; height: 17px; margin-right: 0.25rem; }
   .step-more { grid-column: 1 / -1; }
 }

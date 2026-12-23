@@ -39,8 +39,8 @@ async function submit(event) {
     <div class="col-md-6 col-lg-4">
       <div class="card mt-lg-4"><div class="card-body p-4 p-lg-5">
                 <div class="text-center mb-4">
-          <span class="auth-logo"><i class="bi bi-wallet2"></i></span>
-          <h4 class="fw-bold mt-3 mb-1">다시 만나서 반가워요</h4>
+          <img class="auth-logo" src="@/assets/logo/moi_logo.svg" alt="모이" width="178" height="64" />
+          <h4 class="fw-bold mt-3 mb-1">로그인</h4>
           <p class="small text-secondary mb-0">모이에 로그인하고 내 소비 리포트를 확인하세요</p>
         </div>
         <div v-if="route.query.idle" class="alert alert-info small py-2" role="status" data-test="idle-note">30분 동안 쓰지 않아 로그아웃했어요. 다시 로그인하면 보던 화면으로 돌아가요.</div>

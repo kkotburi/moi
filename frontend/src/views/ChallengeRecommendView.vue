@@ -142,7 +142,7 @@ function changeText(rate) {
             <div class="small text-secondary">{{ won(r.base_cost) }} → {{ won(r.expected_cost) }} · 월 약 {{ won(r.monthly_saving) }}</div>
           </div>
         </div>
-        <p class="mt-2 mb-1"><i class="bi me-1" :class="r.ai_written ? 'bi-stars text-moi' : 'bi-list-check'"></i>{{ r.reason }}</p>
+        <p class="mt-2 mb-1">{{ r.reason }}</p>
         <ul class="small mb-2">
           <li v-for="tip in r.tips" :key="tip">{{ tip }}</li>
         </ul>

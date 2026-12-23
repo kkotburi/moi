@@ -71,7 +71,7 @@ async function submit(event) {
     <div class="col-md-6 col-lg-5">
       <div class="card mt-lg-4"><div class="card-body p-4 p-lg-5">
                 <div class="text-center mb-4">
-          <span class="auth-logo"><i class="bi bi-wallet2"></i></span>
+          <img class="auth-logo" src="@/assets/logo/moi_logo.svg" alt="모이" width="178" height="64" />
           <h4 class="fw-bold mt-3 mb-1">모이 시작하기</h4>
           <p class="small text-secondary mb-0">1분이면 가입하고 바로 가계부를 쓸 수 있어요</p>
         </div>

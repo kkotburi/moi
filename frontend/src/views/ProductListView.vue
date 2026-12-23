@@ -55,7 +55,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
       <p class="small text-secondary mb-3">가격은 조사한 날 가장 싼 매장 종류의 보통 가격이에요.</p>
       <div class="products">
         <RouterLink v-for="p in data.results" :key="p.id" :to="{ name: 'product', params: { id: p.id } }" class="product" data-test="product">
-          <span class="small fw-semibold text-moi">{{ p.kind_name }}</span>
+          <span class="small fw-semibold text-secondary">{{ p.kind_name }}</span>
           <span class="name">{{ p.name }}</span>
           <span v-if="p.volume" class="small text-secondary">{{ p.volume }}{{ p.unit_display }}</span>
           <span class="bottom">
@@ -78,12 +78,12 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
 <style scoped>
 .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 1.75rem 1.5rem; margin-bottom: 1.5rem; }
 .product {
-  display: flex; flex-direction: column; gap: 0.15rem; padding: 0.9rem 0.25rem 0.25rem;
-  border-top: 3px solid var(--moi-aqua); color: var(--moi-text); text-decoration: none;
+  display: flex; flex-direction: column; gap: 2px; padding: 1rem 0.25rem 0.25rem;
+  border-top: 1px solid var(--moi-border-strong); color: var(--moi-text); text-decoration: none;
 }
 .product:hover { border-color: var(--moi-primary); }
 .product:hover .name { text-decoration: underline; }
-.name { font-size: 1.05rem; font-weight: 600; color: var(--moi-navy); }
-.bottom { display: flex; flex-direction: column; margin-top: auto; padding-top: 0.7rem; }
+.name { font-size: 1rem; font-weight: 600; color: var(--moi-navy); }
+.bottom { display: flex; flex-direction: column; margin-top: auto; padding-top: 0.75rem; }
 .price { font-size: 1.5rem; font-weight: 600; line-height: 1.3; color: var(--moi-navy); font-variant-numeric: tabular-nums; }
 </style>

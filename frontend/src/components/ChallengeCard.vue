@@ -42,7 +42,7 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
             <span>{{ challenge.duration_days }}일</span>
           </div>
           <div class="progress" style="height: 5px"><div class="progress-bar" :style="{ width: `${progress * 100}%` }"></div></div>
-          <p v-if="challenge.reason" class="small reason mt-3 mb-0" data-test="recommend-reason"><i class="bi bi-stars me-1"></i>{{ challenge.reason }}</p>
+          <p v-if="challenge.reason" class="small reason mt-3 mb-0" data-test="recommend-reason">{{ challenge.reason }}</p>
         </div>
       </div>
       <div class="card-footer small text-secondary d-flex gap-3">
@@ -61,10 +61,10 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
 </template>
 
 <style scoped>
-.title { font-size: 1.02rem; line-height: 1.4; }
+.title { font-size: 1rem; line-height: 1.4; }
 .target {
   display: flex; justify-content: space-between; align-items: center;
-  background: var(--moi-surface); border-radius: var(--moi-radius); padding: 0.55rem 0.75rem;
+  background: var(--moi-surface); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem;
 }
-.reason { background: var(--moi-surface); color: var(--moi-primary-dark); border-radius: var(--moi-radius); padding: 0.5rem 0.7rem; }
+.reason { background: var(--moi-surface); color: var(--moi-primary-dark); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
 </style>

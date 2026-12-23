@@ -95,14 +95,14 @@ const subText = computed(() => {
 .sum > * { transition: opacity .15s; }
 .sum.outdated > * { opacity: .45; }
 .saving { font-size: 1.75rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.stack { display: flex; gap: 2px; height: 18px; border-radius: 6px; overflow: hidden; margin-bottom: 0.6rem; }
+.stack { display: flex; gap: 2px; height: 18px; border-radius: 6px; overflow: hidden; margin-bottom: 0.5rem; }
 .stack span { flex-basis: 3px; flex-shrink: 0; min-width: 0; }
 .spent { background: var(--moi-mute); }
 .sub { background: #6b7474; }
 .save { background: var(--moi-aqua); }
-.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
 .legend dt { font-weight: 400; color: var(--moi-text-sub); }
 .legend dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 0.35rem; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 0.25rem; }
 summary { cursor: pointer; width: fit-content; }
 </style>

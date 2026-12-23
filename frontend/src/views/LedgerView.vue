@@ -289,7 +289,7 @@ watch(() => ({ ...period }), load, { immediate: true, deep: true })
 @media (min-width: 992px) {
   .form-card { position: sticky; top: 84px; }
 }
-.day-head { background: var(--moi-well); padding-top: .4rem; padding-bottom: .4rem; }
+.day-head { background: var(--moi-well); padding-top: 0.5rem; padding-bottom: 0.5rem; }
 .picked { background: var(--moi-well); border-radius: var(--moi-radius); padding: .5rem .75rem; }
-.fixed-box { border-top: 1px dashed var(--moi-border); padding-top: .6rem; }
+.fixed-box { border-top: 1px dashed var(--moi-border); padding-top: 0.5rem; }
 </style>

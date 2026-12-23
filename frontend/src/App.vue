@@ -55,7 +55,7 @@ onBeforeUnmount(watchIdle({
   border-top: 1px solid var(--moi-border);
   background: var(--moi-surface);
   color: var(--moi-text-sub);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   padding: 2.25rem 0;
   margin-top: 2rem;
 }
@@ -64,7 +64,7 @@ onBeforeUnmount(watchIdle({
   .moi-footer { padding-bottom: 6rem; } /* 오른쪽 아래 버튼에 글이 가리지 않게 */
   .ledger-shortcut {
     position: fixed; right: 0; bottom: 0; z-index: 1025; /* 메뉴(1030)보다 아래 */
-    display: inline-flex; align-items: center; gap: 0.7rem; padding: 1.2rem 1.6rem;
+    display: inline-flex; align-items: center; gap: 0.75rem; padding: 1.25rem 1.5rem;
     background: var(--moi-aqua); color: var(--moi-navy); font-weight: 600; text-decoration: none;
     border-radius: 12px 0 0 0;
   }

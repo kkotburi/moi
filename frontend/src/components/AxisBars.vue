@@ -40,9 +40,9 @@ const hasTie = computed(() => rows.value.some((r) => r.leftPct === 50))
 </template>
 
 <style scoped>
-.axis-bars { display: grid; gap: 0.6rem; }
-.tie-note { font-size: 0.78rem; color: var(--moi-text-sub); }
-.row-item { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 7.5rem; gap: 0.6rem; align-items: center; font-size: 0.85rem; }
+.axis-bars { display: grid; gap: 0.5rem; }
+.tie-note { font-size: 0.75rem; color: var(--moi-text-sub); }
+.row-item { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 7.5rem; gap: 0.5rem; align-items: center; font-size: 0.875rem; }
 .side { color: var(--moi-text-sub); white-space: nowrap; }
 .side.end { text-align: right; }
 .side.on { color: var(--moi-primary); font-weight: 700; }

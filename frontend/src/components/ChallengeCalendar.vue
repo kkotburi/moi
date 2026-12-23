@@ -247,17 +247,17 @@ load()
 </template>
 
 <style scoped>
-.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; align-items: center; }
-.day { height: 44px; border: 0; border-radius: var(--moi-radius); background: var(--moi-well); font-size: 0.85rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; align-items: center; }
+.day { height: 44px; border: 0; border-radius: var(--moi-radius); background: var(--moi-well); font-size: 0.875rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .blank { height: 44px; }
-.day small { font-size: 0.7rem; }
+.day small { font-size: 0.75rem; }
 .day:disabled { background: none; color: #a5afb5; cursor: default; }
 .day.out { opacity: 0.45; }
 .day.ok { background: var(--moi-positive-soft); color: var(--moi-positive); }
 .day.no { background: var(--moi-negative-soft); color: var(--moi-negative); }
 .day.today { outline: 2px solid var(--moi-primary); }
 .day.picked { box-shadow: 0 0 0 3px var(--moi-border-strong); }
-.usage { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.55rem 0.75rem; }
-.editor { scroll-margin-bottom: 1rem; background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.85rem; }
+.usage { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
+.editor { scroll-margin-bottom: 1rem; background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem; }
 .editor-info { height: 5.2rem; overflow-y: auto; }
 </style>

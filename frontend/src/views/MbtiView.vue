@@ -187,9 +187,9 @@ loadExtras()
 <style scoped>
 .result-card { border-color: var(--moi-primary-soft); }
 .result-head { min-width: 260px; }
-.code { font-weight: 800; color: var(--moi-primary); letter-spacing: 0.08em; }
-.section { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.9rem 1rem; font-size: 0.9rem; }
-.section ul { padding-left: 1.1rem; }
+.code { font-weight: 700; color: var(--moi-primary); letter-spacing: 0.08em; }
+.section { background: var(--moi-well); border-radius: var(--moi-radius); padding: 1rem; font-size: 0.875rem; }
+.section ul { padding-left: 1.25rem; }
 .section.challenge { background: var(--moi-primary-soft); }
 .section.challenge .fw-bold { color: var(--moi-primary); }
 /* 8유형이 4 + 4로 나뉘게 (좁으면 2개씩) */
