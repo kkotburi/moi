@@ -9,9 +9,6 @@ import { percent, rough, withObject, won } from '@/utils/format'
 import { isReducible } from '@/utils/categories'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
-import coast from '@/assets/home/coast.webp'
-import coastSmall from '@/assets/home/coast-small.webp'
-import market from '@/assets/home/market.webp'
 
 const auth = useAuthStore()
 const popular = ref([])
@@ -82,7 +79,6 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
 <template>
   <div class="home">
     <section class="kv">
-      <img :src="coast" :srcset="`${coastSmall} 1080w, ${coast} 1920w`" sizes="100vw" alt="" fetchpriority="high" />
       <div class="wrap kv-in">
         <h1>내 소비를 숫자로 보고,<br />함께 아끼는 습관을 만들어요</h1>
         <p>실제 물가 데이터로 아낄 수 있는 금액을 알려드려요.</p>
@@ -127,7 +123,7 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
     <section class="sec wrap">
       <div class="head"><h2>기록하고, 비교하고,<br />줄일 곳을 찾아요</h2></div>
       <div class="tiles">
-        <RouterLink to="/ledger" class="tile photo"><img :src="market" alt="" loading="lazy" /><h3>가계부</h3><p>지출을 기록하고 계획 소비와 충동 소비를 나눠 봐요.</p><i class="bi bi-arrow-right go"></i></RouterLink>
+        <RouterLink to="/ledger" class="tile soft"><h3>가계부</h3><p>지출을 기록하고 계획 소비와 충동 소비를 나눠 봐요.</p><i class="bi bi-arrow-right go"></i></RouterLink>
         <RouterLink to="/analysis" class="tile aqua"><h3>소비 분석</h3><p>같은 가구원 수 평균과 비교하고 나만의 물가상승률을 확인해요.</p><i class="bi bi-arrow-right go"></i></RouterLink>
         <RouterLink to="/challenges/plan" class="tile dark"><h3>시뮬레이션</h3><p>규칙을 정하면 1년 절약액을 계산해요.</p><i class="bi bi-arrow-right go"></i></RouterLink>
         <RouterLink to="/mbti" class="tile gray"><h3>소비 MBTI</h3><p>{{ auth.user?.spending_type ? `나는 ${auth.user.spending_type.name}` : '8가지 캐릭터로 소비 성향을 알아봐요.' }}</p><TypeCharacter class="owl" :code="auth.user?.spending_type?.code || 'PVX'" name="" :size="92" /></RouterLink>
@@ -162,7 +158,6 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
     <section class="info">
       <div class="wrap">
         <RouterLink v-for="f in INFO" :key="f.to" :to="f.to"><i class="bi" :class="f.icon"></i><strong>{{ f.title }}</strong><span>{{ f.desc }}</span></RouterLink>
-        <p class="credit">사진: <a href="https://commons.wikimedia.org/wiki/File:Aerial_View,_A_coastline_of_Hailing_Island,_Yangjiang_City.jpg">YikyuenG</a>, <a href="https://commons.wikimedia.org/wiki/File:Matin_ensoleill%C3%A9_au_march%C3%A9_de_la_Terrasse.jpg">Touam (Hervé Agnoux)</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko">CC BY-SA 4.0</a>, Wikimedia Commons), 크기를 줄여 씀</p>
       </div>
     </section>
   </div>
@@ -170,10 +165,8 @@ onMounted(() => Promise.all([loadPopular(), loadMine()]))
 
 <style scoped>
 .wrap { width: 100%; max-width: 1400px; margin-inline: auto; padding-inline: clamp(20px, 3.4vw, 48px); }
-.kv { position: relative; height: 100svh; min-height: 560px; max-height: 960px; margin-top: calc(var(--moi-nav-height) * -1); display: flex; align-items: flex-end; overflow: hidden; background: #0f3d42; }
-.kv > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.kv::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(8 32 36 / 0.5) 0%, rgb(8 32 36 / 0.05) 28%, rgb(8 32 36 / 0.25) 50%, rgb(8 32 36 / 0.86) 100%); }
-.kv-in { position: relative; z-index: 1; padding-bottom: clamp(96px, 12vh, 128px); color: #fff; }
+.kv { position: relative; height: clamp(480px, 64vh, 640px); margin-top: calc(var(--moi-nav-height) * -1); display: flex; align-items: flex-end; background: var(--moi-primary-dark); }
+.kv-in { padding-bottom: clamp(64px, 9vh, 96px); color: #fff; }
 .kv h1 { color: #fff; font-size: clamp(1.8rem, 5vw, 4.5rem); font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 1rem; }
 .kv p { font-size: clamp(1rem, 1.4vw, 1.25rem); margin: 0 0 2rem; }
 .kv-act { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.75rem; }
@@ -209,29 +202,24 @@ h2 { font-size: clamp(1.65rem, 3.4vw, 3rem) !important; font-weight: 600; line-h
 .tile { position: relative; overflow: hidden; border-radius: var(--moi-radius); padding: 1.75rem 2rem; color: #fff !important; text-decoration: none; }
 .tile h3 { font-size: 1.5rem; font-weight: 600; margin: 0 0 0.25rem; color: inherit; position: relative; }
 .tile p { margin: 0; font-size: 1rem; max-width: 19em; position: relative; line-height: 1.5; }
-.photo, .aqua { grid-row: span 2; }
-.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.photo::before { content: ''; position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, rgb(8 32 36 / 0.82), rgb(8 32 36 / 0.35) 60%, rgb(8 32 36 / 0.3)); }
-.photo { z-index: 0; }
-.photo img { z-index: -1; }
+.soft, .aqua { grid-row: span 2; }
+.soft { background: var(--moi-primary-soft); color: var(--moi-navy) !important; }
 .aqua { background: var(--moi-aqua); color: var(--moi-navy) !important; }
 .dark { background: var(--moi-text); }
 .gray { background: var(--moi-primary); }
 .gray p { max-width: 11em; }
 .go { position: absolute; right: 1.5rem; bottom: 1.5rem; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--moi-primary); font-size: 1.125rem; }
 .owl { position: absolute; right: 1.25rem; bottom: 1.1rem; }
-.info { background: var(--moi-well); padding-block: clamp(48px, 5vw, 72px) 28px; }
+.info { background: var(--moi-well); padding-block: clamp(48px, 5vw, 72px); }
 .info .wrap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.info a:not(.credit a) { background: #fff; border-radius: var(--moi-radius); padding: 2rem 1.5rem; text-align: center; text-decoration: none; color: var(--moi-navy); display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
+.info a { background: #fff; border-radius: var(--moi-radius); padding: 2rem 1.5rem; text-align: center; text-decoration: none; color: var(--moi-navy); display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
 .info i { font-size: 2.25rem; color: var(--moi-primary); line-height: 1; margin-bottom: 0.75rem; }
 .info strong { font-size: 1.125rem; font-weight: 600; }
 .info span { color: var(--moi-text-sub); font-size: 0.875rem; }
-.credit { grid-column: 1 / -1; margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--moi-text-sub); }
-.credit a { color: var(--moi-text-sub) !important; }
 @media (max-width: 991px) {
   .report { grid-template-columns: minmax(0, 1fr); }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 280px 178px; }
-  .photo, .aqua { grid-row: auto; }
+  .soft, .aqua { grid-row: auto; }
 }
 @media (max-width: 575px) {
   .tiles, .info .wrap { grid-template-columns: minmax(0, 1fr); }

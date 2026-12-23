@@ -24,10 +24,10 @@ const inGroup = (items) => items.some((item) => route.path.startsWith(item.to))
 const moneyActive = computed(() => inGroup(MONEY))
 const savingActive = computed(() => inGroup(SAVING))
 
-// 넓은 화면의 홈 맨 위에서는 첫 사진 위에 투명하게 떠 있음
+// 넓은 화면의 홈 맨 위에서는 첫 배너 위에 투명하게 떠 있음
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 40 }
-const overPhoto = computed(() => route.name === 'home' && !scrolled.value)
+const overHero = computed(() => route.name === 'home' && !scrolled.value)
 onMounted(() => { onScroll(); window.addEventListener('scroll', onScroll, { passive: true }) })
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 
@@ -54,7 +54,7 @@ async function onLogout() {
 </script>
 
 <template>
-  <nav ref="navEl" class="navbar navbar-expand-lg moi-nav sticky-top" :class="{ 'over-photo': overPhoto, scrolled }">
+  <nav ref="navEl" class="navbar navbar-expand-lg moi-nav sticky-top" :class="{ 'over-hero': overHero, scrolled }">
     <div class="container">
       <RouterLink class="navbar-brand" to="/">
         <img class="brand-logo" src="@/assets/logo/moi_logo.svg" alt="모이" width="123" height="44" />
@@ -133,9 +133,9 @@ async function onLogout() {
 @media (min-width: 992px) {
   #nav { justify-content: flex-end; }
   .navbar-nav { position: absolute; left: 50%; transform: translateX(-50%); gap: 1.5rem; }
-  .over-photo { background: transparent; }
-  .over-photo .brand-logo { filter: brightness(0) invert(1); } /* 사진 위에서는 메뉴 글자처럼 흰색 */
-  .over-photo .navbar-nav > .nav-item > .nav-link { color: #fff !important; }
+  .over-hero { background: transparent; }
+  .over-hero .brand-logo { filter: brightness(0) invert(1); } /* 배너 위에서는 메뉴 글자처럼 흰색 */
+  .over-hero .navbar-nav > .nav-item > .nav-link { color: #fff !important; }
 }
 @media (max-width: 991px) {
   #nav { padding-bottom: 0.75rem; }
