@@ -23,10 +23,11 @@ describe('프로필 사진', () => {
     auth.user = { username: 'me', nickname: '나', email: '', bio: '', household_size: 1, avatar: '' }
   })
 
-  it('사진이 있으면 사진, 없으면 닉네임 첫 글자', () => {
-    expect(mount(UserAvatar, { props: { user: { nickname: '모이' } } }).text()).toBe('모')
+  it('사진이 있으면 사진, 없으면 사람 실루엣', () => {
+    expect(mount(UserAvatar, { props: { user: { nickname: '모이' } } }).find('[data-test=avatar-default]').exists()).toBe(true)
     const w = mount(UserAvatar, { props: { user: { nickname: '모이', avatar: '/media/avatars/a.jpg' } } })
     expect(w.get('[data-test=avatar-photo]').attributes('src')).toBe('/media/avatars/a.jpg')
+    expect(w.find('[data-test=avatar-default]').exists()).toBe(false)
   })
 
   it('고르면 바로 올리고, 지울 수 있음', async () => {

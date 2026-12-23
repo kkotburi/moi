@@ -35,19 +35,19 @@ const hasTie = computed(() => rows.value.some((r) => r.leftPct === 50))
       </div>
       <span class="side end" :class="{ on: !r.leftOn }"><b>{{ r.rightPct }}%</b> {{ r.right_letter }} {{ r.right_label }}</span>
     </div>
-    <p v-if="hasTie" class="tie-note mb-0" data-test="tie-note">반반인 축은 그 축의 첫 문항에서 고른 답으로 정했어요.</p>
+    <p v-if="hasTie" class="tie-note mb-0" data-test="tie-note">반반이면 첫 질문의 답으로 정했어요.</p>
   </div>
 </template>
 
 <style scoped>
-.axis-bars { display: grid; gap: 0.6rem; }
-.tie-note { font-size: 0.78rem; color: var(--moi-text-sub); }
-.row-item { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 7.5rem; gap: 0.6rem; align-items: center; font-size: 0.85rem; }
+.axis-bars { display: grid; gap: 0.5rem; }
+.tie-note { font-size: 0.75rem; color: var(--moi-text-sub); }
+.row-item { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 7.5rem; gap: 0.5rem; align-items: center; font-size: 0.875rem; }
 .side { color: var(--moi-text-sub); white-space: nowrap; }
 .side.end { text-align: right; }
 .side.on { color: var(--moi-primary); font-weight: 700; }
-.track { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: #edf0f4; gap: 2px; }
-.fill { background: #d5dbe5; }
+.track { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--moi-well); gap: 2px; }
+.fill { background: var(--moi-mute); }
 .fill.on { background: var(--moi-primary); }
 @media (max-width: 575px) {
   .row-item { grid-template-columns: 1fr 1fr; }

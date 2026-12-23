@@ -29,9 +29,7 @@ INSTALLED_APPS = [
     'accounts',
     'surveys',
     'ledger',
-    'simulations',
     'challenges',
-    'community',
     'prices',
     'stats',
     'coach',
@@ -138,6 +136,8 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
+    # 앞단 프록시 수. 0이면 X-Forwarded-For 를 믿지 않음 (Nginx 뒤에 두면 1)
+    'NUM_PROXIES': int(os.getenv('DJANGO_NUM_PROXIES', '0')),
     # AI를 부르는 API는 사용자당 호출 수를 제한합니다.
     'DEFAULT_THROTTLE_RATES': {
         'ai': os.getenv('AI_THROTTLE_RATE', '30/day'),
@@ -146,8 +146,20 @@ REST_FRAMEWORK = {
         'login': os.getenv('LOGIN_THROTTLE_RATE', '5/min'),  # 같은 IP + 같은 아이디
         'login_ip': os.getenv('LOGIN_IP_THROTTLE_RATE', '60/hour'),  # 같은 IP
         'availability': os.getenv('AVAILABILITY_THROTTLE_RATE', '60/hour'),  # 가입 화면 중복 확인 (같은 IP)
+        'nearby': os.getenv('NEARBY_THROTTLE_RATE', '60/min'),  # 주변 절약 판매처 추천 (같은 IP)
         'password_check': os.getenv('PASSWORD_CHECK_THROTTLE_RATE', '5/min'),  # 탈퇴 전 비밀번호 확인 (사용자별)
     },
+}
+
+# ---------------------------------------------------------------- 로그
+# 개발 서버 접속 로그에서 위치·내가 낸 금액을 가림. 배포할 때는 웹 서버(Nginx 등)의 접속 로그에서도 가려야 함 (README 배포 절)
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'filters': {'mask_private': {'()': 'common.logs.MaskPrivateParams'}},
+    'formatters': {'server': {'()': 'django.utils.log.ServerFormatter', 'format': '[{server_time}] {message}', 'style': '{'}},
+    'handlers': {'server': {'class': 'logging.StreamHandler', 'formatter': 'server', 'filters': ['mask_private']}},
+    'loggers': {'django.server': {'handlers': ['server'], 'level': 'INFO', 'propagate': False}},
 }
 
 # ---------------------------------------------------------------- 회원 (dj-rest-auth + allauth)
@@ -166,6 +178,7 @@ TOKEN_IDLE_SECONDS = 35 * 60
 ACCOUNT_LOGIN_METHODS = {'username'}
 ACCOUNT_SIGNUP_FIELDS = ['username*', 'email', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = 'none'
+ACCOUNT_USERNAME_VALIDATORS = 'accounts.validators.username_validators'  # 새 아이디에 한글을 받지 않음
 
 # ---------------------------------------------------------------- AI 서버 (FastAPI)
 # AI 키는 ai-proxy 에만 있습니다. Django는 서버 안에서 ai-proxy 만 부릅니다.

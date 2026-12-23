@@ -7,7 +7,7 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
-from .models import GoodPriceShop, Kind, PriceSummary, Product
+from .models import GoodPriceShop, Kind, PriceSummary, Product, ShopMenu
 from .services import alternatives, guess_store_type, normalize_volume, parse_menu_price
 
 
@@ -149,3 +149,77 @@ class FetchPricesSkipEmptyDayTests(TestCase):
         days = set(PriceSummary.objects.values_list('surveyed_on', flat=True))
         self.assertEqual([d.isoformat() for d in days], ['2026-12-04'])
         self.assertEqual(calls.count('20261211'), 1)  # 가격 없는 날은 확인 1번만
+
+
+class SavingTipsTests(APITestCase):
+    """시뮬레이션의 실제 절약 방법"""
+    url = '/api/v1/saving-tips/'
+    region = {'sido': '경상북도', 'sigungu': '구미시'}
+
+    def shop(self, name, menu, price, business_type='기타요식업', sigungu='구미시', side=None):
+        shop = GoodPriceShop.objects.create(name=name, sido='경상북도', sigungu=sigungu, business_type=business_type,
+                                            address=name, base_date=date(2026, 9, 30))
+        ShopMenu.objects.create(shop=shop, order=1, name=menu, price=price)
+        if side:
+            ShopMenu.objects.create(shop=shop, order=2, name=side[0], price=side[1])
+
+    def product(self, name, kind, volume, prices, unit='ea', day=date(2026, 12, 4), stores=10):
+        kind, _ = Kind.objects.get_or_create(code=kind, defaults={'name': kind.replace('SAMPLE-', '')})
+        product = Product.objects.create(source_id=name, name=name, kind=kind, volume=volume, unit=unit)
+        for store_type, price in prices.items():
+            PriceSummary.objects.create(product=product, store_type=store_type, surveyed_on=day, min_price=price,
+                                        median_price=price, max_price=price, store_count=stores)
+        return product
+
+    def get(self, category, price=3000, **params):
+        return self.client.get(self.url, {'category': category, 'my_price': price, **params})
+
+    def test_shops_under_price_in_region(self):
+        self.shop('가', '아메리카노', 2000)
+        self.shop('나', '아메리카노(HOT)', 2500)
+        self.shop('다', '소금빵', 3000)
+        self.shop('라', '라떼', 3500, side=('쿠키', 1000))  # 대표 메뉴가 비싸면 뺌
+        self.shop('마', '아메리카노', 1000, sigungu='포항시')
+        self.shop('바', '김밥', 2500, business_type='한식')
+        self.shop('사', '학생 음료', 1000)
+        shops = self.get('cafe', **self.region).data['shops']
+        self.assertEqual([i['name'] for i in shops['items']], ['가', '나', '다'])
+        self.assertEqual((shops['total'], shops['count'], shops['base_date']), (4, 3, date(2026, 9, 30)))
+        self.assertEqual([i['name'] for i in self.get('eating_out', **self.region).data['shops']['items']], ['바'])
+
+    def test_different_menus_first(self):
+        for i in range(7):
+            self.shop(f'커피{i}', '아메리카노', 1000 + i)
+        self.shop('빵', '소금빵', 2900)
+        shops = self.get('cafe', **self.region).data['shops']
+        self.assertEqual(shops['count'], 8)
+        self.assertEqual(len(shops['items']), 6)
+        self.assertEqual(shops['items'][-1]['name'], '빵')
+
+    def test_region_and_input(self):
+        self.shop('가', '아메리카노', 2000)
+        shops = self.get('cafe').data['shops']
+        self.assertTrue(shops['need_region'])
+        self.assertEqual(shops['items'], [])
+        self.assertEqual(self.get('cafe', sido='경상북도').status_code, 400)
+        self.assertEqual(self.get('cafe', sido='경상북도', sigungu='없는시').status_code, 400)
+        self.assertEqual(self.get('cafe', price=0).status_code, 400)
+        self.assertEqual(self.get('transport').data, {'shops': None, 'products': None})
+
+    def test_cheapest_unit_price(self):
+        cheap = self.product('라면A', '라면', 5, {'mart': 3000, 'convenience': 4000})
+        self.product('라면B', '라면', 4, {'mart': 3200})
+        self.product('라면C', '라면', 1, {'mart': 1000})
+        self.product('라면D', '라면', 5, {'mart': 500}, stores=1)  # 한 매장에서만 본 가격
+        self.product('라면E', '라면', 5, {'mart': 400}, day=date(2026, 11, 20))  # 지난 조사
+        self.product('라면F', 'SAMPLE-라면', 5, {'mart': 300}, day=date(2026, 12, 20))  # 예시 데이터
+        self.product('우유A', '우유', 1000, {'mart': 3000}, unit='ml')  # 견줄 상품이 없음
+        products = self.get('food').data['products']
+        self.assertEqual((products['surveyed_on'], products['purpose'], len(products['items'])), (date(2026, 12, 4), 'same', 1))
+        item = products['items'][0]
+        self.assertEqual((item['product_id'], item['price'], item['unit_price'], item['typical_unit_price'], item['diff_rate']),
+                         (cheap.id, 3000, 600.0, 800.0, 0.25))
+        self.assertEqual(self.get('delivery').data['products']['purpose'], 'home')
+
+    def test_no_price_data(self):
+        self.assertEqual(self.get('food').data['products']['items'], [])

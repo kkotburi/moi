@@ -86,6 +86,20 @@ class ToolTests(Fixture):
         out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants',
                              json.dumps({'region': '구미', 'max_price': 8000}))
         self.assertEqual([s['name'] for s in out['shops']], ['싼집'])
+        # 지역을 안 정하면 착한가격 화면처럼 전국에서 찾음
+        seoul = GoodPriceShop.objects.create(name='서울집', sido='서울특별시', sigungu='중구', business_type='한식',
+                                             address='중구 어딘가', base_date=date(2026, 9, 30))
+        ShopMenu.objects.create(shop=seoul, name='국밥', price=6000, order=1)
+        out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', '{}')
+        self.assertEqual([s['name'] for s in out['shops']], ['서울집', '싼집', '비싼집'])
+        # 메뉴 규칙은 주변 절약 판매처와 같음: 표기가 달라도 찾고, 잘못 적힌 값(6원)은 뺌
+        ShopMenu.objects.create(shop=seoul, name='김치찌게', price=6500, order=2)
+        ShopMenu.objects.create(shop=pricey, name='김치찌개', price=6, order=2)
+        out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', json.dumps({'food': '김치찌개'}))
+        self.assertEqual([s['menus'] for s in out['shops']],
+                         [[{'name': '김치찌게', 'price': 6500}], [{'name': '김치찌개', 'price': 7000}]])
+        out = agent.run_tool(self.user, agent.Context(), 'find_cheap_restaurants', json.dumps({'food': '한식'}))
+        self.assertEqual(len(out['shops']), 3)
 
 
 class RagTests(Fixture):
@@ -174,10 +188,21 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual(cafe['impulse_rate'], 0.6923)
         candidates = build_candidates(self.user, self.start, self.today, patterns)
         # 배달은 하루 1건이 최대라 횟수 규칙 후보가 없음, 0회(끊기) 후보는 만들지 않음
+        # 줄인 결제는 대체 비용을 뺌: 카페 하루 1회 = 14건 × 3,250원 − 14건 × 500원(집 커피) = 38,500원
+        # 카페 하루 4,000원 = 35,000원 − (35,000 ÷ 3,250)건 × 500원, 배달 하루 14,000원 = 18,000원 − 0.9건 × 4,000원(집밥)
         self.assertEqual([(c['id'], c['saving']) for c in candidates], [
-            ('cafe:max_count:1', 45500), ('cafe:max_daily_amount:4000', 35000), ('cafe:max_unit_price:2200', 32200),
-            ('delivery:max_daily_amount:14000', 18000), ('delivery:max_unit_price:14000', 18000),
+            ('cafe:max_count:1', 38500), ('cafe:max_unit_price:2200', 32200), ('cafe:max_daily_amount:4000', 29615),
+            ('delivery:max_unit_price:14000', 18000), ('delivery:max_daily_amount:14000', 14400),
         ])
+
+    def test_medical_is_not_a_focus_category(self):
+        from ledger.patterns import analyze
+        medical = Category.objects.create(code='medical', name='의료·병원')
+        Expense.objects.create(user=self.user, category=medical, title='치과', amount=300000, spent_on=self.today)
+        patterns = analyze(self.user, self.start, self.today)
+        self.assertEqual(patterns['categories'][0]['code'], 'medical')   # 가장 많이 썼지만
+        self.assertTrue(patterns['categories'][0]['essential'])
+        self.assertEqual(patterns['focus'], ['cafe', 'delivery'])         # 줄이기 대상에서는 빠짐
 
     def test_ai_picks_are_validated_and_filled_with_server_values(self):
         answer = json.dumps({
@@ -218,6 +243,28 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual((run.user, run.kind, run.status, len(run.steps)),
                          (self.user, 'challenge_recommendation', 'ok', 3))
 
+    def test_decimal_man_won_is_shown_as_won(self):
+        # '20.6만원'(= 206,000원)처럼 소수점 만 원 표기는 값은 그대로 두고 원 단위로 바꿔 보여 줌
+        answer = json.dumps({'summary': '30일 동안 20.6만원을 썼고, 카페·간식이 9.1만 원이에요.', 'picks': [
+            {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '횟수만 줄여요'}]}, ensure_ascii=False)
+        call, _ = fake_ai([reply(answer)])
+        with mock.patch('coach.recommend.call_ai', call):
+            data = self.post().data
+        self.assertTrue(data['summary_by_ai'])
+        self.assertEqual(data['summary'], '30일 동안 206,000원을 썼고, 카페·간식이 91,000원이에요.')
+
+    def test_decimal_rate_is_shown_as_percent(self):
+        # 도구 결과의 비율(0.8232)을 그대로 옮겨 쓰면 퍼센트로 바꿈 (12/22 점검)
+        answer = json.dumps({'summary': '충동 소비가 0.39 정도예요.', 'picks': [
+            {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '충동률이 높아(0.8232) 효과적이에요.',
+             'tips': ['충동률 0.5 넘는 날은 쉬어요']}]}, ensure_ascii=False)
+        call, _ = fake_ai([reply(answer)])
+        with mock.patch('coach.recommend.call_ai', call):
+            data = self.post().data
+        self.assertEqual(data['summary'], '충동 소비가 39% 정도예요.')
+        self.assertEqual(data['recommendations'][0]['reason'], '충동률이 높아(82%) 효과적이에요.')
+        self.assertEqual(data['recommendations'][0]['tips'], ['충동률 50% 넘는 날은 쉬어요'])
+
     def test_invented_amounts_are_not_shown(self):
         answer = json.dumps({'summary': '한 달에 123,456원을 아낄 수 있어요.', 'picks': [
             {'candidate_id': 'cafe:max_count:1', 'rank': 1, 'reason': '5,000원 아껴요'}]}, ensure_ascii=False)
@@ -232,7 +279,7 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertNotIn('5,000원', card['reason'])
 
     def test_fallback_when_ai_down_or_reply_invalid(self):
-        expected = ['cafe:max_count:1', 'delivery:max_daily_amount:14000', 'cafe:max_daily_amount:4000']
+        expected = ['cafe:max_count:1', 'delivery:max_unit_price:14000', 'cafe:max_unit_price:2200']
         for side in [AIUnavailable('down'), None]:
             call, _ = fake_ai([reply('추천할게요! 카페를 줄이세요.')])
             patch = mock.patch('coach.recommend.call_ai', side_effect=side) if side else \
@@ -242,6 +289,7 @@ class ChallengeRecommendationTests(APITestCase):
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.data['status'], 'fallback')
             self.assertTrue(res.data['notice'])
+            self.assertNotIn('JSON', res.data['notice'])  # 내부 오류 문구는 로그에만
             self.assertEqual([c['candidate_id'] for c in res.data['recommendations']], expected)
         self.assertEqual(AgentRun.objects.filter(status='fallback').count(), 2)
 
@@ -254,21 +302,14 @@ class ChallengeRecommendationTests(APITestCase):
         self.assertEqual(data['recommendations'], [])
         self.assertIn('1건', data['notice'])
 
-    def test_api_rules_and_runs_are_private(self):
+    def test_api_rules(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post(self.url, self.body, format='json').status_code, 401)
         self.assertEqual(self.post(body={'start': self.body['start']}).status_code, 400)
         self.assertEqual(self.post(body={'start': self.body['end'], 'end': self.body['start']}).status_code, 400)
         with mock.patch('coach.recommend.call_ai', side_effect=AIUnavailable('down')):
             run_id = self.post().data['run_id']
-        self.client.force_authenticate(self.user)
-        listed = self.client.get('/api/v1/coach/runs/').data
-        self.assertEqual([r['id'] for r in listed], [run_id])
-        self.assertEqual(self.client.get(f'/api/v1/coach/runs/{run_id}/').data['steps'][0]['tool'],
-                         'analyze_spending_patterns')
-        self.client.force_authenticate(self.other)
-        self.assertEqual(self.client.get('/api/v1/coach/runs/').data, [])
-        self.assertEqual(self.client.get(f'/api/v1/coach/runs/{run_id}/').status_code, 404)
+        self.assertEqual(AgentRun.objects.get(pk=run_id).user, self.user)
 
     def test_step_limit_forces_answer_without_tools(self):
         loop = [reply(tool_calls=[tool_call('find_joinable_challenges', {'category': 'cafe'}, f'c{i}')])

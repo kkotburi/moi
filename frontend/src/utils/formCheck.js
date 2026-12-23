@@ -13,6 +13,7 @@ function problemText(el) {
   const v = el.validity
   const isDate = el.type === 'date'
   const number = (n) => (isDate ? n : Number(n).toLocaleString('ko-KR'))
+  if (v.customError) return el.validationMessage // 칸에서 직접 확인한 문제 (예: 쉼표가 들어간 금액)
   if (v.badInput) return `${withObject(label)} ${isDate ? '끝까지 골라' : '숫자로 입력해'} 주세요.`
   if (v.valueMissing) return `${withObject(label)} ${isDate || el.tagName === 'SELECT' ? '골라' : '입력해'} 주세요.`
   if (v.typeMismatch && el.type === 'email') return '이메일 형식을 확인해 주세요. (예: moi@example.com)'

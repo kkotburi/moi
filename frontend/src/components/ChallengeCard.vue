@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { periodProgress, won } from '@/utils/format'
 
-const props = defineProps({ challenge: { type: Object, required: true } })
+// viewerPrefix: 다른 사람 프로필처럼 '참여 중'이 그 사람 이야기로 읽힐 수 있는 곳에서 '나도'를 붙임 (is_member 는 보는 사람 기준)
+const props = defineProps({ challenge: { type: Object, required: true }, viewerPrefix: { type: String, default: '' } })
 const STATUS = {
   upcoming: { label: '시작 전', cls: 'text-bg-warning' },
   ongoing: { label: '진행 중', cls: 'badge-primary-soft' },
@@ -41,7 +42,7 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
             <span>{{ challenge.duration_days }}일</span>
           </div>
           <div class="progress" style="height: 5px"><div class="progress-bar" :style="{ width: `${progress * 100}%` }"></div></div>
-          <p v-if="challenge.reason" class="small reason mt-3 mb-0" data-test="recommend-reason"><i class="bi bi-stars me-1"></i>{{ challenge.reason }}</p>
+          <p v-if="challenge.reason" class="small reason mt-3 mb-0" data-test="recommend-reason">{{ challenge.reason }}</p>
         </div>
       </div>
       <div class="card-footer small text-secondary d-flex gap-3">
@@ -50,20 +51,20 @@ const full = computed(() => props.challenge.max_members && props.challenge.membe
         <span><i class="bi bi-heart me-1"></i>{{ challenge.like_count }}</span>
         <span><i class="bi bi-chat me-1"></i>{{ challenge.post_count }}</span>
         <!-- 끝난 챌린지는 '모집 마감'·'참여 중' 대신 참여했는지만 -->
-        <span v-if="challenge.status === 'ended'" class="ms-auto">{{ challenge.is_member ? '참여했어요' : '' }}</span>
+        <span v-if="challenge.status === 'ended'" class="ms-auto">{{ challenge.is_member ? `${viewerPrefix}참여했어요` : '' }}</span>
         <span v-else-if="challenge.is_solo" class="ms-auto">{{ challenge.is_member ? '하는 중' : '' }}</span>
         <span v-else-if="!challenge.is_recruiting || full" class="ms-auto text-negative fw-semibold">모집 마감</span>
-        <span v-else-if="challenge.is_member" class="ms-auto text-moi fw-semibold">참여 중</span>
+        <span v-else-if="challenge.is_member" class="ms-auto text-moi fw-semibold">{{ viewerPrefix }}참여 중</span>
       </div>
     </div>
   </RouterLink>
 </template>
 
 <style scoped>
-.title { font-size: 1.02rem; line-height: 1.4; }
+.title { font-size: 1rem; line-height: 1.4; }
 .target {
   display: flex; justify-content: space-between; align-items: center;
-  background: #f5f7fb; border-radius: 10px; padding: 0.55rem 0.75rem;
+  background: var(--moi-surface); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem;
 }
-.reason { background: var(--moi-primary-soft); color: var(--moi-primary-dark); border-radius: 10px; padding: 0.5rem 0.7rem; }
+.reason { background: var(--moi-surface); color: var(--moi-primary-dark); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
 </style>

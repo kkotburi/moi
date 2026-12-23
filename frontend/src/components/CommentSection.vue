@@ -48,7 +48,7 @@ async function submit() {
           <UserLink :user="c.author" class="fw-semibold small text-reset" />
           <span class="small text-secondary">{{ relativeTime(c.created_at) }}</span>
           <button v-if="auth.user?.id === c.author.id" type="button" class="btn btn-link btn-sm p-0 ms-auto text-secondary"
-                  @click="emit('delete', c.id)"><i class="bi bi-trash3"></i></button>
+                  aria-label="댓글 삭제" title="댓글 삭제" @click="emit('delete', c.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
         </div>
         <p class="pre-wrap mb-0 mt-1">{{ c.content }}</p>
       </div>
@@ -59,7 +59,7 @@ async function submit() {
 
 <style scoped>
 .comments { border-top: 1px solid var(--moi-border); margin-top: 2rem; padding-top: 1.5rem; }
-.comment-form { display: flex; gap: 0.6rem; align-items: center; }
-.comment { display: flex; gap: 0.75rem; padding: 0.9rem 0; border-bottom: 1px solid #f0f2f5; }
+.comment-form { display: flex; gap: 0.5rem; align-items: center; }
+.comment { display: flex; gap: 0.75rem; padding: 1rem 0; border-bottom: 1px solid var(--moi-well); }
 .comment:last-child { border-bottom: 0; }
 </style>

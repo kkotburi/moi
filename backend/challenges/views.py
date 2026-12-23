@@ -9,16 +9,19 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
+from common.params import int_param
 from common.period import parse_date, parse_period
 from common.permissions import IsAuthorOrReadOnly
 from common.throttles import AIWriteThrottle
 
 from . import logs as log_rules
+from . import post_images
 from . import rules
 from .models import Challenge, ChallengeComment, ChallengeLog, ChallengePost, Membership
 from .serializers import (
     AuthoredPostSerializer, ChallengeCommentSerializer, ChallengePostDetailSerializer, ChallengePostSerializer,
-    ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer, count_goal_text,
+    ChallengeLogSerializer, ChallengeSerializer, MembershipSerializer, RulePreviewSerializer,
+    SimulationInputSerializer, count_goal_text,
 )
 from .services import (
     active_member_exists, active_memberships, is_active_member, judge_relevance, only_joinable, recommend, search,
@@ -46,14 +49,15 @@ class ChallengeViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = with_counts(Challenge.objects.select_related('creator', 'category'), self.request.user)
+        user = self.request.user
+        # 혼자 하기 챌린지는 목록·상세 모두 만든 사람에게만 보임
+        qs = qs.filter(Q(is_solo=False) | Q(creator=user)) if user.is_authenticated else qs.filter(is_solo=False)
         if self.action != 'list':
             return qs
         params = self.request.query_params
-        user = self.request.user
-        # 혼자 하기 챌린지는 목록에 만든 사람에게만 보임
-        qs = qs.filter(Q(is_solo=False) | Q(creator=user)) if user.is_authenticated else qs.filter(is_solo=False)
-        if params.get('category'):
-            qs = qs.filter(category_id=params['category'])
+        category = int_param(params, 'category')
+        if category is not None:
+            qs = qs.filter(category_id=category)
         if params.get('q'):
             qs = search(qs, params['q'])
         if params.get('recruiting') == 'true':  # 지금 참여할 수 있는 것만 (정원 찬 챌린지 제외)
@@ -180,25 +184,27 @@ class ChallengePostListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(relevance=relevance)
         if self.request.query_params.get('private') in ('true', 'false'):
             qs = qs.filter(is_private=self.request.query_params['private'] == 'true')
-        return qs.select_related('author').annotate(
+        return qs.select_related('author').prefetch_related('images').annotate(
             comment_count=Count('comments', distinct=True), like_count=Count('like_users', distinct=True),
         ).order_by('-created_at')
 
     def perform_create(self, serializer):
+        """사진은 multipart 의 images (여러 개). AI 를 부르기 전에 사진부터 확인해서 문제가 있으면 바로 400"""
         challenge = self.get_challenge()
         if not is_active_member(challenge, self.request.user):
             raise PermissionDenied('모임에 참여한 사람만 글을 쓸 수 있어요.')
+        photos = post_images.prepare(self.request.FILES.getlist('images'))
         data = serializer.validated_data
-        private = data.get('is_private', False)
-        if private:
-            serializer.save(challenge=challenge, author=self.request.user, is_private=True,
-                            relevance=ChallengePost.RELEVANCE_UNKNOWN, relevance_reason=PRIVATE_REASON)
-            return
-        relevance, reason = judge_relevance(challenge, data['title'], data['content'])
-        if should_block(relevance):
-            raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
-        serializer.save(challenge=challenge, author=self.request.user,
-                        relevance=relevance, relevance_reason=reason)
+        if data.get('is_private', False):
+            extra = {'is_private': True, 'relevance': ChallengePost.RELEVANCE_UNKNOWN, 'relevance_reason': PRIVATE_REASON}
+        else:
+            relevance, reason = judge_relevance(challenge, data['title'], data['content'])
+            if should_block(relevance):
+                raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
+            extra = {'relevance': relevance, 'relevance_reason': reason}
+        with transaction.atomic():
+            post = serializer.save(challenge=challenge, author=self.request.user, **extra)
+            post_images.save(post, photos)
 
 
 class ChallengePostDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -210,19 +216,28 @@ class ChallengePostDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return (visible_posts(self.request, self.kwargs['challenge_pk'])
                 .select_related('author', 'challenge__category')
-                .prefetch_related('comments__author'))
+                .prefetch_related('comments__author', 'images'))
 
     def perform_update(self, serializer):
+        """사진: multipart 의 images 는 뒤에 더하고, remove_images (사진 id 목록) 는 지움. 둘 다 없으면 사진은 그대로"""
         post = serializer.instance
+        data = self.request.data
+        raw_remove = data.getlist('remove_images') if hasattr(data, 'getlist') else data.get('remove_images') or []
+        removing = post_images.ids_to_remove(post, raw_remove)
+        photos = post_images.prepare(self.request.FILES.getlist('images'), current=post.images.count() - len(removing))
         title = serializer.validated_data.get('title', post.title)
         content = serializer.validated_data.get('content', post.content)
-        if post.is_private or (title, content) == (post.title, post.content):
-            serializer.save()
-            return
-        relevance, reason = judge_relevance(post.challenge, title, content)
-        if should_block(relevance):
-            raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
-        serializer.save(relevance=relevance, relevance_reason=reason)
+        extra = {}
+        if not post.is_private and (title, content) != (post.title, post.content):
+            relevance, reason = judge_relevance(post.challenge, title, content)
+            if should_block(relevance):
+                raise ValidationError({'detail': f'챌린지와 관련 없는 글이라 올릴 수 없어요. {reason}'.strip()})
+            extra = {'relevance': relevance, 'relevance_reason': reason}
+        with transaction.atomic():
+            post = serializer.save(**extra)
+            removing.delete()  # 파일은 커밋 뒤 지움 (models.delete_post_image_file)
+            post_images.save(post, photos)
+        # 응답의 사진 목록은 DRF 가 미리 불러 둔 목록(prefetch)을 비워서 새로 읽음 (UpdateModelMixin.update)
 
 
 class AuthoredPostListView(generics.ListAPIView):
@@ -310,6 +325,16 @@ def recommendations(request):
     return Response(data)
 
 
+def _simulation_baseline(request, data):
+    """검사를 마친 시뮬레이션 입력 → (시작일, 종료일, 기준 데이터)"""
+    start, end = parse_period({'start': data['start'].isoformat(), 'end': data['end'].isoformat()}, required=True)
+    if data.get('quick'):
+        quick = data['quick']
+        return start, end, rules.quick_baseline(
+            data['categories'][0], start, end, quick['daily_count'], quick['unit_price'])
+    return start, end, rules.ledger_baseline(request.user, data['categories'], start, end)
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def rule_preview(request):
@@ -318,33 +343,53 @@ def rule_preview(request):
     본문: {"category": 4, "start": "2026-11-20", "end": "2026-12-19",
            "rule_type": "max_unit_price", "rule_value": 3000,
            "quick": {"daily_count": "2.0", "unit_price": 5000}}   ← quick 은 간편 입력일 때만
+    여러 카테고리를 합쳐 계산하려면 category 대신 "categories": [2, 3, 4] (간편 입력과 함께 쓸 수 없음)
+    줄인 결제의 대체 비용은 "substitute_options": {"mode": "custom", "unit_cost": 1000} 로 바꿈
+    (mode: default·custom·none, 없으면 default. custom 은 카테고리가 하나일 때만)
     rule_type·rule_value 를 빼면 기준 데이터와 규칙별 선택 범위만 돌려줍니다.
     """
     form = RulePreviewSerializer(data=request.data)
     form.is_valid(raise_exception=True)
     data = form.validated_data
-    start, end = parse_period({'start': data['start'].isoformat(), 'end': data['end'].isoformat()}, required=True)
-    category = data['category']
-    if data.get('quick'):
-        baseline = rules.quick_baseline(category, start, end, data['quick']['daily_count'],
-                                        data['quick']['unit_price'])
-    else:
-        baseline = rules.ledger_baseline(request.user, category, start, end)
+    start, end, baseline = _simulation_baseline(request, data)
+    categories = data['categories']
     ranges = rules.rule_ranges(baseline, request.user)
     result = None
     if data.get('rule_type'):
         rules.check_value(ranges, data['rule_type'], data['rule_value'])
-        result = rules.simulate(baseline, data['rule_type'], data['rule_value'])
+        result = rules.simulate(baseline, data['rule_type'], data['rule_value'], data.get('substitute_options'))
         if data.get('challenge_days'):
             result['challenge_days'] = data['challenge_days']
             result['challenge_saving'] = rules.challenge_saving(result, baseline['days'], data['challenge_days'])
+    picked = [{'id': c.id, 'code': c.code, 'name': c.name} for c in categories]
     return Response({
-        'category': {'id': category.id, 'code': category.code, 'name': category.name},
+        'category': picked[0] if len(picked) == 1 else None,  # 여러 개면 null
+        'categories': picked, 'category_label': rules.categories_label(categories),
         'start': start.isoformat(), 'end': end.isoformat(), 'days': baseline['days'],
+        **rules.describe_period(baseline),
         'baseline': rules.describe_baseline(baseline),
+        'data_quality': rules.data_quality(baseline),  # 간편 입력이면 null
+        'chart': None if result else rules.spending_chart(baseline),  # 목표를 바꿀 때마다 다시 보내지 않음
+        'substitute_defaults': rules.substitute_defaults(categories),
         'ranges': ranges,
         'result': result,
         'comparison': rules.comparison(request.user, baseline),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def rule_compare(request):
+    """절약 방법 비교 (저장하지 않음). 본문은 rule_preview 에서 rule_type·rule_value·challenge_days 를 뺀 것
+
+    같은 기준 데이터로 방법을 최대 4개 계산합니다. candidates 의 항목은 rule_preview 의 result 와 같은 모양입니다.
+    """
+    form = SimulationInputSerializer(data=request.data)
+    form.is_valid(raise_exception=True)
+    _start, _end, baseline = _simulation_baseline(request, form.validated_data)
+    return Response({
+        'days': baseline['days'],
+        'candidates': rules.compare_rules(baseline, request.user, form.validated_data.get('substitute_options')),
     })
 
 

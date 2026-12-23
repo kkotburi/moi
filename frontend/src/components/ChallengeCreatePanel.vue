@@ -95,7 +95,7 @@ watch(days, loadSaving, { immediate: true })
       <div class="summary-box small mb-3">
         <div>{{ startOn }} ~ {{ endOn() }} ({{ days }}일)</div>
         <div v-if="savingError" class="text-danger">{{ savingError }}</div>
-        <div v-else>예상 절약액 <strong class="text-positive" data-test="challenge-saving">{{ saving === null ? '계산 중...' : won(saving) }}</strong>
+        <div v-else>예상 절약액 <strong class="text-positive" data-test="challenge-saving">{{ saving === null ? '계산 중...' : `약 ${won(saving)}` }}</strong>
           <span class="text-secondary"> · 조회 기간의 하루 평균을 적용한 예상값</span></div>
       </div>
 
@@ -106,5 +106,5 @@ watch(days, loadSaving, { immediate: true })
 </template>
 
 <style scoped>
-.summary-box { background: #f5f7fa; border-radius: 10px; padding: 0.7rem 0.85rem; }
+.summary-box { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem; }
 </style>

@@ -2,31 +2,33 @@
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchProduct } from '@/api/prices'
+import LoadState from '@/components/LoadState.vue'
 import DataSource from '@/components/DataSource.vue'
 import PriceLineChart from '@/components/PriceLineChart.vue'
 import { won } from '@/utils/format'
+import { loadErrorMessage } from '@/utils/error'
 import { useLoader } from '@/composables/useLoader'
 
 const route = useRoute()
 const data = ref(null)
-const notFound = ref(false)
-const { error, run } = useLoader() // 상품을 빠르게 바꿔 눌러도 마지막 상품의 응답만 반영
+const { error, missing, run } = useLoader((e) => loadErrorMessage(e, '상품')) // 상품을 빠르게 바꿔 눌러도 마지막 상품의 응답만 반영
 
 // 더 싼 상품을 누르면 같은 화면에서 주소만 바뀌므로 id 가 바뀔 때마다 다시 읽음
-watch(() => route.params.id, async (id) => {
+async function load() {
+  const { id } = route.params
   if (!id) return
-  notFound.value = false
   const res = await run(() => fetchProduct(id))
   if (res) data.value = res.data
-  else if (error.value) notFound.value = true
-}, { immediate: true })
+}
+watch(() => route.params.id, load, { immediate: true })
 
 const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${product.unit}당`)
 </script>
 
 <template>
-  <RouterLink to="/products" class="back-link"><i class="bi bi-arrow-left"></i>생필품 가격</RouterLink>
-  <p v-if="notFound" class="text-secondary">상품을 찾을 수 없어요.</p>
+  <RouterLink to="/products" class="back-link"><i class="bi bi-arrow-left"></i>생필품 시세</RouterLink>
+  <p v-if="missing" class="text-secondary">{{ error }}</p>
+  <LoadState v-else-if="error" :error="error" @retry="load" />
   <div v-else-if="data">
     <div class="card mb-4"><div class="card-body">
       <div class="d-flex align-items-center gap-3">
@@ -40,6 +42,9 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
         <template v-if="data.product.volume">용량 {{ data.product.volume }}{{ data.product.unit_display }}</template>
         <template v-if="data.product.maker"> · {{ data.product.maker }}</template>
       </p>
+      <RouterLink :to="{ name: 'nearby', query: { product: data.product.id } }" class="btn btn-sm btn-outline-secondary mt-3" data-test="nearby">
+        <i class="bi bi-geo-alt me-1"></i>우리 지역에서 싼 매장 찾기
+      </RouterLink>
     </div></div>
 
     <div class="row g-4">
@@ -48,7 +53,7 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
           <h6 class="fw-bold">매장 종류별 가격 <span class="small text-secondary fw-normal">{{ data.surveyed_on }} 조사</span></h6>
           <div v-if="data.prices.length" class="table-responsive">
             <table class="price-table table table-sm align-middle mb-0">
-              <thead><tr><th>매장</th><th class="text-end">최저</th><th class="text-end">중간</th><th class="text-end">최고</th><th class="text-end">할인 최저</th><th class="text-end">매장 수</th></tr></thead>
+              <thead><tr><th>매장</th><th class="text-end">최저</th><th class="text-end" title="조사한 가격을 순서대로 놓았을 때 가운데 값">보통</th><th class="text-end">최고</th><th class="text-end">할인 최저</th><th class="text-end">매장 수</th></tr></thead>
               <tbody>
                 <tr v-for="row in data.prices" :key="row.store_type">
                   <td>{{ row.store_type_display }}</td>
@@ -65,7 +70,7 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
         </div></div>
 
         <div class="card"><div class="card-body">
-          <h6 class="fw-bold">조사일별 가격 <span class="small text-secondary fw-normal">매장 종류별 중간 가격 중 가장 싼 값</span></h6>
+          <h6 class="fw-bold">조사일별 가격 <span class="small text-secondary fw-normal">가장 싼 매장 종류의 보통 가격</span></h6>
           <PriceLineChart :points="data.history" />
           <p v-if="!data.history.length" class="small text-secondary mb-0">기록이 없어요.</p>
         </div></div>
@@ -97,7 +102,7 @@ const unitLabel = (product) => (product.unit === 'ea' ? '1개당' : `100${produc
 /* 휴대폰에서 금액과 "원"이 두 줄로 나뉘지 않도록 글자와 칸 간격을 줄이고, 제목만 띄어쓰기에서 줄을 바꿈 */
 @media (max-width: 575.98px) {
   .price-table { font-size: 0.75rem; }
-  .price-table th, .price-table td { padding-left: 0.2rem; padding-right: 0.2rem; }
+  .price-table th, .price-table td { padding-left: 0.25rem; padding-right: 0.25rem; }
   .price-table th { word-break: keep-all; }
 }
 </style>

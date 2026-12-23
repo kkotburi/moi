@@ -8,10 +8,6 @@ export function keepPendingQuiz(answers) {
   sessionStorage.setItem(KEY, JSON.stringify(answers))
 }
 
-export function hasPendingQuiz() {
-  return !!sessionStorage.getItem(KEY)
-}
-
 function takePendingQuiz() {
   const raw = sessionStorage.getItem(KEY)
   sessionStorage.removeItem(KEY)

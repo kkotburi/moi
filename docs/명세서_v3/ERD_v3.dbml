@@ -1,0 +1,436 @@
+// 모이(moi) ERD - dbdiagram.io용 DBML
+// 기준: 데이터_정의서_v3.md v3 (2026-12-21 작성, 2026-12-23 현재 코드에 맞춰 갱신)
+// [신규] F1334로 새로 만드는 테이블, [변경] F1334로 컬럼이 추가되는 테이블
+// Django 기본 테이블(권한, 세션, 토큰)과 accounts_user의 미사용 기본 컬럼은 생략
+
+Project moi {
+  database_type: 'SQLite'
+  Note: '모이(moi) - 소비 습관 분석과 챌린지 실천 서비스 (Django 5.2)'
+}
+
+// =====================================================================
+// 영역 A: 회원·가계부·소비 MBTI
+// =====================================================================
+
+Table accounts_user [note: '회원 (AbstractUser 상속)'] {
+  id bigint [pk, increment]
+  username varchar(150) [not null, unique, note: '아이디']
+  password varchar(128) [not null, note: '해시된 비밀번호']
+  nickname varchar(20) [unique, note: '닉네임. 관리자 계정만 null 허용']
+  bio varchar(200) [not null, default: '', note: '한 줄 소개']
+  household_size smallint [not null, default: 1, note: '가구원 수 1=1인, 2=2인, 3=3인 이상']
+  spending_type_id bigint [note: '최근 소비 MBTI 유형']
+  fixed_cost_codes json [note: '고정비 카테고리 code 목록. null이면 주거·공과금, 통신, 보험·구독']
+  avatar varchar(100) [not null, default: '', note: '프로필 사진 경로 avatars/']
+  token_used_at datetime [note: '토큰을 마지막으로 쓴 시각 (자동 로그아웃)']
+  email varchar(254) [not null, default: '']
+  is_staff boolean [not null, default: false]
+  is_superuser boolean [not null, default: false]
+  is_active boolean [not null, default: true]
+  last_login datetime
+  date_joined datetime [not null, note: '가입일']
+}
+
+Table accounts_user_followings [note: '팔로우 (M:N, 비대칭)'] {
+  id bigint [pk, increment]
+  from_user_id bigint [not null, note: '팔로우하는 사람']
+  to_user_id bigint [not null, note: '팔로우 대상']
+
+  indexes {
+    (from_user_id, to_user_id) [unique]
+  }
+}
+
+Table ledger_category [note: '소비 카테고리 (fixture categories 10개)'] {
+  id bigint [pk, increment]
+  code varchar(30) [not null, unique, note: 'groceries, eating_out, delivery, cafe, transport, telecom, subscription, shopping, culture, etc']
+  name varchar(20) [not null]
+  "order" smallint [not null, default: 0, note: '표시 순서']
+  color varchar(7) [not null, default: '#9E9E9E']
+}
+
+Table ledger_expense [note: '가계부 지출. 미래 날짜는 예정 지출'] {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  category_id bigint [not null]
+  title varchar(50) [not null, note: '내용']
+  amount int [not null, note: '금액(원), 1 이상']
+  spent_on date [not null, note: '지출일']
+  is_planned boolean [not null, default: true, note: '계획 소비 여부 (false=충동)']
+  memo varchar(200) [not null, default: '', note: 'AI에 보내지 않음']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (user_id, spent_on)
+  }
+}
+
+Table surveys_spendingtype [note: '소비 MBTI 유형 (fixture 8개)'] {
+  id bigint [pk, increment]
+  code varchar(10) [not null, unique, note: '예: PVX']
+  name varchar(30) [not null, note: '예: 최저가 코스 짜는 부엉이']
+  summary varchar(200) [not null, default: '']
+  description text [not null, default: '']
+}
+
+Table surveys_surveyaxis [note: 'MBTI 축 (fixture 3개: P/I, V/E, X/O)'] {
+  id bigint [pk, increment]
+  "order" smallint [not null, unique, note: '유형 코드의 글자 순서']
+  name varchar(30) [not null]
+  left_letter varchar(1) [not null]
+  right_letter varchar(1) [not null]
+  left_label varchar(20) [not null, default: '']
+  right_label varchar(20) [not null, default: '']
+}
+
+Table surveys_surveyquestion [note: '간이 검사 문항 (fixture 15개)'] {
+  id bigint [pk, increment]
+  axis_id bigint [not null]
+  "order" smallint [not null, unique]
+  content varchar(200) [not null]
+  agree_letter varchar(1) [not null, note: '축의 두 글자 중 하나']
+}
+
+Table surveys_surveyresult [note: '소비 MBTI 판정 결과. 다시 하면 새로 쌓임'] {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  spending_type_id bigint [not null]
+  source varchar(10) [not null, note: 'quiz=간이 검사, ledger_ai=가계부 AI 분석']
+  answers json [note: '간이 검사 응답 {문항 id: 1~4}']
+  axis_scores json [note: '축 글자별 점수']
+  reason text [not null, default: '', note: 'AI 판단 이유']
+  period_start date
+  period_end date
+  created_at datetime [not null]
+}
+
+// =====================================================================
+// 영역 B: 챌린지·AI
+// =====================================================================
+
+Table challenges_challenge [note: '챌린지(모임)'] {
+  id bigint [pk, increment]
+  creator_id bigint [not null, note: '방장. 탈퇴 시 다른 멤버에게 넘김']
+  category_id bigint [note: 'null이면 전체']
+  title varchar(50) [not null]
+  what varchar(100) [not null, note: '무엇을']
+  description text [not null, default: '']
+  start_on date [not null]
+  end_on date [not null, note: 'start_on 이후']
+  target_amount int [note: '목표 금액(원)']
+  target_text varchar(100) [not null, default: '', note: '예: 주 3회 이하']
+  target_count smallint [note: '목표 횟수']
+  target_count_unit varchar(10) [not null, default: '', note: 'day, week, total']
+  max_members smallint [note: 'null이면 정원 없음']
+  is_recruiting boolean [not null, default: true]
+  is_solo boolean [not null, default: false, note: '혼자 하기']
+  rule_type varchar(20) [not null, default: '', note: 'max_unit_price, max_count, max_daily_amount']
+  rule_value int
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table challenges_membership [note: '챌린지 참여 (User-Challenge M:N 중간 테이블)'] {
+  id bigint [pk, increment]
+  challenge_id bigint [not null]
+  user_id bigint [not null]
+  joined_at datetime [not null, note: '다시 참여하면 갱신']
+  left_at datetime [note: 'null이면 활동 중']
+
+  indexes {
+    (challenge_id, user_id) [unique]
+  }
+}
+
+Table challenges_challenge_like_users [note: '챌린지 좋아요 (M:N)'] {
+  id bigint [pk, increment]
+  challenge_id bigint [not null]
+  user_id bigint [not null]
+
+  indexes {
+    (challenge_id, user_id) [unique]
+  }
+}
+
+Table challenges_challengepost [note: '챌린지 게시글 (모임 멤버만 작성)'] {
+  id bigint [pk, increment]
+  challenge_id bigint [not null]
+  author_id bigint [not null]
+  title varchar(100) [not null]
+  content text [not null]
+  relevance varchar(10) [not null, default: 'unknown', note: 'related, unrelated, unknown (AI 판단)']
+  relevance_reason varchar(300) [not null, default: '']
+  is_private boolean [not null, default: false, note: '비공개 메모. 작성 후 변경 불가']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+}
+
+Table challenges_challengepost_like_users [note: '챌린지 게시글 좋아요 (M:N)'] {
+  id bigint [pk, increment]
+  challengepost_id bigint [not null]
+  user_id bigint [not null]
+
+  indexes {
+    (challengepost_id, user_id) [unique]
+  }
+}
+
+Table challenges_challengepostimage [note: '게시글 사진. 글 하나에 최대 10장'] {
+  id bigint [pk, increment]
+  post_id bigint [not null]
+  image varchar(100) [not null, note: '파일 경로 challenge_posts/. 긴 쪽 1280px JPEG로 다시 저장']
+  order smallint [not null, default: 0, note: '표시 순서']
+  created_at datetime [not null]
+}
+
+Table challenges_challengecomment [note: '챌린지 게시글 댓글'] {
+  id bigint [pk, increment]
+  post_id bigint [not null]
+  author_id bigint [not null]
+  content varchar(300) [not null]
+  created_at datetime [not null]
+}
+
+Table challenges_challengelog [note: '하루 실천 기록. 성공 여부는 계산'] {
+  id bigint [pk, increment]
+  challenge_id bigint [not null]
+  user_id bigint [not null]
+  "date" date [not null]
+  value int [not null, note: '결제 1건 최고가 / 결제 횟수 / 지출 합계']
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  indexes {
+    (challenge_id, user_id, "date") [unique]
+  }
+}
+
+Table coach_embedding [note: 'RAG 검색용 글 벡터. challenges_challengepost를 가리키는 다형 참조(FK 아님)'] {
+  id bigint [pk, increment]
+  source_type varchar(20) [not null, note: 'challenge_post (post는 미사용)']
+  source_id int [not null, note: '원본 글 id']
+  content_hash varchar(40) [not null]
+  model varchar(50) [not null]
+  vector blob [not null, note: 'float32 배열, 길이 1로 정규화']
+  updated_at datetime [not null]
+
+  indexes {
+    (source_type, source_id) [unique]
+  }
+}
+
+Table coach_agentrun [note: 'AI Agent 실행 기록 (조회 API 없음)'] {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  kind varchar(30) [not null, note: 'challenge_recommendation']
+  status varchar(20) [not null, note: 'ok, fallback, insufficient, error']
+  input json [not null, note: '집계값만']
+  steps json [not null]
+  output json [not null]
+  usage json [not null, note: '토큰 사용량']
+  created_at datetime [not null]
+}
+
+// =====================================================================
+// 영역 C: 가격·통계 (F1334 포함)
+// =====================================================================
+
+Table prices_kind [note: '참가격 품목 (상품 소분류)'] {
+  id bigint [pk, increment]
+  code varchar(20) [not null, unique, note: 'goodSmlclsCode, 없으면 etc']
+  name varchar(50) [not null]
+}
+
+Table prices_product [note: '참가격 상품'] {
+  id bigint [pk, increment]
+  source_id varchar(20) [not null, unique, note: 'goodId']
+  name varchar(150) [not null]
+  kind_id bigint [not null]
+  maker varchar(50) [not null, default: '']
+  volume float [note: '총 용량 (g, ml로 환산)']
+  unit varchar(3) [not null, default: '', note: 'g, ml, ea']
+}
+
+Table prices_pricesummary [note: '상품 × 매장 종류 × 조사일 가격 요약'] {
+  id bigint [pk, increment]
+  product_id bigint [not null]
+  store_type varchar(12) [not null, note: 'mart, ssm, convenience, market, department']
+  surveyed_on date [not null]
+  min_price int [not null]
+  median_price int [not null]
+  max_price int [not null]
+  sale_min_price int [note: '할인 또는 1+1 매장 중 최저가']
+  store_count smallint [not null]
+
+  indexes {
+    (product_id, store_type, surveyed_on) [unique]
+  }
+}
+
+Table prices_store [note: '[신규] 참가격 조사 판매점'] {
+  id bigint [pk, increment]
+  source_id varchar(20) [not null, unique, note: 'entpId']
+  name varchar(100) [not null]
+  store_type varchar(12) [not null, note: 'mart, ssm, convenience, market, department']
+  address varchar(200) [not null]
+  sido varchar(20) [not null]
+  sigungu varchar(30) [not null]
+  latitude decimal(9,6) [note: '판매점 좌표 CSV']
+  longitude decimal(9,6)
+  is_physical boolean [not null, default: true, note: '본사 주소 편의점은 false']
+
+  indexes {
+    sido
+    sigungu
+    (latitude, longitude)
+  }
+}
+
+Table prices_storeproductprice [note: '[신규] 판매점별 상품 가격. 최근 2개 조사일만 보관'] {
+  id bigint [pk, increment]
+  store_id bigint [not null]
+  product_id bigint [not null]
+  surveyed_on date [not null, note: '요청한 조사일 goodInspectDay']
+  price int [not null, note: 'goodPrice, 0 초과']
+  is_sale boolean [not null, default: false, note: 'goodDcYn']
+  is_plus_one boolean [not null, default: false, note: 'plusoneYn']
+
+  indexes {
+    (store_id, product_id, surveyed_on) [unique]
+    (product_id, surveyed_on)
+  }
+}
+
+Table prices_goodpriceshop [note: '[변경] 착한가격업소. latitude, longitude 추가'] {
+  id bigint [pk, increment]
+  name varchar(100) [not null]
+  sido varchar(20) [not null]
+  sigungu varchar(30) [not null]
+  business_type varchar(30) [not null, note: '원본 업종']
+  address varchar(200) [not null]
+  base_date date [not null, note: '현재 2026-09-30']
+  latitude decimal(9,6) [note: '[추가] CSV 위도 열']
+  longitude decimal(9,6) [note: '[추가] CSV 경도 열']
+
+  indexes {
+    (name, address) [unique]
+    sido
+    sigungu
+    business_type
+    (latitude, longitude)
+  }
+}
+
+Table prices_shopmenu [note: '착한가격업소 메뉴'] {
+  id bigint [pk, increment]
+  shop_id bigint [not null]
+  name varchar(50) [not null]
+  price int [not null, note: '범위 가격은 낮은 값']
+  "order" smallint [not null, note: '원본 메뉴 번호 1~4']
+}
+
+Table stats_householdspending [note: '가계동향조사 월평균 지출 (KOSIS)'] {
+  id bigint [pk, increment]
+  year smallint [not null]
+  household_size smallint [not null, note: '1, 2, 3']
+  item_code varchar(30) [not null]
+  item_name varchar(60) [not null]
+  monthly_amount int [not null, note: '월평균 지출(원)']
+  source varchar(50) [not null]
+
+  indexes {
+    (year, household_size, item_code) [unique]
+  }
+}
+
+Table stats_priceindex [note: '소비자물가지수 (한국은행 ECOS 901Y009)'] {
+  id bigint [pk, increment]
+  item_code varchar(30) [not null]
+  item_name varchar(60) [not null]
+  year_month date [not null, note: '매월 1일']
+  value decimal(7,2) [not null]
+
+  indexes {
+    (item_code, year_month) [unique]
+  }
+}
+
+// =====================================================================
+// 관계
+// =====================================================================
+
+// 영역 A
+Ref: accounts_user_followings.from_user_id > accounts_user.id [delete: cascade]
+Ref: accounts_user_followings.to_user_id > accounts_user.id [delete: cascade]
+Ref: accounts_user.spending_type_id > surveys_spendingtype.id [delete: set null]
+Ref: ledger_expense.user_id > accounts_user.id [delete: cascade]
+Ref: ledger_expense.category_id > ledger_category.id [delete: restrict]
+Ref: surveys_surveyquestion.axis_id > surveys_surveyaxis.id [delete: cascade]
+Ref: surveys_surveyresult.user_id > accounts_user.id [delete: cascade]
+Ref: surveys_surveyresult.spending_type_id > surveys_spendingtype.id [delete: restrict]
+
+// 영역 B
+Ref: challenges_challenge.creator_id > accounts_user.id [delete: cascade]
+Ref: challenges_challenge.category_id > ledger_category.id [delete: restrict]
+Ref: challenges_membership.challenge_id > challenges_challenge.id [delete: cascade]
+Ref: challenges_membership.user_id > accounts_user.id [delete: cascade]
+Ref: challenges_challenge_like_users.challenge_id > challenges_challenge.id [delete: cascade]
+Ref: challenges_challenge_like_users.user_id > accounts_user.id [delete: cascade]
+Ref: challenges_challengepost.challenge_id > challenges_challenge.id [delete: cascade]
+Ref: challenges_challengepost.author_id > accounts_user.id [delete: cascade]
+Ref: challenges_challengepost_like_users.challengepost_id > challenges_challengepost.id [delete: cascade]
+Ref: challenges_challengepost_like_users.user_id > accounts_user.id [delete: cascade]
+Ref: challenges_challengepostimage.post_id > challenges_challengepost.id [delete: cascade]
+Ref: challenges_challengecomment.post_id > challenges_challengepost.id [delete: cascade]
+Ref: challenges_challengecomment.author_id > accounts_user.id [delete: cascade]
+Ref: challenges_challengelog.challenge_id > challenges_challenge.id [delete: cascade]
+Ref: challenges_challengelog.user_id > accounts_user.id [delete: cascade]
+Ref: coach_agentrun.user_id > accounts_user.id [delete: cascade]
+
+// 영역 C
+Ref: prices_product.kind_id > prices_kind.id [delete: restrict]
+Ref: prices_pricesummary.product_id > prices_product.id [delete: cascade]
+Ref: prices_storeproductprice.store_id > prices_store.id [delete: cascade]
+Ref: prices_storeproductprice.product_id > prices_product.id [delete: cascade]
+Ref: prices_shopmenu.shop_id > prices_goodpriceshop.id [delete: cascade]
+
+// =====================================================================
+// 영역 그룹 (dbdiagram 화면에서 묶음으로 표시)
+// =====================================================================
+
+TableGroup area_a_user_ledger_survey {
+  accounts_user
+  accounts_user_followings
+  ledger_category
+  ledger_expense
+  surveys_spendingtype
+  surveys_surveyaxis
+  surveys_surveyquestion
+  surveys_surveyresult
+}
+
+TableGroup area_b_challenge_ai {
+  challenges_challenge
+  challenges_membership
+  challenges_challenge_like_users
+  challenges_challengepost
+  challenges_challengepost_like_users
+  challenges_challengepostimage
+  challenges_challengecomment
+  challenges_challengelog
+  coach_embedding
+  coach_agentrun
+}
+
+TableGroup area_c_prices_stats {
+  prices_kind
+  prices_product
+  prices_pricesummary
+  prices_store
+  prices_storeproductprice
+  prices_goodpriceshop
+  prices_shopmenu
+  stats_householdspending
+  stats_priceindex
+}

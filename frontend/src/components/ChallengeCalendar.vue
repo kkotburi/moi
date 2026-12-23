@@ -6,6 +6,7 @@ import { percent, today, won } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
 import FormAlert from '@/components/FormAlert.vue'
 import { useLoader } from '@/composables/useLoader'
+import { askConfirm } from '@/utils/dialog'
 
 const props = defineProps({
   challengeId: { type: [String, Number], required: true },
@@ -38,6 +39,12 @@ const spanName = computed(() => (usage.value?.span !== 'week' ? '기간 전체' 
 const canPrev = computed(() => month.value > monthOf(props.startOn))
 const canNext = computed(() => month.value < monthOf(props.endOn))
 
+// 참여한 날부터 오늘(끝났으면 마지막 날)까지. 성공·미달성·미기록을 더한 날과 같음
+const passedDays = computed(() => {
+  const s = data.value.summary
+  return s.success_days + s.failed_days + s.missing_days
+})
+
 // 기록할 수 있는 날: 서버가 알려 준 first_day ~ last_day
 function recordable(iso) {
   const s = data.value?.summary
@@ -60,7 +67,7 @@ const cells = computed(() => {
     }
   })
   const all = [...Array(blanks).fill(null), ...days]
-  // 여러 달에 걸치면 달을 넘겨도 아래 입력 칸이 움직이지 않게 늘 6줄로 채움
+  // 여러 달에 걸치면 달을 넘겨도 (휴대폰에서) 아래 입력 칸이 움직이지 않게 늘 6줄로 채움
   return canPrev.value || canNext.value ? [...all, ...Array(42 - all.length).fill(null)] : all
 })
 
@@ -87,11 +94,12 @@ function open(iso) {
 }
 
 const inputEl = ref(null)
-async function recordToday() {
-  month.value = monthOf(todayIso)
-  open(todayIso)
+// 날짜를 누르면 옆(휴대폰은 아래) 입력 칸으로. 저장 버튼까지 보이게만 내려감
+async function pick(iso) {
+  open(iso)
   await nextTick()
-  inputEl.value?.focus()
+  inputEl.value?.form.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  inputEl.value?.focus({ preventScroll: true })
 }
 
 async function importLedger() {
@@ -137,7 +145,7 @@ async function save() {
 }
 
 async function remove() {
-  if (saving.value || !confirm(`${editing.value} 기록을 지울까요? 미기록으로 돌아가요.`)) return
+  if (saving.value || !(await askConfirm(`${editing.value} 기록을 지울까요? 미기록으로 돌아가요.`, { okText: '지우기', danger: true }))) return
   const day = editing.value
   saving.value = true
   try {
@@ -174,15 +182,33 @@ load()
           <template v-for="(c, i) in cells" :key="c ? c.iso : `blank-${i}`">
             <span v-if="!c" class="blank"></span>
             <button v-else type="button" class="day" :class="[c.state, { today: c.iso === todayIso, out: !c.inPeriod, picked: editing === c.iso }]"
-                    :disabled="!c.enabled" :data-date="c.iso" @click="open(c.iso)">
+                    :disabled="!c.enabled" :data-date="c.iso" @click="pick(c.iso)">
               {{ c.day }}<small v-if="c.record">{{ c.record.success ? '✓' : '×' }}</small>
             </button>
           </template>
         </div>
         <p class="small mt-3 mb-1"><span class="text-positive fw-semibold">✓ 성공</span> · <span class="text-negative fw-semibold">× 미달성</span> · 빈칸 미기록 · 테두리 오늘</p>
         <p class="small text-secondary mb-0">기록할 수 있는 날: {{ data.summary.first_day }} ~ {{ data.summary.last_day || '아직 없음' }} (날짜를 눌러 기록)</p>
+      </div></div>
+    </div>
 
-        <form v-if="editing" class="editor mt-3" novalidate @submit.prevent="save">
+    <div class="col-md-5">
+      <div class="card"><div class="card-body">
+        <h6 class="fw-bold">나의 달성 현황</h6>
+        <div class="d-flex justify-content-between align-items-end">
+          <span class="stat-value text-moi" data-test="success">{{ data.summary.success_days }} / {{ data.summary.total_days }}일</span>
+          <span class="fw-semibold">{{ percent(data.summary.progress) }}</span>
+        </div>
+        <div class="progress my-2" style="height: 8px"><div class="progress-bar" :style="{ width: `${data.summary.progress * 100}%` }"></div></div>
+        <p class="small mb-2" data-test="counts">성공 {{ data.summary.success_days }}일 · 미달성 {{ data.summary.failed_days }}일 · 미기록 {{ data.summary.missing_days }}일</p>
+        <p class="small text-secondary mb-3" data-test="passed">내 참여 기간 {{ data.summary.total_days }}일 중 {{ passedDays }}일 지남<template v-if="data.summary.total_days < data.summary.challenge_days"> (전체 {{ data.summary.challenge_days }}일 중 참여한 날부터)</template></p>
+        <div v-if="usage" class="usage small mb-3" data-test="usage">
+          <div class="d-flex justify-content-between">
+            <span>{{ spanName }} 목표</span><strong :class="usage.used > usage.limit ? 'text-negative' : ''">{{ show(usage.used) }} / {{ show(usage.limit) }}</strong>
+          </div>
+          <div class="text-secondary">{{ usage.used > usage.limit ? `${show(usage.used - usage.limit)} 넘었어요` : `${show(usage.limit - usage.used)} 남았어요` }}</div>
+        </div>
+        <form v-if="editing" class="editor" novalidate @submit.prevent="save">
           <label class="form-label" for="log-value">{{ editing }} · {{ data.rule.value_label }}</label>
           <div class="input-group mb-2">
             <input id="log-value" ref="inputEl" v-model="value" type="number" min="0" :max="data.rule.value_max" step="1" class="form-control" placeholder="사지 않았다면 0" required :disabled="saving" @input="saved = ''" />
@@ -208,34 +234,12 @@ load()
           </div>
           <FormAlert class="mt-2 mb-0" :message="saveError" />
         </form>
-        <div v-else class="editor mt-3 small text-secondary" data-test="no-day">
+        <div v-else class="editor small text-secondary" data-test="no-day">
           아직 기록할 수 있는 날이 없어요. {{ data.summary.first_day }}부터 여기에서 기록할 수 있어요.
         </div>
-      </div></div>
-    </div>
-
-    <div class="col-md-5">
-      <div class="card"><div class="card-body">
-        <h6 class="fw-bold">나의 달성 현황</h6>
-        <div class="d-flex justify-content-between align-items-end">
-          <span class="stat-value text-moi" data-test="success">{{ data.summary.success_days }} / {{ data.summary.total_days }}일</span>
-          <span class="fw-semibold">{{ percent(data.summary.progress) }}</span>
-        </div>
-        <div class="progress my-2" style="height: 8px"><div class="progress-bar" :style="{ width: `${data.summary.progress * 100}%` }"></div></div>
-        <p class="small mb-2" data-test="counts">성공 {{ data.summary.success_days }}일 · 미달성 {{ data.summary.failed_days }}일 · 미기록 {{ data.summary.missing_days }}일</p>
-        <p class="small text-secondary mb-3">전체 {{ data.summary.challenge_days }}일 중 기록 가능 {{ data.summary.total_days }}일 (참여한 날부터)</p>
-        <div v-if="usage" class="usage small mb-3" data-test="usage">
-          <div class="d-flex justify-content-between">
-            <span>{{ spanName }} 목표</span><strong :class="usage.used > usage.limit ? 'text-negative' : ''">{{ show(usage.used) }} / {{ show(usage.limit) }}</strong>
-          </div>
-          <div class="text-secondary">{{ usage.used > usage.limit ? `${show(usage.used - usage.limit)} 넘었어요` : `${show(usage.limit - usage.used)} 남았어요` }}</div>
-        </div>
-        <button v-if="recordable(todayIso)" type="button" class="btn btn-moi w-100" data-test="record" @click="recordToday">
-          기록하기 <i class="bi bi-plus-lg"></i>
-        </button>
         <p v-if="byDate[todayIso]" class="small text-secondary mt-2 mb-0">오늘: {{ show(byDate[todayIso].value) }} ({{ byDate[todayIso].success ? '성공' : '미달성' }})</p>
         <p class="small text-secondary mt-3 mb-0">매일 기록할 값: {{ data.rule.value_label }}. {{ usage
-          ? `사지 않은 날은 0으로 입력해 주세요. 목표를 넘은 날부터 ${usage.span === 'week' ? '그 주' : '기간'}이 끝날 때까지는 미달성이에요.${usage.span === 'week' ? ' 일주일은 시작일부터 7일씩 세요.' : ''}`
+          ? `사지 않은 날은 0으로 입력해 주세요. 목표를 넘은 날부터 ${usage.span === 'week' ? '그 주가' : '기간이'} 끝날 때까지는 미달성이에요.${usage.span === 'week' ? ' 일주일은 시작일부터 7일씩 세요.' : ''}`
           : '사지 않은 날은 0으로 입력하면 성공이에요.' }}</p>
       </div></div>
     </div>
@@ -243,17 +247,17 @@ load()
 </template>
 
 <style scoped>
-.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; align-items: center; }
-.day { height: 44px; border: 0; border-radius: 10px; background: #eef3ff; font-size: 0.85rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; align-items: center; }
+.day { height: 44px; border: 0; border-radius: var(--moi-radius); background: var(--moi-well); font-size: 0.875rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .blank { height: 44px; }
-.day small { font-size: 0.7rem; }
+.day small { font-size: 0.75rem; }
 .day:disabled { background: none; color: #a5afb5; cursor: default; }
 .day.out { opacity: 0.45; }
 .day.ok { background: var(--moi-positive-soft); color: var(--moi-positive); }
 .day.no { background: var(--moi-negative-soft); color: var(--moi-negative); }
 .day.today { outline: 2px solid var(--moi-primary); }
-.day.picked { box-shadow: 0 0 0 3px #c9d8ff; }
-.usage { background: #f5f7fb; border-radius: 10px; padding: 0.55rem 0.75rem; }
-.editor { background: #f5f7fb; border-radius: 12px; padding: 0.85rem; }
+.day.picked { box-shadow: 0 0 0 3px var(--moi-border-strong); }
+.usage { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
+.editor { scroll-margin-bottom: 1rem; background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem; }
 .editor-info { height: 5.2rem; overflow-y: auto; }
 </style>

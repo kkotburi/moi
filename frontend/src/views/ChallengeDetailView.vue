@@ -13,11 +13,14 @@ import RelevanceBadge from '@/components/RelevanceBadge.vue'
 import ChallengeCalendar from '@/components/ChallengeCalendar.vue'
 import { periodProgress, relativeTime, won } from '@/utils/format'
 import { ruleHow, ruleWhat } from '@/utils/rules'
-import { errorMessage } from '@/utils/error'
+import { errorMessage, loadErrorMessage } from '@/utils/error'
 import { formProblem } from '@/utils/formCheck'
+import LoadState from '@/components/LoadState.vue'
 import FormAlert from '@/components/FormAlert.vue'
+import PostImagePicker from '@/components/PostImagePicker.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
 import { useLoader } from '@/composables/useLoader'
+import { askConfirm, showAlert } from '@/utils/dialog'
 
 const STATUS = {
   upcoming: { label: '시작 전', cls: 'text-bg-warning' },
@@ -33,24 +36,22 @@ const challenge = ref(null)
 const members = ref([])
 const posts = ref({ results: [], next: null, previous: null })
 const postFilter = reactive({ relevance: '', page: 1 })
-const newPost = reactive({ title: '', content: '' })
+const newPost = reactive({ title: '', content: '', images: [] })
 const posting = ref(false)
 const notice = ref('')
 const postError = ref('')
-const notFound = ref(false)
 const acting = ref(false) // 참여·나가기·삭제 중복 클릭 방지
 const liking = ref(false) // 좋아요는 따로 막음 (같이 막으면 누를 때마다 삭제 버튼이 깜빡임)
+const { error: loadError, missing, run: runChallenge } = useLoader((e) => loadErrorMessage(e, '챌린지'))
 // 글 필터·쪽을 빠르게 바꿔도 마지막 조건의 응답만 반영
 const { error: postsError, run: runPosts } = useLoader('게시판 글을 불러오지 못했어요.')
 
 async function loadChallenge() {
-  try {
-    const [c, m] = await Promise.all([fetchChallenge(id), fetchMembers(id)])
-    challenge.value = c.data
-    members.value = m.data
-  } catch {
-    notFound.value = true
-  }
+  const res = await runChallenge(() => Promise.all([fetchChallenge(id), fetchMembers(id)]))
+  if (!res) return // 이미 보고 있던 내용은 그대로 두고 위에 알림만 보임
+  const [c, m] = res
+  challenge.value = c.data
+  members.value = m.data
 }
 
 async function loadPosts() {
@@ -59,6 +60,9 @@ async function loadPosts() {
   const res = await runPosts(() => fetchChallengePosts(id, params))
   if (res) posts.value = res.data
 }
+
+// 처음부터 못 불러왔으면 게시판 글도 함께 다시 불러옴
+const retry = () => Promise.all([loadChallenge(), loadPosts()])
 
 function needLogin() {
   if (auth.isLoggedIn) return false
@@ -73,7 +77,7 @@ async function act(fn, lock = acting) {
     await fn(id)
     await loadChallenge()
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
   } finally {
     lock.value = false
   }
@@ -82,19 +86,19 @@ async function act(fn, lock = acting) {
 // 템플릿에서는 ref 가 값으로 풀려서 잠금(liking)을 넘길 수 없어 여기서 넘김
 const toggleLike = () => act(challenge.value.is_liked ? unlikeChallenge : likeChallenge, liking)
 
-function leave() {
+async function leave() {
   const msg = '모임을 나가면 새 기록과 글을 쓸 수 없어요. 지금까지의 기록과 글은 남고, 다시 참여할 수 있어요. 나갈까요?'
-  if (confirm(msg)) act(leaveChallenge)
+  if (await askConfirm(msg, { okText: '나가기', danger: true })) act(leaveChallenge)
 }
 
 async function remove() {
-  if (acting.value || !confirm('챌린지를 삭제하면 게시판 글과 댓글도 모두 지워져요. 삭제할까요?')) return
+  if (acting.value || !(await askConfirm('챌린지를 삭제하면 게시판 글과 댓글도 모두 지워져요. 삭제할까요?', { okText: '삭제', danger: true }))) return
   acting.value = true
   try {
     await deleteChallenge(id)
     router.push({ name: 'challenges' })
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   } finally {
     acting.value = false
   }
@@ -109,7 +113,7 @@ async function submitPost(event) {
   try {
     // 혼자 하기도 같은 게시판에 씀 (12/19 회의). 혼자 하는 동안에는 서버가 만든 사람에게만 보여 줌
     const { data } = await createChallengePost(id, { ...newPost })
-    Object.assign(newPost, { title: '', content: '' })
+    Object.assign(newPost, { title: '', content: '', images: [] })
     notice.value = data.is_private
       ? '비공개 메모로 저장했어요. 나만 볼 수 있어요.'
       : `AI 판단: ${data.relevance_display}${data.relevance_reason ? ` - ${data.relevance_reason}` : ''}`
@@ -135,10 +139,9 @@ const tab = computed(() => {
 function setTab(name) {
   router.replace({ query: { ...route.query, tab: name } })
 }
-// 위쪽 '기록하기': 캘린더 탭을 열고 그 자리로 내려감 (휴대폰에서 버튼이 멀리 있음)
-const canRecordToday = computed(() => challenge.value?.has_calendar && challenge.value.is_member && challenge.value.status === 'ongoing')
+// 끝난 챌린지의 '내 결과 보기': 캘린더 탭을 열고 그 자리로 내려감
 const tabsEl = ref(null)
-async function goRecord() {
+async function showResult() {
   setTab('calendar')
   await nextTick()
   tabsEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -155,7 +158,12 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
 <template>
   <RouterLink to="/challenges" class="back-link"><i class="bi bi-arrow-left"></i>챌린지 목록</RouterLink>
-  <p v-if="notFound" class="text-secondary">챌린지를 찾을 수 없어요.</p>
+  <div v-if="loadError && !missing && challenge" class="alert alert-warning d-flex justify-content-between align-items-center gap-2" role="alert">
+    <span>{{ loadError }}</span>
+    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @click="loadChallenge">다시 시도</button>
+  </div>
+  <p v-if="missing" class="text-secondary">{{ loadError }}</p>
+  <LoadState v-else-if="loadError && !challenge" :error="loadError" @retry="retry" />
   <div v-else-if="challenge" class="layout">
     <div class="area-summary">
       <!-- 요약 -->
@@ -203,20 +211,17 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
         <!-- 끝난 챌린지: 결과 확인과 다음 챌린지로 -->
         <div v-if="challenge.status === 'ended' && challenge.is_member" class="ended-box mb-4" data-test="ended-box">
-          <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요!</div>
+          <div class="fw-semibold mb-1"><i class="bi bi-flag-fill me-1"></i>챌린지가 끝났어요. 수고했어요.</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
-            <button v-if="challenge.has_calendar" type="button" class="btn btn-sm btn-outline-success" @click="goRecord">내 결과 보기</button>
+            <button v-if="challenge.has_calendar" type="button" class="btn btn-sm btn-outline-success" @click="showResult">내 결과 보기</button>
             <RouterLink to="/challenges/recommend" class="btn btn-sm btn-moi">다음 챌린지 추천 받기 <i class="bi bi-arrow-right"></i></RouterLink>
           </div>
         </div>
 
         <div class="d-flex flex-wrap gap-2 align-items-center">
-          <button v-if="canRecordToday" type="button" class="btn btn-moi px-4" data-test="go-record" @click="goRecord">
-            <i class="bi bi-pencil-square me-1"></i>기록하기
-          </button>
           <button v-if="!challenge.is_member && !challenge.is_solo" type="button" class="btn btn-moi px-4" :disabled="acting || !challenge.is_recruiting || isFull || challenge.status === 'ended'"
                   @click="act(joinChallenge)"><i class="bi bi-person-plus me-1"></i>모임 참여하기</button>
-          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" @click="toggleLike">
+          <button type="button" class="like-btn" :class="{ on: challenge.is_liked }" :disabled="liking" :aria-label="`좋아요 ${challenge.like_count}`" :aria-pressed="challenge.is_liked" @click="toggleLike">
             <i class="bi" :class="challenge.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ challenge.like_count }}
           </button>
           <template v-if="isCreator">
@@ -245,21 +250,14 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 
       <template v-else>
       <!-- 게시판 -->
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0">게시판 <span class="text-moi">{{ challenge.post_count }}</span></h5>
-        <select v-model="postFilter.relevance" class="form-select form-select-sm w-auto">
-          <option value="">전체 글</option>
-          <option value="related">관련도 높음</option>
-          <option value="unrelated">관련도 낮음</option>
-          <option value="unknown">판단 보류</option>
-        </select>
-      </div>
+      <h5 class="fw-bold mb-3">게시판</h5>
 
       <div v-if="challenge.is_member" class="card mb-3 composer"><div class="card-body">
         <form novalidate @submit.prevent="submitPost">
           <input v-model="newPost.title" class="form-control mb-2 fw-semibold" maxlength="100" placeholder="제목 (예: 3일차 인증)" required data-label="제목" />
           <textarea v-model="newPost.content" class="form-control mb-1" rows="3" :maxlength="MAX_POST_LENGTH" placeholder="오늘의 인증, 후기, 절약 팁을 남겨 주세요" required data-label="내용"></textarea>
           <div class="small text-secondary text-end mb-2" data-test="post-length">{{ newPost.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
+          <PostImagePicker v-model="newPost.images" :disabled="posting" class="mb-3" />
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span v-if="challenge.is_solo" class="small text-secondary" data-test="solo-board-note"><i class="bi bi-lock me-1"></i>혼자 하는 동안에는 나만 볼 수 있어요. 함께하기로 바꾸면 공개돼요.</span>
             <span v-else class="small text-secondary"><i class="bi bi-robot me-1"></i>AI가 챌린지와 얼마나 관련 있는 글인지 배지로 표시해요.</span>
@@ -275,6 +273,15 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
         <i class="bi bi-lock me-1"></i>모임에 참여하면 글을 쓸 수 있어요. 댓글은 누구나 쓸 수 있어요.
       </div></div>
 
+      <div class="d-flex justify-content-between align-items-center mb-2" data-test="post-list-head">
+        <h6 class="fw-bold mb-0">글 목록 <span class="text-moi">{{ challenge.post_count }}</span></h6>
+        <select v-model="postFilter.relevance" class="form-select form-select-sm w-auto" aria-label="글 거르기">
+          <option value="">전체 글</option>
+          <option value="related">관련도 높음</option>
+          <option value="unrelated">관련도 낮음</option>
+          <option value="unknown">AI가 확인하지 못함</option>
+        </select>
+      </div>
       <p v-if="postsError" class="text-danger small">{{ postsError }}</p>
       <div class="list-group">
         <RouterLink v-for="p in posts.results" :key="p.id" :to="{ name: 'challenge-post', params: { id, postId: p.id } }"
@@ -289,12 +296,14 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
             <p class="small text-secondary mb-1 text-truncate">{{ p.content }}</p>
             <div class="small text-secondary">
               {{ p.author.nickname || p.author.username }} · {{ relativeTime(p.created_at) }}
+              <span v-if="p.images?.length" class="ms-2" data-test="post-image-count"><i class="bi bi-image me-1" aria-label="사진"></i>{{ p.images.length }}</span>
               <template v-if="!p.is_private">
                 <span class="ms-2"><i class="bi bi-chat me-1"></i>{{ p.comment_count }}</span>
-                <span class="ms-2"><i class="bi me-1" :class="p.is_liked ? 'bi-heart-fill text-negative' : 'bi-heart'"></i>{{ p.like_count }}</span>
+                <span class="ms-2"><i class="bi me-1 text-like" :class="p.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ p.like_count }}</span>
               </template>
             </div>
           </div>
+          <img v-if="p.images?.length" :src="p.images[0].url" alt="" class="post-thumb" loading="lazy" />
         </RouterLink>
         <div v-if="!posts.results.length && !postsError" class="list-group-item small text-secondary text-center py-4">아직 글이 없어요.</div>
       </div>
@@ -349,18 +358,18 @@ watch(() => ({ ...postFilter }), loadPosts, { immediate: true, deep: true })
 @media (max-width: 991.98px) {
   .member-list { max-height: 11.5rem; overflow-y: auto; }
 }
-.summary { border-top: 4px solid var(--moi-primary); }
 .info {
-  background: #f5f7fb; border-radius: 12px; padding: 0.75rem 0.85rem; height: 100%;
-  display: flex; flex-direction: column; gap: 0.15rem;
+  background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem; height: 100%;
+  display: flex; flex-direction: column; gap: 2px;
 }
-.info i { color: var(--moi-primary); font-size: 1.05rem; }
+.info i { color: var(--moi-primary); font-size: 1rem; }
 .info .label { font-size: 0.75rem; color: var(--moi-text-sub); }
-.info strong { font-size: 0.92rem; word-break: keep-all; }
-.composer { border-color: #c9d8ff; }
-.notice { background: #f5f7fb; border-radius: 10px; padding: 0.6rem 0.8rem; }
+.info strong { font-size: 0.875rem; word-break: keep-all; }
+.composer { border-color: var(--moi-border-strong); }
+.post-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: var(--moi-radius); flex-shrink: 0; align-self: center; }
+.notice { background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; }
 .min-w-0 { min-width: 0; }
 .progress-bar.bg-danger { background-color: var(--moi-negative) !important; }
-.ended-box { background: #f1f8f4; border: 1px solid #cfe9da; border-radius: 12px; padding: 0.85rem 1rem; }
+.ended-box { background: var(--moi-well); border: 1px solid var(--moi-border-strong); border-radius: var(--moi-radius); padding: 0.75rem 1rem; }
 .tabs-anchor { scroll-margin-top: 80px; } /* 위쪽 메뉴에 가리지 않게 */
 </style>

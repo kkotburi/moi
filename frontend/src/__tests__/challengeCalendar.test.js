@@ -45,6 +45,7 @@ describe('성공 캘린더', () => {
     expect(day(w, '2026-12-20').attributes('disabled')).toBeDefined() // 미래
     expect(w.get('[data-test=success]').text()).toBe('1 / 14일')
     expect(w.get('[data-test=counts]').text()).toBe('성공 1일 · 미달성 1일 · 미기록 3일')
+    expect(w.get('[data-test=passed]').text()).toBe('내 참여 기간 14일 중 5일 지남')
   })
 
   it('일주일·기간 전체 목표는 지금까지 더한 값과 남은 값을 보여 줌', async () => {
@@ -77,7 +78,7 @@ describe('성공 캘린더', () => {
     expect(w.get('#log-value').element.value).toBe('0')
   })
 
-  it('입력 칸은 처음부터 보이고 오늘이 골라져 있음. 기록하기를 누르면 오늘로 돌아옴', async () => {
+  it('입력 칸은 처음부터 보이고 오늘이 골라져 있음. 날짜를 누르면 그 날짜로 바뀜', async () => {
     api.fetchChallengeLogs.mockResolvedValue(logs([{ date: '2026-12-16', value: 3000, success: true }]))
     const w = await renderCalendar()
     const label = () => w.get('label[for=log-value]').text()
@@ -85,8 +86,8 @@ describe('성공 캘린더', () => {
     await day(w, '2026-12-16').trigger('click')
     expect(label()).toContain('2026-12-16')
     expect(w.get('#log-value').element.value).toBe('3000')
-    expect(w.get('[data-test=record]').text()).toBe('기록하기')
-    await w.get('[data-test=record]').trigger('click')
+    expect(w.find('[data-test=record]').exists()).toBe(false) // 기록하기 버튼 자리에 입력 칸이 있음
+    await day(w, '2026-12-19').trigger('click')
     expect(label()).toContain('2026-12-19')
   })
 
@@ -136,12 +137,12 @@ describe('챌린지 만들기 패널', () => {
     const w = mount(ChallengeCreatePanel, { props: { request, ruleText: '카페·간식 결제 없는 날' } })
     await flushPromises()
     expect(api.previewRule).toHaveBeenLastCalledWith({ ...request, challenge_days: 14 })
-    expect(w.get('[data-test=challenge-saving]').text()).toBe('14,000원')
+    expect(w.get('[data-test=challenge-saving]').text()).toBe('약 14,000원')
 
     await w.findAll('button').find((b) => b.text() === '7일').trigger('click')
     await w.findAll('button').find((b) => b.text() === '혼자 하기').trigger('click')
     await flushPromises()
-    expect(w.get('[data-test=challenge-saving]').text()).toBe('7,000원')
+    expect(w.get('[data-test=challenge-saving]').text()).toBe('약 7,000원')
 
     await w.get('form').trigger('submit')
     await flushPromises()

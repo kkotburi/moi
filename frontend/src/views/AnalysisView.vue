@@ -4,9 +4,10 @@ import { useAuthStore } from '@/stores/auth'
 import { fetchBenchmark, fetchInflation, fetchSummary } from '@/api/ledger'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import CategoryBars from '@/components/CategoryBars.vue'
+import NearbySavingCard from '@/components/NearbySavingCard.vue'
 import DataSource from '@/components/DataSource.vue'
 import { firstDayOfMonth, percent, today, won } from '@/utils/format'
-import { isFixedCost } from '@/utils/categories'
+import { isReducible } from '@/utils/categories'
 import PageHeader from '@/components/PageHeader.vue'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
@@ -49,7 +50,7 @@ const inflationSentence = computed(() => {
   return sentence
 })
 // 줄여 볼 만한 카테고리: 내가 정한 고정비만 빼고 많이 쓴 순서로 3개 (홈 리포트와 같은 기준, 생필품도 줄이기로 통일: 12/20 결정)
-const reducible = computed(() => (summary.value?.by_category || []).filter((c) => !isFixedCost(c.code, auth.user)).slice(0, 3))
+const reducible = computed(() => (summary.value?.by_category || []).filter((c) => isReducible(c.code, auth.user)).slice(0, 3))
 // 평균보다 많이 쓰면 빨강, 적게 쓰면 초록, 같으면 회색
 const diffClass = (rate) => (rate > 0 ? 'text-negative' : rate < 0 ? 'text-positive' : 'text-secondary')
 const barWidth = (group) => `${(group.my_monthly / Math.max(group.my_monthly, group.average, 1)) * 100}%`
@@ -59,7 +60,7 @@ watch(() => [period.start, period.end], load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="소비 분석" icon="bi-pie-chart" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
+  <PageHeader title="소비 분석" subtitle="같은 가구원 수 평균과 비교하고, 내 소비 기준의 물가상승률을 확인해요" />
   <div class="mb-3"><PeriodPicker v-model:start="period.start" v-model:end="period.end" /></div>
 
   <LoadState :loading="loading" :error="error" @retry="load">
@@ -84,23 +85,25 @@ watch(() => [period.start, period.end], load, { immediate: true })
 
       <div class="col-lg-4">
         <div class="card h-100"><div class="card-body">
-          <h6 class="fw-bold">또래 가구와 비교</h6>
+          <h6 class="fw-bold" data-test="bench-title">{{ bench?.available ? `같은 ${SIZE[bench.household_size]} 가구와 비교` : '같은 인원 가구와 비교' }}</h6>
           <template v-if="bench?.available">
             <p class="small text-secondary">
-              {{ SIZE[bench.household_size] }} 가구 월평균 ({{ bench.year }}년) vs 내 지출 (30일 환산)
+              {{ bench.year }}년 월평균과 내 지출(한 달로 치면)을 비교해요.
               <RouterLink v-if="auth.user" :to="{ name: 'settings', query: { next: '/analysis' } }" class="ms-1">가구원 수 바꾸기</RouterLink>
             </p>
             <div v-for="g in bench.groups" :key="g.key" class="mb-3">
               <div class="d-flex justify-content-between small">
                 <span>{{ g.label }}</span>
-                <span :class="diffClass(g.diff_rate)">{{ signedPercent(g.diff_rate) }}</span>
+                <!-- 기록이 없는 것을 '-100%' 아낀 것처럼 보이지 않게 -->
+                <span v-if="!g.my_monthly" class="text-secondary" data-test="no-record">기록 없음</span>
+                <span v-else :class="diffClass(g.diff_rate)">{{ signedPercent(g.diff_rate) }}</span>
               </div>
               <div class="progress mb-1" style="height: 7px"><div class="progress-bar bg-success" :style="{ width: barWidth(g) }"></div></div>
               <div class="progress" style="height: 7px"><div class="progress-bar bg-secondary" :style="{ width: avgWidth(g) }"></div></div>
               <div class="d-flex justify-content-between small text-secondary"><span>나 {{ won(g.my_monthly) }}</span><span>평균 {{ won(g.average) }}</span></div>
             </div>
             <p v-if="bench.excluded_categories.length" class="small text-secondary mb-0">
-              통계 항목과 맞지 않아 뺀 카테고리: {{ bench.excluded_categories.join(', ') }}
+              비교할 통계가 없는 항목: {{ bench.excluded_categories.join(', ') }}
             </p>
             <DataSource :sources="[`국가데이터처 KOSIS 가계동향조사 (${bench.source})`]" />
           </template>
@@ -131,9 +134,10 @@ watch(() => [period.start, period.end], load, { immediate: true })
         </div></div>
       </div>
     </div>
+    <NearbySavingCard v-if="summary" :rows="summary.by_category" />
   </LoadState>
 </template>
 
 <style scoped>
-.infl-sentence { background: var(--moi-primary-soft); border-radius: 10px; padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+.infl-sentence { background: var(--moi-primary-soft); border-radius: var(--moi-radius); padding: 0.5rem 0.75rem; font-size: 0.875rem; }
 </style>

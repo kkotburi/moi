@@ -38,7 +38,7 @@ def public_post_count():
 def judge_relevance(challenge, title, content):
     """모임 글이 챌린지와 관련 있는지 AI가 판단합니다. → (relevance, reason)
 
-    AI 서버를 쓸 수 없으면 '판단 보류'로 저장하고 글은 그대로 올립니다.
+    AI 서버를 쓸 수 없으면 '확인하지 못함'으로 저장하고 글은 그대로 올립니다.
     """
     payload = {
         'challenge': {
@@ -54,9 +54,9 @@ def judge_relevance(challenge, title, content):
     try:
         result = call_ai('/relevance', payload)
     except AIUnavailable:
-        return ChallengePost.RELEVANCE_UNKNOWN, 'AI 서버에 연결하지 못해 판단을 보류했어요.'
-    if not isinstance(result, dict):  # 응답이 JSON 객체가 아니면 형식 오류로 보고 판단 보류
-        return ChallengePost.RELEVANCE_UNKNOWN, 'AI 응답 형식이 올바르지 않아 판단을 보류했어요.'
+        return ChallengePost.RELEVANCE_UNKNOWN, 'AI 서버에 연결하지 못했어요.'
+    if not isinstance(result, dict):  # 응답이 JSON 객체가 아니면 형식 오류로 보고 '확인하지 못함'
+        return ChallengePost.RELEVANCE_UNKNOWN, 'AI의 답을 읽지 못했어요.'
     related = result.get('related')
     reason = str(result.get('reason', ''))[:300]
     if related is True:
@@ -103,13 +103,13 @@ def joinable_challenges():
 # 소비 MBTI 유형 → 먼저 추천할 카테고리 (유형 설명의 '추천 챌린지'를 따름, surveys/fixtures/survey.json)
 MBTI_CATEGORY_CODES = {
     'PVX': ('culture',),                   # 문화·여가 예산, 무료 전시
-    'PVO': ('groceries',),                 # 냉장고 파먹기, 생필품 가격 비교
+    'PVO': ('food', 'groceries'),          # 냉장고 파먹기, 생필품 가격 비교
     'PEX': ('cafe', 'eating_out'),         # 카페 주 3회 이하, 외식 예산
     'PEO': ('shopping',),                  # 위시리스트 일주일, 쇼핑·미용 예산
     'IVX': ('delivery', 'eating_out'),     # 배달 대신 집밥
     'IVO': ('shopping', 'groceries'),      # 장바구니 24시간, 할인 알림 끄기
     'IEX': ('eating_out', 'delivery'),     # 외식·배달 주간 예산
-    'IEO': ('shopping', 'subscription'),   # 사고 싶으면 하루 미루기, 구독 정리
+    'IEO': ('shopping', 'subscription'),   # 사고 싶으면 하루 미루기, 구독 정리 (보험·구독)
 }
 
 

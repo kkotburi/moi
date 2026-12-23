@@ -3,13 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 const push = vi.fn()
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push }) }))
-const auth = { user: null, updateProfile: vi.fn() }
+const changePassword = vi.fn()
+const auth = { user: null, updateProfile: vi.fn(), changePassword }
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/api/accounts', () => ({
-  changePassword: vi.fn(), checkAvailability: vi.fn(), checkPassword: vi.fn(), uploadAvatar: vi.fn(), deleteAvatar: vi.fn(),
+  checkAvailability: vi.fn(), checkPassword: vi.fn(), uploadAvatar: vi.fn(), deleteAvatar: vi.fn(),
 }))
 
-const { changePassword, checkAvailability } = await import('@/api/accounts')
+const { checkAvailability } = await import('@/api/accounts')
 const { default: ProfileEditView } = await import('@/views/ProfileEditView.vue')
 
 const render = () => mount(ProfileEditView, { global: { stubs: { PageHeader: true } } })

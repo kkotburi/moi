@@ -8,6 +8,7 @@
 Agent 는 조회·계산만 합니다. 챌린지 생성·참여는 사용자가 화면에서 직접 합니다.
 """
 import json
+import logging
 import re
 
 from django.conf import settings
@@ -21,6 +22,8 @@ from ledger.patterns import analyze
 from .agent import MAX_CALLS_PER_STEP, MAX_TOOL_RESULT, Context, run_tool
 from .models import AgentRun
 from .tools import TOOLS, candidate_payload, joinable_rows, pattern_payload, tool_specs
+
+logger = logging.getLogger(__name__)
 
 MAX_STEPS = 3
 MAX_PICKS = 3
@@ -38,6 +41,8 @@ SYSTEM_PROMPT = """너는 소비 습관 서비스 '모이'의 챌린지 추천 A
 규칙
 - 후보는 build_challenge_candidates 결과의 id 중에서만 고른다. 새 규칙이나 새 목표값을 만들지 않는다.
 - 금액·비율 숫자는 도구 결과에 있는 것만 쓴다. reason 과 tips 에는 금액을 쓰지 않는다 (금액은 화면이 서버 계산값으로 보여 준다).
+- summary 의 금액은 도구 결과의 원 단위 값을 '1,379,600원'처럼 쉼표를 넣어 쓴다. '137.96만원'처럼 소수점이 있는 만 원 단위로 바꾸지 않는다.
+- 비율은 0.8232 처럼 소수로 쓰지 않고 '82%'처럼 퍼센트로 쓴다.
 - 필요할 때만 보조 도구로 참여 가능한 모임, 챌린지 게시판 팁, 착한가격 식당, 생필품 가격을 찾아 실천 팁에 쓴다.
 - 가능하면 카테고리나 규칙 유형이 서로 다른 후보를 섞는다. 갑자기 끊는 목표만 고르지 않는다.
 - 투자·금융상품 조언을 하지 않고, 챌린지를 만들거나 참여시키지 않는다.
@@ -47,7 +52,7 @@ SYSTEM_PROMPT = """너는 소비 습관 서비스 '모이'의 챌린지 추천 A
 {{"summary": "소비 패턴 요약 2~3문장, ~해요 말투", "picks": [{{"candidate_id": "후보 id", "rank": 1, "reason": "추천 이유 120자 이내", "tips": ["실천 팁 60자 이내", "최대 3개"]}}]}}"""
 
 TIPS = {
-    rules.MAX_UNIT_PRICE: ['살 때마다 상한 가격을 먼저 떠올려요.', '작은 사이즈나 더 싼 대안을 정해 두세요.'],
+    rules.MAX_UNIT_PRICE: ['살 때마다 목표 가격을 먼저 떠올려요.', '작은 사이즈나 더 싼 대안을 정해 두세요.'],
     rules.MAX_COUNT: ['사기 전에 오늘 몇 번째인지 세어 봐요.', '대신할 행동(물, 산책 등)을 정해 두세요.'],
     rules.MAX_DAILY_AMOUNT: ['아침에 오늘 쓸 금액을 정해요.', '남은 금액을 보며 결제 여부를 정해요.'],
 }
@@ -79,6 +84,24 @@ def _amounts(text):
         value = float(number.replace(',', ''))
         values.append(round(value * 10000) if man else round(value))
     return values
+
+
+def _tidy_amounts(text):
+    """'137.96만원'처럼 소수점이 있는 만 원 표기를 '1,379,600원'으로 바꿈 (값은 그대로, 읽기 쉽게)"""
+    def fix(match):
+        number, man = match.groups()
+        if not man or '.' not in number:
+            return match.group(0)
+        return f'{round(float(number.replace(",", "")) * 10000):,}원'
+    return AMOUNT.sub(fix, text)
+
+
+RATE = re.compile(r'(?<![\d.,])0\.(\d+)(?![\d만원%])')
+
+
+def _tidy_rates(text):
+    """도구 결과의 비율(0.8232)을 그대로 옮겨 쓴 것을 '82%'로 바꿈"""
+    return RATE.sub(lambda m: f'{round(float(m.group(0)) * 100)}%', text)
 
 
 def _clean(text, limit):
@@ -119,11 +142,11 @@ def validate_reply(data, candidates, known_numbers):
         if cid not in ids or cid in seen:
             continue
         seen.add(cid)
-        reason = _clean(item.get('reason'), MAX_REASON)
+        reason = _tidy_rates(_clean(item.get('reason'), MAX_REASON))
         if _amounts(reason):
             reason = ''
         tips = item.get('tips') if isinstance(item.get('tips'), list) else []
-        tips = [t for t in (_clean(t, MAX_TIP) for t in tips if isinstance(t, str)) if t and not _amounts(t)]
+        tips = [t for t in (_tidy_rates(_clean(t, MAX_TIP)) for t in tips if isinstance(t, str)) if t and not _amounts(t)]
         picks.append({'candidate_id': cid, 'reason': reason, 'tips': tips[:MAX_TIPS]})
         if len(picks) == MAX_PICKS:
             break
@@ -132,7 +155,7 @@ def validate_reply(data, candidates, known_numbers):
     summary = _clean(data.get('summary'), MAX_SUMMARY)
     if not summary or any(value not in known_numbers for value in _amounts(summary)):
         summary = None  # 도구 결과에 없는 금액이 있으면 쓰지 않음
-    return summary, picks
+    return summary and _tidy_rates(_tidy_amounts(summary)), picks
 
 
 def fallback_picks(candidates):
@@ -256,7 +279,8 @@ def recommend_challenges_run(user, start, end):
         except AIUnavailable:
             status, notice, picks = AgentRun.STATUS_FALLBACK, 'AI 서버에 연결하지 못해 규칙 기반 추천을 보여 줘요.', None
         except InvalidReply as exc:
-            status, notice, picks = AgentRun.STATUS_FALLBACK, f'AI 응답을 쓸 수 없어 규칙 기반 추천을 보여 줘요. ({exc})', None
+            logger.warning('AI 추천 응답을 쓸 수 없음: %s', exc)
+            status, notice, picks = AgentRun.STATUS_FALLBACK, 'AI 응답을 쓸 수 없어 규칙 기반 추천을 보여 줘요.', None
         if picks is None:
             picks = fallback_picks(candidates)
         by_id = {c['id']: c for c in candidates}

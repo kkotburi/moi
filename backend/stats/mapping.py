@@ -13,11 +13,19 @@ GROUPS = [
         'household': ['음식숙박'],
         'price_index': ['음식숙박'],
     },
+    # 12/22 카테고리 13종: 식료품과 생필품을 나눠 가계동향 항목과 1:1로 비교
+    # (그 전 '생필품' 기록에는 식료품이 섞여 있어 생필품이 많게 나올 수 있음)
+    {
+        'key': 'food', 'label': '식료품',
+        'categories': ['food'],
+        'household': ['식료품비주류음료'],
+        'price_index': ['식료품비주류음료'],
+    },
     {
         'key': 'living', 'label': '생필품',
         'categories': ['groceries'],
-        'household': ['식료품비주류음료', '가정용품가사서비스'],
-        'price_index': ['식료품비주류음료', '가정용품가사서비스'],
+        'household': ['가정용품가사서비스'],
+        'price_index': ['가정용품가사서비스'],
     },
     {
         'key': 'transport', 'label': '교통',
@@ -26,10 +34,28 @@ GROUPS = [
         'price_index': ['교통'],
     },
     {
+        'key': 'housing', 'label': '주거·공과금',
+        'categories': ['housing'],
+        'household': ['주거수도광열'],
+        'price_index': ['주거수도광열', '주택수도전기연료'],  # 물가지수 표기는 '주택, 수도, 전기 및 연료'
+    },
+    {
         'key': 'telecom', 'label': '통신',
         'categories': ['telecom'],
         'household': ['통신', '정보통신'],  # 개편 뒤 '08.정보통신'
         'price_index': ['통신', '정보통신'],
+    },
+    {
+        'key': 'medical', 'label': '의료·병원',
+        'categories': ['medical'],
+        'household': ['보건'],
+        'price_index': ['보건'],
+    },
+    {
+        'key': 'education', 'label': '교육',
+        'categories': ['education'],
+        'household': ['교육'],
+        'price_index': ['교육'],
     },
     {
         'key': 'culture', 'label': '문화·여가',

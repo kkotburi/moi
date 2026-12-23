@@ -10,11 +10,16 @@ import UserLink from '@/components/UserLink.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import CommentSection from '@/components/CommentSection.vue'
 import RelevanceBadge from '@/components/RelevanceBadge.vue'
-import { dateTime, relativeTime } from '@/utils/format'
-import { errorMessage } from '@/utils/error'
+import { dateTime } from '@/utils/format'
+import { errorMessage, loadErrorMessage } from '@/utils/error'
 import { formProblem } from '@/utils/formCheck'
+import LoadState from '@/components/LoadState.vue'
 import FormAlert from '@/components/FormAlert.vue'
+import PostImageGallery from '@/components/PostImageGallery.vue'
+import PostImagePicker from '@/components/PostImagePicker.vue'
 import { MAX_POST_LENGTH } from '@/utils/limits'
+import { askConfirm, showAlert } from '@/utils/dialog'
+import { useLoader } from '@/composables/useLoader'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,22 +27,19 @@ const auth = useAuthStore()
 const { id, postId } = route.params
 const post = ref(null)
 const editing = ref(false)
-const form = reactive({ title: '', content: '' })
-const notFound = ref(false)
+const form = reactive({ title: '', content: '', images: [], remove_images: [] })
+const { error: loadError, missing, run } = useLoader((e) => loadErrorMessage(e, '글'))
 const saving = ref(false) // 수정 저장은 AI 확인을 거쳐 오래 걸리므로 중복 제출을 막음
 const removing = ref(false)
 const formError = ref('')
 
 async function load() {
-  try {
-    post.value = (await fetchChallengePost(id, postId)).data
-  } catch {
-    notFound.value = true
-  }
+  const res = await run(() => fetchChallengePost(id, postId))
+  if (res) post.value = res.data // 실패하면 이미 보고 있던 글은 그대로 두고 위에 알림만 보임
 }
 
 function startEdit() {
-  Object.assign(form, { title: post.value.title, content: post.value.content })
+  Object.assign(form, { title: post.value.title, content: post.value.content, images: [], remove_images: [] })
   formError.value = ''
   editing.value = true
 }
@@ -70,20 +72,20 @@ async function toggleLike() {
     await (post.value.is_liked ? unlikeChallengePost : likeChallengePost)(id, postId)
     await load()
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
   } finally {
     liking.value = false
   }
 }
 
 async function remove() {
-  if (removing.value || !confirm('글을 삭제할까요?')) return
+  if (removing.value || !(await askConfirm('글을 삭제할까요?', { okText: '삭제', danger: true }))) return
   removing.value = true
   try {
     await deleteChallengePost(id, postId)
     router.push({ name: 'challenge', params: { id } })
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   } finally {
     removing.value = false
   }
@@ -93,7 +95,7 @@ async function addComment(content) {
   try {
     await createChallengeComment(id, postId, content)
   } catch (e) {
-    alert(errorMessage(e))
+    showAlert(errorMessage(e))
     return false
   }
   await load()
@@ -101,12 +103,12 @@ async function addComment(content) {
 }
 
 async function removeComment(commentId) {
-  if (!confirm('댓글을 삭제할까요?')) return
+  if (!(await askConfirm('댓글을 삭제할까요?', { okText: '삭제', danger: true }))) return
   try {
     await deleteChallengeComment(id, postId, commentId)
     await load()
   } catch (e) {
-    alert(errorMessage(e, '삭제하지 못했어요.'))
+    showAlert(errorMessage(e, '삭제하지 못했어요.'))
   }
 }
 
@@ -115,7 +117,12 @@ onMounted(load)
 
 <template>
   <RouterLink :to="{ name: 'challenge', params: { id } }" class="back-link"><i class="bi bi-arrow-left"></i>챌린지로 돌아가기</RouterLink>
-  <p v-if="notFound" class="text-secondary">글을 찾을 수 없어요.</p>
+  <div v-if="loadError && !missing && post" class="alert alert-warning d-flex justify-content-between align-items-center gap-2" role="alert">
+    <span>{{ loadError }}</span>
+    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @click="load">다시 시도</button>
+  </div>
+  <p v-if="missing" class="text-secondary">{{ loadError }}</p>
+  <LoadState v-else-if="loadError && !post" :error="loadError" @retry="load" />
   <div v-else-if="post" class="row justify-content-center">
     <div class="col-lg-9">
       <article class="card"><div class="card-body p-4 p-lg-5">
@@ -132,16 +139,17 @@ onMounted(load)
               <div class="small text-secondary">{{ dateTime(post.created_at) }}<template v-if="post.updated_at !== post.created_at"> · 수정됨</template></div>
             </div>
             <div v-if="auth.user?.id === post.author.id" class="ms-auto d-flex gap-1">
-              <button class="btn btn-sm btn-outline-secondary" @click="startEdit"><i class="bi bi-pencil"></i></button>
-              <button type="button" class="btn btn-sm btn-outline-danger" :disabled="removing" @click="remove"><i class="bi bi-trash3"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="글 수정" title="글 수정" @click="startEdit"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-danger" :disabled="removing" aria-label="글 삭제" title="글 삭제" @click="remove"><i class="bi bi-trash3" aria-hidden="true"></i></button>
             </div>
           </div>
           <div v-if="post.relevance_reason && !post.is_private" class="ai-note mb-4">
             <i class="bi bi-robot"></i><span><strong>AI 판단</strong> · {{ post.relevance_reason }}</span>
           </div>
+          <PostImageGallery :images="post.images" />
           <p class="pre-wrap content">{{ post.content }}</p>
           <button v-if="!post.is_private" type="button" class="like-btn" :class="{ on: post.is_liked }" :disabled="liking"
-                  data-test="post-like" @click="toggleLike">
+                  :aria-label="`좋아요 ${post.like_count}`" :aria-pressed="post.is_liked" data-test="post-like" @click="toggleLike">
             <i class="bi" :class="post.is_liked ? 'bi-heart-fill' : 'bi-heart'"></i>{{ post.like_count }}
           </button>
         </template>
@@ -149,6 +157,7 @@ onMounted(load)
           <input v-model="form.title" class="form-control form-control-lg fw-bold mb-2" maxlength="100" required data-label="제목" />
           <textarea v-model="form.content" class="form-control mb-1" rows="8" :maxlength="MAX_POST_LENGTH" required data-label="내용"></textarea>
           <div class="small text-secondary text-end mb-2">{{ form.content.length.toLocaleString() }} / {{ MAX_POST_LENGTH.toLocaleString() }}자</div>
+          <PostImagePicker v-model="form.images" v-model:removed="form.remove_images" :existing="post.images" :disabled="saving" class="mb-3" />
           <p v-if="!post.is_private" class="small text-secondary"><i class="bi bi-robot me-1"></i>내용을 바꾸면 AI가 관련도를 다시 표시해요.</p>
           <FormAlert :message="formError" />
           <div class="d-flex gap-2">
@@ -164,7 +173,7 @@ onMounted(load)
 </template>
 
 <style scoped>
-.content { font-size: 1.02rem; line-height: 1.75; }
-.ai-note { display: flex; gap: 0.6rem; background: #f5f7fb; border-radius: 12px; padding: 0.75rem 0.9rem; font-size: 0.88rem; color: #4e5968; }
+.content { font-size: 1rem; line-height: 1.75; }
+.ai-note { display: flex; gap: 0.5rem; background: var(--moi-well); border-radius: var(--moi-radius); padding: 0.75rem 1rem; font-size: 0.875rem; color: var(--moi-text-soft); }
 .ai-note i { color: var(--moi-primary); }
 </style>

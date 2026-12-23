@@ -45,6 +45,7 @@ describe('AI 챌린지 추천', () => {
     expect(w.get('[data-test=status]').text()).toBe('AI 추천')
     expect(w.get('[data-test=saving]').text()).toBe('32,200원')
     expect(w.get('[data-test=recommendation]').text()).toContain('비싼 음료만 바꾸면 돼요')
+    expect(w.text()).toContain('보통 한 번에 3,250원')
     expect(w.get('[data-test=steps]').text()).toContain('실행 단계 1개')
     await w.get('[data-test=create]').trigger('click')
     expect(w.find('form.create').exists()).toBe(true)

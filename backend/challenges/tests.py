@@ -8,6 +8,8 @@ from rest_framework.test import APITestCase
 
 from common.ai import AIUnavailable
 
+from . import rules
+
 User = get_user_model()
 
 CHALLENGE = {
@@ -298,24 +300,21 @@ class QueryCountTests(APITestCase):
 
     def make(self, n):
         from challenges.models import Challenge, Membership
-        from community.models import Post
         for i in range(n):
             ch = Challenge.objects.create(creator=self.user, title=f'c{i}', what='x', start_on='2026-12-01', end_on='2027-01-31')
             Membership.objects.create(challenge=ch, user=self.user)
             ch.like_users.add(self.user)
-            Post.objects.create(author=self.user, title=f'p{i}', content='x').like_users.add(self.user)
 
     def test_list_queries_do_not_grow(self):
         self.user = User.objects.create_user('q', password='x', nickname='큐')
         self.client.force_authenticate(self.user)
         self.make(2)
-        few = [self.count_queries(u) for u in ('/api/v1/challenges/', '/api/v1/posts/')]
+        few = self.count_queries('/api/v1/challenges/')
         self.make(8)
-        many = [self.count_queries(u) for u in ('/api/v1/challenges/', '/api/v1/posts/')]
+        many = self.count_queries('/api/v1/challenges/')
         self.assertEqual(few, many)
         res = self.client.get('/api/v1/challenges/').data['results'][0]
         self.assertTrue(res['is_member'] and res['is_liked'])
-        self.assertTrue(self.client.get('/api/v1/posts/').data['results'][0]['is_liked'])
 
 
 class RulePreviewTests(APITestCase):
@@ -358,8 +357,10 @@ class RulePreviewTests(APITestCase):
         self.assertEqual(res.data['baseline']['count'], 34)
         self.assertEqual(res.data['baseline']['unit_price'], 5000)
         self.assertIsNone(res.data['result'])
-        cases = {('max_unit_price', 3000): (102000, 68000), ('max_count', 1): (85000, 85000),
-                 ('max_daily_amount', 6000): (102000, 68000)}
+        # 횟수·하루 상한은 줄인 결제를 집 커피(1회 500원)로 대신한 비용을 더함
+        # 하루 1회: 85,000 + 17건 × 500 / 하루 6,000원: 102,000 + (68,000 ÷ 5,000)건 × 500
+        cases = {('max_unit_price', 3000): (102000, 68000), ('max_count', 1): (93500, 76500),
+                 ('max_daily_amount', 6000): (108800, 61200)}
         for (rule_type, value), (expected, saving) in cases.items():
             result = self.saving(rule_type, value)
             self.assertEqual((result['base_cost'], result['expected_cost'], result['saving']), (170000, expected, saving))
@@ -382,10 +383,10 @@ class RulePreviewTests(APITestCase):
         self.spend(2, 4000)
         # 결제별 min(금액, 3000): 2000 + 3000 + 3000×3
         self.assertEqual(self.saving('max_unit_price', 3000)['expected_cost'], 14000)
-        # 날짜별 min(건수, 1) × 평균 단가 4,000 → 2일 × 4,000
-        self.assertEqual(self.saving('max_count', 1)['expected_cost'], 8000)
-        # 날짜별 min(합계, 9000): 8000 + 9000
-        self.assertEqual(self.saving('max_daily_amount', 9000)['expected_cost'], 17000)
+        # 날짜별 min(건수, 1) × 그날 평균 4,000 → 2일 × 4,000, 줄인 3건 × 집 커피 500원
+        self.assertEqual(self.saving('max_count', 1)['expected_cost'], 8000 + 1500)
+        # 날짜별 min(합계, 9000): 8000 + 9000, 줄인 3,000원 ÷ 4,000원 = 0.75건 × 500원
+        self.assertEqual(self.saving('max_daily_amount', 9000)['expected_cost'], 17000 + 375)
 
     def test_ranges_only_allow_lower_targets(self):
         self.spend(1, 5050)
@@ -412,13 +413,313 @@ class RulePreviewTests(APITestCase):
         self.assertFalse(any(r['available'] for r in res.data['ranges'].values()))
         self.assertEqual(self.preview(rule_type='max_count', rule_value=0).status_code, 400)
 
+    def test_no_substitute_for_price_rule_or_other_categories(self):
+        # 결제 1건 상한은 '더 싼 것으로 바꾸기'라 대체 비용이 없고, 표에 없는 카테고리(교통)도 대체 비용 0
+        self.every_day_two_coffees()
+        self.assertIsNone(self.saving('max_unit_price', 3000)['substitute'])
+        self.spend(1, 5000, self.bus)
+        self.spend(1, 5000, self.bus)
+        result = self.saving('max_count', 1, category=self.bus.id)
+        self.assertIsNone(result['substitute'])
+        self.assertEqual(result['saving'], 5000)
+
+    def several(self, *categories, **body):
+        body = {'categories': [c.id for c in categories], 'start': self.START, 'end': self.END, **body}
+        return self.client.post(self.URL, body, format='json')
+
+    def test_several_categories_share_one_goal(self):
+        """여러 카테고리: 지출을 합쳐 규칙 하나로 계산하고, 대체 비용은 결제 수 비율로 평균"""
+        self.spend(1, 5000)
+        self.spend(1, 3000, self.bus)
+        self.spend(2, 4000)
+        self.spend(2, 8000, self.bus)
+        res = self.several(self.cafe, self.bus)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertIsNone(res.data['category'])
+        self.assertEqual(res.data['category_label'], '카페·간식, 교통')
+        self.assertEqual((res.data['baseline']['base_cost'], res.data['baseline']['count']), (20000, 4))
+        self.assertFalse(res.data['ranges']['max_unit_price']['available'])  # 가격대가 달라 막음
+        self.assertEqual(res.data['ranges']['max_daily_amount']['max'], 11900)  # 합친 하루 최대 12,000원
+
+        # 하루 1회: 2건 × 평균 5,000 + 줄인 2건 × 평균 대체 비용 (카페 2건 × 500 ÷ 전체 4건 = 250)
+        result = self.several(self.cafe, self.bus, rule_type='max_count', rule_value=1).data['result']
+        self.assertEqual((result['expected_cost'], result['saving']), (10500, 9500))
+        self.assertEqual(result['substitute'],
+                         {'mode': 'default', 'label': '집에서 타 먹는 커피·간식', 'unit_cost': 250, 'count': 2.0,
+                          'count_basis': 'reduced_transactions', 'cost': 500, 'capped': False})
+        self.assertIn('1회 평균 250원', result['assumption'])
+        self.assertEqual(result['rule_text'], '카페·간식, 교통 하루 1회 이하')
+        # 하루 6,000원: 합계 8,000·12,000 → 12,000 + 줄인 8,000 ÷ 5,000 = 1.6건 × 250
+        result = self.several(self.cafe, self.bus, rule_type='max_daily_amount', rule_value=6000).data['result']
+        self.assertEqual(result['expected_cost'], 12400)
+        self.assertEqual(self.several(self.cafe, self.bus, rule_type='max_unit_price', rule_value=3000).status_code, 400)
+
+    def test_several_with_one_or_repeated_category_is_same_as_single(self):
+        self.every_day_two_coffees()
+        single = self.preview(rule_type='max_count', rule_value=1).data
+        self.assertEqual(self.several(self.cafe, self.cafe, rule_type='max_count', rule_value=1).data, single)
+
+    def test_several_categories_input_validation(self):
+        from ledger.models import Category
+        self.spend(1, 5000)
+        self.assertEqual(self.several().status_code, 400)  # 빈 목록
+        self.assertEqual(self.several(self.cafe, category=self.cafe.id).status_code, 400)  # 둘 다 보냄
+        self.assertEqual(self.client.post(self.URL, {'start': self.START, 'end': self.END}, format='json').status_code, 400)
+        quick = {'daily_count': '1.0', 'unit_price': 5000}
+        self.assertEqual(self.several(self.cafe, self.bus, quick=quick).status_code, 400)
+        # 고정비가 하나라도 섞이면 막음
+        telecom = Category.objects.create(code='telecom', name='통신')
+        ranges = self.several(self.cafe, telecom).data['ranges']
+        self.assertTrue(all(not r['available'] and '고정비' in r['reason'] for r in ranges.values()))
+
+    def test_several_categories_compare_with_matching_group(self):
+        """가계동향 묶음(외식·배달·카페)을 모두 고르면 비교하고, 일부만 고르면 비교하지 않음"""
+        from ledger.models import Category
+        from stats.models import HouseholdSpending
+        food = [Category.objects.create(code='eating_out', name='외식'), Category.objects.create(code='delivery', name='배달')]
+        HouseholdSpending.objects.create(year=2025, household_size=self.user.household_size or 1,
+                                         item_code='food_out', item_name='음식·숙박', monthly_amount=300000)
+        self.spend(1, 17000)
+        data = self.several(self.cafe, *food).data
+        self.assertEqual(data['category_label'], '카페·간식 외 2개')
+        self.assertTrue(data['comparison']['available'], data['comparison'])
+        self.assertEqual((data['comparison']['my_monthly'], data['comparison']['average']), (30000, 300000))
+        self.assertFalse(self.several(self.cafe, food[0]).data['comparison']['available'])
+
+    def test_monthly_and_yearly_savings_are_rounded(self):
+        from challenges.rules import rough
+        self.assertEqual([rough(v) for v in (0, 1249, 1250, 67036, 1237350, -1250)],
+                         [0, 1200, 1300, 67000, 1240000, -1300])
+        self.every_day_two_coffees()
+        result = self.saving('max_count', 1)   # 17일에 76,500원 → 30일 135,000원, 365일 1,642,500원
+        self.assertEqual((result['monthly_saving'], result['yearly_saving']), (135000, 1640000))
+
     def test_quick_fractional_count_and_rounding(self):
         quick = {'daily_count': '0.3', 'unit_price': 15000}  # 17일 × 0.3 = 5.1건
         res = self.preview(quick=quick)
         self.assertEqual(res.data['baseline']['base_cost'], 76500)
         self.assertEqual(res.data['ranges']['max_count']['max'], 0)
         result = self.saving('max_count', 0, quick=quick)
-        self.assertEqual((result['expected_cost'], result['saving']), (0, 76500))
+        # 5.1건을 모두 집 커피(500원)로 대신: 2,550원
+        self.assertEqual((result['expected_cost'], result['saving']), (2550, 73950))
+        self.assertEqual(result['substitute'], {
+            'mode': 'default', 'label': '집에서 타 먹는 커피·간식', 'unit_cost': 500, 'count': 5.1,
+            'count_basis': 'estimated', 'cost': 2550, 'capped': False})
+
+    # ---- 개선 지침 30장의 계산 예시 (A~F)
+    AMOUNTS = ('base_cost', 'spent_cost', 'expected_cost', 'saving')
+
+    def amounts(self, result):
+        """금액 4개. 화면의 식이 1원도 어긋나지 않는지도 같이 확인"""
+        cost = result['substitute']['cost'] if result['substitute'] else 0
+        self.assertEqual(result['spent_cost'] + cost, result['expected_cost'])
+        self.assertEqual(result['base_cost'] - result['spent_cost'], result['gross_saving'])
+        self.assertEqual(result['gross_saving'] - cost, result['saving'])
+        return tuple(result[key] for key in self.AMOUNTS)
+
+    def test_scenario_a_and_f_price_and_daily_limit(self):
+        self.spend(1, 3000)
+        self.spend(1, 5000)
+        self.assertEqual(self.amounts(self.saving('max_unit_price', 4000)), (8000, 7000, 7000, 1000))
+        result = self.saving('max_daily_amount', 6000)
+        self.assertEqual(self.amounts(result), (8000, 6000, 6250, 1750))
+        self.assertEqual((result['substitute']['count'], result['substitute']['count_basis']), (0.5, 'estimated'))
+
+    def test_scenario_b_c_d_substitute_modes(self):
+        """5,000원씩 하루 2회 30일 → 하루 1회. 대체 비용: 기본 500원 / 직접 1,000원 / 없음"""
+        for offset in range(30):
+            for _ in range(2):
+                self.Expense.objects.create(user=self.user, category=self.cafe, title='x', amount=5000,
+                                            spent_on=self.date(2026, 11, 1) + self.timedelta(offset))
+        # 7일 금액은 하루 평균 절약액 × 7 (135,000원이면 31,500원 → 32,000원)
+        cases = [(None, (300000, 150000, 165000, 135000), 0.45),
+                 ({'mode': 'default'}, (300000, 150000, 165000, 135000), 0.45),
+                 ({'mode': 'custom', 'unit_cost': 1000}, (300000, 150000, 180000, 120000), 0.4),
+                 ({'mode': 'custom', 'unit_cost': 0}, (300000, 150000, 150000, 150000), 0.5),
+                 ({'mode': 'none'}, (300000, 150000, 150000, 150000), 0.5)]
+        weeks = {135000: 32000, 120000: 28000, 150000: 35000}
+        for options, amounts, rate in cases:
+            extra = {'substitute_options': options} if options else {}
+            result = self.saving('max_count', 1, start='2026-11-01', end='2026-11-30', challenge_days=7, **extra)
+            self.assertEqual(self.amounts(result), amounts, options)
+            self.assertEqual(result['saving_rate'], rate)
+            self.assertEqual(result['challenge_saving'], weeks[amounts[3]])
+        self.assertIsNone(result['substitute'])
+
+    def test_scenario_e_count_uses_average_of_each_day(self):
+        self.spend(1, 3000)
+        self.spend(1, 3000)
+        self.spend(2, 10000)  # 이미 하루 1회라 그대로
+        result = self.saving('max_count', 1)
+        self.assertEqual(self.amounts(result), (16000, 13000, 13500, 2500))
+        self.assertEqual((result['substitute']['count'], result['substitute']['count_basis']),
+                         (1.0, 'reduced_transactions'))
+
+    def test_default_substitute_never_exceeds_that_day_average(self):
+        self.spend(1, 300)
+        self.spend(1, 300)
+        self.spend(2, 10000)
+        result = self.saving('max_count', 1)
+        # 줄인 결제가 300원이라 집 커피도 500원이 아니라 300원까지만
+        self.assertEqual(self.amounts(result), (10600, 10300, 10600, 0))
+        self.assertTrue(result['substitute']['capped'])
+
+    def test_several_categories_substitute_follows_reduced_day(self):
+        """줄어든 날에 쓴 카테고리만 대체 비용에 들어감"""
+        self.spend(1, 3000)
+        self.spend(2, 2000, self.bus)
+        self.spend(2, 4000, self.bus)
+        result = self.several(self.cafe, self.bus, rule_type='max_count', rule_value=1).data['result']
+        self.assertIsNone(result['substitute'])  # 교통만 줄어듦
+        self.assertEqual(self.amounts(result), (9000, 6000, 6000, 3000))
+        result = self.several(self.cafe, self.bus, rule_type='max_count', rule_value=0,
+                              substitute_options={'mode': 'none'}).data['result']
+        self.assertEqual(self.amounts(result), (9000, 0, 0, 9000))
+
+    def test_custom_substitute_can_increase_spending(self):
+        """직접 입력한 값은 낮추지 않고, 줄인 지출보다 비싸면 절약액이 음수"""
+        self.spend(1, 3000)
+        self.spend(1, 3000)
+        options = {'mode': 'custom', 'unit_cost': 5000}
+        result = self.saving('max_count', 1, substitute_options=options)
+        self.assertEqual(self.amounts(result), (6000, 3000, 8000, -2000))
+        self.assertEqual((result['substitute']['unit_cost'], result['substitute']['capped']), (5000, False))
+        self.assertLess(result['monthly_saving'], 0)
+        # 기본 대체 비용이 없는 카테고리와 간편 입력에도 쓸 수 있고, 결제 1건 상한에는 더하지 않음
+        self.spend(1, 4000, self.bus)
+        result = self.saving('max_count', 0, category=self.bus.id, substitute_options={'mode': 'custom', 'unit_cost': 1000})
+        self.assertEqual(result['saving'], 3000)
+        quick = {'daily_count': '2.0', 'unit_price': 5000}
+        result = self.saving('max_count', 1, quick=quick, substitute_options={'mode': 'custom', 'unit_cost': 1000})
+        self.assertEqual(self.amounts(result), (170000, 85000, 102000, 68000))
+        self.assertIsNone(self.saving('max_unit_price', 2000, substitute_options=options)['substitute'])
+
+    def test_substitute_options_validation(self):
+        self.spend(1, 5000)
+        for options in ({'mode': 'custom'}, {'mode': 'custom', 'unit_cost': -1}, {'mode': 'custom', 'unit_cost': 'abc'},
+                        {'mode': 'custom', 'unit_cost': 1_000_001}, {'mode': 'none', 'unit_cost': 500},
+                        {'mode': 'free'}, {'unit_cost': 500}):
+            res = self.preview(rule_type='max_count', rule_value=0, substitute_options=options)
+            self.assertEqual(res.status_code, 400, options)
+        res = self.several(self.cafe, self.bus, substitute_options={'mode': 'custom', 'unit_cost': 500})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('substitute_options', res.data)
+
+    def test_expected_and_parts_always_add_up(self):
+        """나누어떨어지지 않는 금액에서도 유지 지출 + 대체 비용 = 예상 지출"""
+        for amount in (3333, 1001, 2502):
+            self.spend(1, amount)
+        for rule_type, value in (('max_count', 1), ('max_count', 2), ('max_daily_amount', 4100), ('max_unit_price', 2000)):
+            self.amounts(self.saving(rule_type, value))
+
+    def test_data_quality_levels(self):
+        def quality():
+            return self.preview().data['data_quality']
+        self.assertEqual((quality()['level'], len(quality()['warnings'])), ('none', 1))
+        levels = {}
+        for count in range(1, 16):
+            self.spend(count, 5000)
+            levels[count] = quality()['level']
+        self.assertEqual([levels[n] for n in (1, 4, 5, 14, 15)], ['low', 'low', 'fair', 'fair', 'good'])
+        self.assertEqual((quality()['transaction_count'], quality()['active_days'], quality()['warnings']), (15, 15, []))
+        self.assertEqual(self.preview().data['baseline']['active_day_average'], 5000)
+        self.assertIsNone(self.preview(quick={'daily_count': '1.0', 'unit_price': 5000}).data['data_quality'])
+
+    def test_period_counts_only_until_today(self):
+        today = timezone.localdate()
+        day = lambda offset: (today + self.timedelta(offset)).isoformat()
+        for offset in (0, 3):  # 3일 뒤는 예정 지출
+            self.Expense.objects.create(user=self.user, category=self.cafe, title='x', amount=5000,
+                                        spent_on=today + self.timedelta(offset))
+        data = self.preview(start=day(-9), end=day(10)).data
+        self.assertEqual((data['requested_days'], data['effective_days'], data['effective_end'], data['days']),
+                         (20, 10, day(0), 10))
+        self.assertEqual(data['baseline']['base_cost'], 5000)
+        # 전부 미래: 기록 없음과 다른 이유
+        data = self.preview(start=day(1), end=day(10)).data
+        self.assertEqual((data['effective_days'], data['effective_end']), (0, None))
+        self.assertIn('아직 오지 않은 기간', data['ranges']['max_count']['reason'])
+        self.assertIn('아직 오지 않은 기간', data['data_quality']['warnings'][0])
+        # 간편 입력은 고른 기간 전체를 가정
+        data = self.preview(start=day(1), end=day(10), quick={'daily_count': '1.0', 'unit_price': 5000}).data
+        self.assertEqual((data['effective_days'], data['effective_end']), (10, day(10)))
+
+    # ---- 절약 방법 비교 (rule-compare)
+    def compare(self, **body):
+        body = {'category': self.cafe.id, 'start': self.START, 'end': self.END, **body}
+        res = self.client.post('/api/v1/challenges/rule-compare/', body, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data['candidates']
+
+    def test_compare_matches_preview(self):
+        """후보의 값은 같은 목표로 rule-preview 를 부른 결과와 똑같음"""
+        for day in range(1, 5):
+            for amount in (5000, 5000, 4000):
+                self.spend(day, amount)
+        none = {'substitute_options': {'mode': 'none'}}
+        for extra in ({}, none, {'quick': {'daily_count': '3.0', 'unit_price': 5000}}):
+            candidates = self.compare(**extra)
+            self.assertEqual([c['rule_type'] for c in candidates],
+                             ['max_unit_price', 'max_count', 'max_count', 'max_daily_amount'])
+            self.assertEqual([c['rule_value'] for c in candidates][:3], [3500, 2, 1])
+            for c in candidates:
+                self.assertEqual(c, self.saving(c['rule_type'], c['rule_value'], **extra))
+
+    def test_compare_drops_unavailable_and_useless_ways(self):
+        self.assertEqual(self.compare(), [])  # 기록 없음
+        self.spend(1, 5000)  # 하루 1회뿐이라 횟수로는 0회밖에 없음 → 제안하지 않음
+        self.assertEqual([c['rule_type'] for c in self.compare()], ['max_unit_price', 'max_daily_amount'])
+        self.spend(1, 5000)
+        # 대체 비용이 결제 금액보다 비싸면 절약되지 않아 빠짐
+        costly = self.compare(substitute_options={'mode': 'custom', 'unit_cost': 9000})
+        self.assertEqual([c['rule_type'] for c in costly], ['max_unit_price'])
+        # 여러 카테고리는 결제 1건 상한을 뺌
+        self.spend(1, 3000, self.bus)
+        body = {'categories': [self.cafe.id, self.bus.id], 'start': self.START, 'end': self.END}
+        res = self.client.post('/api/v1/challenges/rule-compare/', body, format='json')
+        self.assertNotIn('max_unit_price', [c['rule_type'] for c in res.data['candidates']])
+
+    def test_compare_blocks_essential_and_needs_login(self):
+        from ledger.models import Category
+        medical = Category.objects.create(code='medical', name='의료·병원')
+        self.spend(1, 5000, medical)
+        self.assertEqual(self.compare(category=medical.id), [])
+        url = '/api/v1/challenges/rule-compare/'
+        self.assertEqual(self.client.post(url, {'category': self.cafe.id}, format='json').status_code, 400)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 401)
+
+    def test_compare_reads_ledger_once(self):
+        self.every_day_two_coffees()
+        with mock.patch('challenges.rules.ledger_baseline', wraps=rules.ledger_baseline) as baseline:
+            self.compare()
+        self.assertEqual(baseline.call_count, 1)
+
+    def test_chart_fills_empty_days_and_groups_long_periods(self):
+        self.spend(1, 3000)
+        self.spend(1, 2000)
+        self.spend(3, 4000)
+        data = self.preview().data
+        self.assertEqual((data['chart']['unit'], len(data['chart']['points'])), ('day', 17))
+        self.assertEqual([(p['amount'], p['count']) for p in data['chart']['points'][:3]], [(5000, 2), (0, 0), (4000, 1)])
+        self.assertEqual(data['baseline']['weekly_count'], 1.2)  # 3건 ÷ 17일 × 7
+        chart = self.preview(start='2026-10-01').data['chart']  # 78일 → 일주일씩 12개, 마지막은 하루
+        self.assertEqual((chart['unit'], len(chart['points'])), ('week', 12))
+        self.assertEqual((chart['points'][-1]['start'], chart['points'][-1]['end']), ('2026-12-17', '2026-12-17'))
+        self.assertEqual(sum(p['amount'] for p in chart['points']), 9000)
+        self.assertIsNone(self.preview(rule_type='max_count', rule_value=1).data['chart'])
+        self.assertIsNone(self.preview(quick={'daily_count': '1.0', 'unit_price': 5000}).data['chart'])
+
+    def test_substitute_defaults_for_screen(self):
+        self.assertEqual(self.several(self.cafe, self.bus).data['substitute_defaults'],
+                         [{'category': '카페·간식', 'label': '집에서 타 먹는 커피·간식', 'unit_cost': 500}])
+        self.assertEqual(self.preview(category=self.bus.id).data['substitute_defaults'], [])
+
+    def test_rough_boundaries(self):
+        from challenges.rules import rough
+        cases = {49: 0, 50: 100, 9949: 9900, 9950: 10000, 10000: 10000, 10499: 10000, 10500: 11000,
+                 999499: 999000, 999500: 1000000, 1000000: 1000000, 1004999: 1000000, 1005000: 1010000}
+        self.assertEqual({value: rough(value) for value in cases}, cases)
 
     def test_input_validation(self):
         self.assertEqual(self.preview(rule_type='max_count').status_code, 400)
@@ -446,6 +747,7 @@ class RulePreviewTests(APITestCase):
         bus = self.preview(category=self.bus.id).data['comparison']
         self.assertTrue(bus['available'])
         self.assertEqual((bus['my_monthly'], bus['average']), (30000, 300000))
+        self.assertEqual(bus['diff_rate'], -0.9)
 
 
 class RuleChallengeTests(APITestCase):
@@ -578,6 +880,18 @@ class RuleChallengeTests(APITestCase):
         # 다른 사람(기본값: 통신·구독)은 카페 규칙 챌린지에 그대로 참여·생성 가능
         self.client.force_authenticate(self.friend)
         self.assertEqual(self.make().status_code, 201)
+
+    def test_medical_is_never_a_saving_target(self):
+        """의료·병원(줄이지 않는 지출)은 고정비를 비워 둬도 규칙 계산·규칙 챌린지가 막힘 (12/22)"""
+        from ledger.models import Category
+        medical = Category.objects.create(code='medical', name='의료·병원')
+        self.owner.fixed_cost_codes = []
+        self.owner.save(update_fields=['fixed_cost_codes'])
+        res = self.client.post('/api/v1/challenges/rule-preview/', {
+            'category': medical.id, 'start': self.day(-6), 'end': self.day(0),
+            'quick': {'daily_count': '1.0', 'unit_price': 10000}}, format='json')
+        self.assertTrue(all(not r['available'] and '꼭 필요한 지출' in r['reason'] for r in res.data['ranges'].values()))
+        self.assertEqual(self.make(category=medical.id).status_code, 400)
 
     def test_create_requires_category_today_start_and_short_description(self):
         from challenges.models import Challenge
@@ -835,7 +1149,7 @@ class SoloLeavePrivateTests(APITestCase):
         titles = lambda user: [c['title'] for c in self.as_user(user).get('/api/v1/challenges/').data['results']]
         self.assertIn('혼자 커피', titles(self.owner))
         self.assertNotIn('혼자 커피', titles(self.friend))
-        self.assertEqual(self.as_user(self.friend).post(self.members_url(solo['id'])).status_code, 400)
+        self.assertEqual(self.as_user(self.friend).post(self.members_url(solo['id'])).status_code, 404)  # 남의 혼자 하기 챌린지는 보이지 않음
         # 혼자 하기도 같은 게시판 (12/19 회의): 공개 글로 저장되지만 혼자 하는 동안은 만든 사람만 봄
         posts_url = f"/api/v1/challenges/{solo['id']}/posts/"
         with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'}):
@@ -937,7 +1251,7 @@ class SoloLeavePrivateTests(APITestCase):
         self.assertEqual(self.client.delete(url).status_code, 404)
         self.assertEqual(self.client.post(f'{posts}999/likes/').status_code, 404)
 
-    def test_post_length_limit_is_shared(self):
+    def test_post_length_limit(self):
         from common.limits import MAX_POST_LENGTH
         posts = f'/api/v1/challenges/{self.team}/posts/'
         with mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': ''}):
@@ -945,11 +1259,6 @@ class SoloLeavePrivateTests(APITestCase):
             too_long = self.client.post(posts, {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)}, format='json')
             blank = self.client.post(posts, {'title': 't', 'content': '   '}, format='json')
         self.assertEqual((ok.status_code, too_long.status_code, blank.status_code), (201, 400, 400))
-        self.assertEqual(self.client.post('/api/v1/posts/', {'title': 't', 'content': 'a' * MAX_POST_LENGTH},
-                                          format='json').status_code, 201)
-        self.assertEqual(self.client.post('/api/v1/posts/',
-                                          {'title': 't', 'content': 'a' * (MAX_POST_LENGTH + 1)},
-                                          format='json').status_code, 400)
 
 
 class MbtiRecommendTests(APITestCase):
@@ -972,7 +1281,7 @@ class MbtiRecommendTests(APITestCase):
         today = timezone.localdate()
         Expense.objects.create(user=self.user, category=self.cats['transport'], title='버스', amount=9000, spent_on=today)
         Expense.objects.create(user=self.user, category=self.cats['cafe'], title='커피', amount=5000, spent_on=today)
-        self.type = SpendingType.objects.create(code='PEX', name='코스 짜는 고양이')
+        self.type = SpendingType.objects.create(code='PEX', name='특별한 하루 예약하는 고양이')
         self.client.force_authenticate(self.user)
 
     def rows(self):
@@ -991,5 +1300,116 @@ class MbtiRecommendTests(APITestCase):
         rows = self.rows()
         # 카페: 가계부 + PEX 둘 다 → 맨 앞, 그다음 가계부(교통)·MBTI(외식) 번갈아
         self.assertEqual([t for t, _ in rows], ['cafe', 'transport', 'eating_out'])
-        self.assertIn("'코스 짜는 고양이' 유형에 맞는", rows[0][1])
-        self.assertEqual(rows[2][1], "'코스 짜는 고양이' 유형에 추천하는 외식 챌린지예요.")
+        self.assertIn("'특별한 하루 예약하는 고양이' 유형에 맞는", rows[0][1])
+        self.assertEqual(rows[2][1], "'특별한 하루 예약하는 고양이' 유형에 추천하는 외식 챌린지예요.")
+
+
+class PostImageTests(APITestCase):
+    """게시글 사진 (12/22): 글 하나에 10장까지, 긴 쪽 1280px JPEG로 다시 저장(EXIF 제거), 수정으로 더하기·지우기"""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=self.media)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.owner = User.objects.create_user('owner', password='x', nickname='방장')
+        self.other = User.objects.create_user('other', password='x', nickname='남')
+        self.client.force_authenticate(self.owner)
+        self.cid = self.client.post('/api/v1/challenges/', challenge_body(), format='json').data['id']
+        self.url = f'/api/v1/challenges/{self.cid}/posts/'
+        self.ai = mock.patch('challenges.services.call_ai', return_value={'related': True, 'reason': '인증'})
+        self.call_ai = self.ai.start()
+        self.addCleanup(self.ai.stop)
+
+    def image(self, size=(600, 300), fmt='JPEG', name='a.jpg', exif=False):
+        import io
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+        buf = io.BytesIO()
+        extra = {}
+        if exif:
+            data = Image.Exif()
+            data[0x010F] = '촬영 기기'  # Make
+            data[0x8825] = {1: 'N', 2: (37.0, 33.0, 0.0)}  # GPS (위도)
+            extra['exif'] = data
+        Image.new('RGB', size, (30, 120, 200)).save(buf, fmt, **extra)
+        return SimpleUploadedFile(name, buf.getvalue())
+
+    def stored(self):
+        import os
+        folder = os.path.join(self.media, 'challenge_posts')
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    def create(self, images, **extra):
+        body = {'title': '3일차 인증', 'content': '텀블러로 아꼈어요', 'images': images, **extra}
+        return self.client.post(self.url, body, format='multipart')
+
+    def test_create_with_photos_resizes_and_drops_exif(self):
+        import os
+
+        from PIL import Image
+        res = self.create([self.image((3000, 1000), exif=True), self.image(fmt='PNG', name='b.png')])
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(len(res.data['images']), 2)
+        self.assertTrue(res.data['images'][0]['url'].startswith('http://testserver/media/challenge_posts/'))
+        first = Image.open(os.path.join(self.media, 'challenge_posts', res.data['images'][0]['url'].rsplit('/', 1)[1]))
+        self.assertEqual((first.format, first.size), ('JPEG', (1280, 427)))   # 긴 쪽 1280px
+        self.assertEqual(len(first.getexif()), 0)                               # 촬영 기기·위치 정보 없음
+        self.assertEqual(len(self.stored()), 2)
+        # 목록·상세에도 사진이 순서대로
+        listed = self.client.get(self.url).data['results'][0]['images']
+        self.assertEqual([i['id'] for i in listed], [i['id'] for i in res.data['images']])
+
+    def test_too_many_or_broken_photos_save_nothing_and_skip_ai(self):
+        from challenges.models import ChallengePost
+        res = self.create([self.image() for _ in range(11)])
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('10장까지', str(res.data['images']))
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        res = self.create([self.image(), SimpleUploadedFile('x.jpg', b'not an image')])
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('2번째 사진', str(res.data['images']))
+        self.assertFalse(ChallengePost.objects.exists())
+        self.assertEqual(self.stored(), [])
+        self.call_ai.assert_not_called()   # 사진 문제는 AI 를 부르기 전에 막음
+        self.assertEqual(self.create([self.image() for _ in range(10)]).status_code, 201)
+
+    def test_private_memo_and_text_only_posts_still_work(self):
+        res = self.create([self.image()], is_private='true')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertTrue(res.data['is_private'])
+        self.assertEqual(len(res.data['images']), 1)
+        res = self.client.post(self.url, {'title': '글만', 'content': '사진 없음'}, format='json')
+        self.assertEqual((res.status_code, res.data['images']), (201, []))
+
+    def test_update_adds_and_removes_photos(self):
+        post = self.create([self.image(), self.image(), self.image()]).data
+        detail = f"{self.url}{post['id']}/"
+        first, second, third = (i['id'] for i in post['images'])
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.patch(detail, {'remove_images': [second], 'images': [self.image()]}, format='multipart')
+        self.assertEqual(res.status_code, 200, res.data)
+        ids = [i['id'] for i in res.data['images']]
+        self.assertEqual(ids[:2], [first, third])   # 남은 사진 순서 그대로, 새 사진은 뒤에
+        self.assertEqual(len(ids), 3)
+        self.assertEqual(len(self.stored()), 3)     # 지운 사진 파일도 지움
+        self.call_ai.assert_called_once()           # 사진만 바꾸면 AI 를 다시 부르지 않음 (글 쓸 때 1번)
+        # 10장을 넘기거나, 다른 글의 사진을 지우려 하면 400
+        res = self.client.patch(detail, {'images': [self.image() for _ in range(8)]}, format='multipart')
+        self.assertEqual(res.status_code, 400)
+        other_post = self.create([self.image()]).data
+        res = self.client.patch(detail, {'remove_images': [other_post['images'][0]['id']]}, format='multipart')
+        self.assertEqual(res.status_code, 400)
+        # 글을 쓴 사람만 고칠 수 있음
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.patch(detail, {'images': [self.image()]}, format='multipart').status_code, 403)
+
+    def test_deleting_post_deletes_files(self):
+        post = self.create([self.image(), self.image()]).data
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(f"{self.url}{post['id']}/").status_code, 204)
+        self.assertEqual(self.stored(), [])

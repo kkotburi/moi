@@ -2,11 +2,12 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { changePassword, checkAvailability, checkPassword as verifyPassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
+import { checkAvailability, checkPassword as verifyPassword, deleteAvatar, uploadAvatar } from '@/api/accounts'
 import { errorMessage } from '@/utils/error'
 import { nextPath } from '@/utils/nextPath'
 import PageHeader from '@/components/PageHeader.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import { askConfirm, showAlert } from '@/utils/dialog'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -150,7 +151,7 @@ function savePassword() {
   message.value.password = ''
   if (!valid(PASSWORD_FIELDS)) return
   return send('password', async () => {
-    await changePassword(passwords)
+    await auth.changePassword(passwords)
     Object.assign(passwords, { old_password: '', new_password1: '', new_password2: '' })
     for (const key of PASSWORD_FIELDS) delete touched[key]
     return goProfile('password', '비밀번호를 바꿨어요.')
@@ -177,11 +178,11 @@ async function onWithdraw() {
     '내가 만든 챌린지는 가장 먼저 들어온 멤버에게 방장이 넘어가요. (멤버가 없으면 삭제)',
     '탈퇴할까요?',
   ].join('\n')
-  if (!withdrawReady.value || busy.value || !confirm(notice)) return
+  if (!withdrawReady.value || busy.value || !(await askConfirm(notice, { title: '회원 탈퇴', okText: '탈퇴', danger: true }))) return
   await send('withdraw', async () => {
     await auth.withdraw(withdrawPassword.value)
-    alert('탈퇴했어요. 그동안 이용해 주셔서 감사합니다.')
     router.push('/')
+    showAlert('탈퇴했어요. 그동안 이용해 주셔서 감사합니다.')
   })
 }
 </script>
@@ -189,7 +190,7 @@ async function onWithdraw() {
 <template>
   <div class="row justify-content-center">
     <div class="col-md-7">
-      <PageHeader title="설정" icon="bi-gear" subtitle="프로필, 비밀번호, 회원 탈퇴를 관리해요" />
+      <PageHeader title="설정" subtitle="프로필, 비밀번호, 회원 탈퇴를 관리해요" />
 
       <div class="card mb-4"><div class="card-body">
         <h6 class="fw-bold mb-3">프로필 사진</h6>
@@ -225,12 +226,12 @@ async function onWithdraw() {
             <div id="set-email-error" class="invalid-feedback" data-test="email-error">{{ fieldError('email') }}</div>
           </div>
           <div class="mb-3">
-            <label class="form-label">소개</label>
-            <textarea v-model="profile.bio" class="form-control" rows="2" maxlength="200"></textarea>
+            <label class="form-label" for="set-bio">소개</label>
+            <textarea id="set-bio" v-model="profile.bio" class="form-control" rows="2" maxlength="200"></textarea>
           </div>
           <div class="mb-3">
-            <label class="form-label">가구원 수 (또래 소비 비교에 사용)</label>
-            <select v-model.number="profile.household_size" class="form-select">
+            <label class="form-label" for="set-household">가구원 수 (같은 인원 가구와 비교할 때 사용)</label>
+            <select id="set-household" v-model.number="profile.household_size" class="form-select">
               <option :value="1">1인</option><option :value="2">2인</option><option :value="3">3인 이상</option>
             </select>
           </div>

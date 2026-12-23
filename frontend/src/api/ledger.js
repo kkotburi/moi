@@ -1,7 +1,7 @@
 import client from './client'
 
 export const fetchCategories = () => client.get('/categories/')
-// params: { start, end, category, page }
+// params: { start, end, category, page, page_size }
 export const fetchExpenses = (params) => client.get('/expenses/', { params })
 export const createExpense = (data) => client.post('/expenses/', data)
 export const updateExpense = (id, data) => client.patch(`/expenses/${id}/`, data)

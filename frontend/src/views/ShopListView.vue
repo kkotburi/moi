@@ -1,10 +1,10 @@
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { fetchShopFilters, fetchShops } from '@/api/prices'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DataSource from '@/components/DataSource.vue'
-import { won } from '@/utils/format'
+import { count, won } from '@/utils/format'
 import PageHeader from '@/components/PageHeader.vue'
 import LoadState from '@/components/LoadState.vue'
 import { useLoader } from '@/composables/useLoader'
@@ -46,6 +46,13 @@ async function load() {
   if (res) data.value = res.data
 }
 
+// 지금 고른 조건을 들고 같은 메뉴끼리 비교하는 화면으로 (전국·전체 업종은 거기서 고름)
+const nearbyLink = computed(() => {
+  const { sido, sigungu, business_type } = filters
+  const picked = Object.entries({ sido, sigungu, business_type }).filter(([, value]) => value)
+  return { name: 'nearby', query: { tab: 'shop', ...Object.fromEntries(picked) } }
+})
+
 function search() {
   filters.q = keyword.value.trim()
   filters.page = 1
@@ -62,7 +69,9 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
 </script>
 
 <template>
-  <PageHeader title="착한가격" icon="bi-shop" subtitle="정부와 지자체가 지정한 저렴한 가게예요. 가격은 대표 메뉴(1번 메뉴) 기준으로 걸러요." />
+  <PageHeader title="착한가격 가게" subtitle="정부와 지자체가 지정한 저렴한 가게예요.">
+    <RouterLink :to="nearbyLink" class="btn btn-sm btn-outline-secondary" data-test="nearby"><i class="bi bi-geo-alt me-1"></i>같은 메뉴 가격 비교</RouterLink>
+  </PageHeader>
 
   <div class="card mb-3"><div class="card-body">
     <div class="d-flex flex-wrap gap-2">
@@ -79,7 +88,8 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
         <option v-for="t in options.business_type" :key="t" :value="t">{{ t }}</option>
       </select>
       <div class="input-group input-group-sm w-auto">
-        <input v-model.number="filters.max_price" type="number" min="0" step="1000" class="form-control" placeholder="최대 가격" style="width: 110px" />
+        <span class="input-group-text">대표 메뉴 가격</span>
+        <input v-model.number="filters.max_price" type="number" min="0" step="1000" class="form-control" placeholder="예: 8000" aria-label="대표 메뉴 가격의 최대 금액" style="width: 100px" />
         <span class="input-group-text">원 이하</span>
       </div>
       <form class="d-flex gap-2" @submit.prevent="search">
@@ -89,7 +99,7 @@ watch(() => JSON.stringify(filters), load, { immediate: true })
     </div>
   </div></div>
 
-  <p class="small text-secondary">{{ data.count }}곳</p>
+  <p class="small text-secondary">{{ count(data.count) }}곳</p>
   <LoadState :loading="loading" :error="error" @retry="load">
     <div v-if="data.results.length" class="row g-3">
       <div v-for="shop in data.results" :key="shop.id" class="col-md-6">

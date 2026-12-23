@@ -37,7 +37,7 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
 </script>
 
 <template>
-  <PageHeader title="생필품 가격" icon="bi-basket" subtitle="대형마트·슈퍼·편의점·백화점에서 조사한 실제 판매 가격이에요. 상품을 누르면 매장 종류별 가격과 더 싼 상품을 볼 수 있어요." />
+  <PageHeader title="생필품 시세" subtitle="대형마트·슈퍼·편의점·백화점에서 조사한 실제 판매 가격이에요. 상품을 누르면 매장 종류별 가격과 더 싼 상품을 볼 수 있어요." />
 
   <div class="d-flex flex-wrap gap-2 mb-3">
     <form class="d-flex gap-2" @submit.prevent="search">
@@ -51,21 +51,39 @@ watch(() => ({ ...filters }), load, { immediate: true, deep: true })
   </div>
 
   <LoadState :loading="loading" :error="error" @retry="load">
-    <div v-if="data.results.length" class="list-group">
-      <RouterLink v-for="p in data.results" :key="p.id" :to="{ name: 'product', params: { id: p.id } }"
-                  class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
-        <div>
-          <div class="fw-semibold">{{ p.name }}</div>
-          <div class="small text-secondary">{{ p.kind_name }}<template v-if="p.volume"> · {{ p.volume }}{{ p.unit_display }}</template></div>
-        </div>
-        <div v-if="p.latest" class="text-end">
-          <div class="fw-bold">{{ won(p.latest.price) }}</div>
-          <div class="small text-secondary" title="그날 조사한 매장 종류별 중간 가격 중 가장 낮은 값">가장 싼 매장 기준 · {{ p.latest.surveyed_on }} 조사</div>
-        </div>
-      </RouterLink>
-    </div>
-    <EmptyState v-else icon="bi-basket" message="상품 데이터가 아직 없어요." />
+    <template v-if="data.results.length">
+      <p class="small text-secondary mb-3">가격은 조사한 날 가장 싼 매장 종류의 보통 가격이에요.</p>
+      <div class="products">
+        <RouterLink v-for="p in data.results" :key="p.id" :to="{ name: 'product', params: { id: p.id } }" class="product" data-test="product">
+          <span class="small fw-semibold text-secondary">{{ p.kind_name }}</span>
+          <span class="name">{{ p.name }}</span>
+          <span v-if="p.volume" class="small text-secondary">{{ p.volume }}{{ p.unit_display }}</span>
+          <span class="bottom">
+            <template v-if="p.latest">
+              <strong class="price">{{ won(p.latest.price) }}</strong>
+              <span class="small text-secondary">{{ p.latest.surveyed_on }} 조사</span>
+            </template>
+            <span v-else class="small text-secondary">아직 조사한 가격이 없어요</span>
+          </span>
+        </RouterLink>
+      </div>
+    </template>
+    <EmptyState v-else icon="bi-basket"
+                :message="filters.search || filters.kind ? '조건에 맞는 상품이 없어요. 다른 이름이나 품목으로 찾아보세요.' : '상품 데이터가 아직 없어요.'" />
     <Pagination :page="filters.page" :has-next="!!data.next" :has-prev="!!data.previous" @change="(p) => (filters.page = p)" />
   </LoadState>
   <DataSource :sources="['한국소비자원 참가격']" />
 </template>
+
+<style scoped>
+.products { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 1.75rem 1.5rem; margin-bottom: 1.5rem; }
+.product {
+  display: flex; flex-direction: column; gap: 2px; padding: 1rem 0.25rem 0.25rem;
+  border-top: 1px solid var(--moi-border-strong); color: var(--moi-text); text-decoration: none;
+}
+.product:hover { border-color: var(--moi-primary); }
+.product:hover .name { text-decoration: underline; }
+.name { font-size: 1rem; font-weight: 600; color: var(--moi-navy); }
+.bottom { display: flex; flex-direction: column; margin-top: auto; padding-top: 0.75rem; }
+.price { font-size: 1.5rem; font-weight: 600; line-height: 1.3; color: var(--moi-navy); font-variant-numeric: tabular-nums; }
+</style>

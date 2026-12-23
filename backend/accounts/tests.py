@@ -37,7 +37,7 @@ class AuthFlowTests(APITestCase):
 
 
 class FixedCostSettingTests(APITestCase):
-    """가계부 고정비 카테고리를 사용자가 고름 (12/20 결정). 고르기 전에는 통신·구독"""
+    """가계부 고정비 카테고리를 사용자가 고름 (12/20 결정). 고르기 전에는 주거·공과금·통신·보험·구독·교육 (12/23)"""
     URL = '/api/v1/accounts/user/'
 
     def setUp(self):
@@ -48,14 +48,14 @@ class FixedCostSettingTests(APITestCase):
         self.client.force_authenticate(self.user)
 
     def test_default_then_choose_and_reset(self):
-        self.assertEqual(self.client.get(self.URL).data['fixed_cost_codes'], ['subscription', 'telecom'])
+        self.assertEqual(self.client.get(self.URL).data['fixed_cost_codes'], ['education', 'housing', 'subscription', 'telecom'])
         res = self.client.patch(self.URL, {'fixed_cost_codes': ['transport', 'telecom', 'transport']}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual(res.data['fixed_cost_codes'], ['telecom', 'transport'])
         res = self.client.patch(self.URL, {'fixed_cost_codes': []}, format='json')
         self.assertEqual(res.data['fixed_cost_codes'], [])  # 고정비 없음
         res = self.client.patch(self.URL, {'fixed_cost_codes': None}, format='json')
-        self.assertEqual(res.data['fixed_cost_codes'], ['subscription', 'telecom'])  # 기본값으로
+        self.assertEqual(res.data['fixed_cost_codes'], ['education', 'housing', 'subscription', 'telecom'])  # 기본값으로
 
     def test_rejects_unknown_codes(self):
         for bad in (['nope'], 'telecom', [1]):
@@ -133,6 +133,22 @@ class AvailabilityTests(APITestCase):
         self.assertNotIn('nickname', self.client.get(self.URL, {'username': 'x1'}).data)
         self.assertEqual(self.client.get(self.URL).status_code, 400)
 
+    def test_username_rejects_hangul(self):
+        """중복 확인과 가입 모두 한글 아이디를 받지 않음. 이미 있는 한글 아이디는 그대로 로그인됨"""
+        message = '아이디는 영문, 숫자와 @ . + - _ 만 쓸 수 있어요.'
+        for name in ('한글아이디', 'moi한글', 'ㅁㅁ', 'ａｂｃ'):
+            body = {'username': name, 'nickname': '새닉', 'email': '', 'password1': 'moi-test-pass-1',
+                    'password2': 'moi-test-pass-1'}
+            self.assertEqual(self.client.get(self.URL, {'username': name}).data['username'],
+                             {'available': False, 'message': message})
+            res = self.client.post('/api/v1/accounts/signup/', body)
+            self.assertEqual((res.status_code, res.data['username']), (400, [message]))
+        self.assertFalse(User.objects.filter(nickname='새닉').exists())
+        self.assertTrue(self.client.get(self.URL, {'username': 'Gumi0201'}).data['username']['available'])
+        User.objects.create_user('예전아이디', password='moi-test-pass-1', nickname='예전')
+        res = self.client.post('/api/v1/accounts/login/', {'username': '예전아이디', 'password': 'moi-test-pass-1'})
+        self.assertEqual(res.status_code, 200)
+
     def test_throttled_by_ip(self):
         from unittest import mock
 
@@ -178,6 +194,25 @@ class AuthHardeningTests(APITestCase):
         self.assertEqual(self.client.post(url, new).status_code, 200)
         user.refresh_from_db()
         self.assertTrue(user.check_password('new-pass-5678'))
+
+    def test_password_change_logs_out_other_devices(self):
+        def me(key):
+            return self.client.get('/api/v1/accounts/user/', HTTP_AUTHORIZATION=f'Token {key}').status_code
+
+        old = self.client.post('/api/v1/accounts/login/', {'username': 'locked', 'password': 'right-pass-123'}).data['key']
+        url = '/api/v1/accounts/password/change/'
+        body = {'old_password': 'wrong', 'new_password1': 'new-pass-5678', 'new_password2': 'new-pass-5678'}
+        self.assertEqual(self.client.post(url, body, HTTP_AUTHORIZATION=f'Token {old}').status_code, 400)
+        self.assertEqual(me(old), 200)  # 바꾸지 못했으면 로그인은 그대로
+        res = self.client.post(url, {**body, 'old_password': 'right-pass-123'}, HTTP_AUTHORIZATION=f'Token {old}')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual((me(old), me(res.data['key'])), (401, 200))  # 다른 기기는 로그아웃, 바꾼 기기는 이어서 씀
+
+    def test_password_change_attempts_limited(self):
+        self.client.force_authenticate(User.objects.get(username='locked'))
+        body = {'old_password': 'wrong', 'new_password1': 'new-pass-5678', 'new_password2': 'new-pass-5678'}
+        codes = [self.client.post('/api/v1/accounts/password/change/', body).status_code for _ in range(6)]
+        self.assertEqual(codes, [400] * 5 + [429])
 
     def test_password_check_before_withdraw(self):
         from django.core.cache import cache
