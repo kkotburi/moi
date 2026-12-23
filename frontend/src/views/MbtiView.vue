@@ -171,7 +171,7 @@ loadExtras()
   <ul class="list-group">
     <li v-for="r in results.results" :key="r.id" class="list-group-item d-flex justify-content-between align-items-center gap-2">
       <span class="d-flex align-items-center gap-2">
-        <TypeCharacter :code="r.spending_type.code" :name="r.spending_type.name" :size="36" />
+        <TypeCharacter :code="r.spending_type.code" :name="r.spending_type.name" :size="48" />
         <span><strong>{{ r.spending_type.name }}</strong> <span class="small text-secondary">{{ r.spending_type.code }}</span>
           <span class="badge text-bg-light ms-1">{{ r.source_display }}</span>
           <span v-if="r.period_start" class="small text-secondary"> {{ r.period_start }} ~ {{ r.period_end }}</span>

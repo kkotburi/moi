@@ -139,7 +139,7 @@ git switch -c feat/simulation-goal-preview origin/develop
 | `fix/accounts-password-token` | `origin/develop` | 비밀번호를 바꾸면 예전 로그인 토큰을 지워 다른 기기를 로그아웃시키고 바꾼 기기는 새 토큰으로 이어 쓰기, 비밀번호 변경 시도 횟수 제한 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Faccounts-password-token) |
 | `refactor/frontend-design-polish` | `origin/develop` | 화면 디자인 교체: 대표색 PANTONE 14-4812 Aqua Splash(#85ced1), 사진 첫 화면과 새 홈 구성, 큰 제목·검은 윗줄 구역, 가운데 메뉴, 지출 기록 바로가기, 막대·배지 색 정리 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-design-polish) |
 | `style/frontend-ui-feedback` | `origin/develop` | 화면 의견 반영: 입력 검사 알림 빨간 테두리, 기록 입력 칸을 달성 현황 카드로 이동, 게시판 거르기를 글 목록 위로, 노란 하트, 기본 프로필 실루엣, 생필품 시세 카드 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Astyle%2Ffrontend-ui-feedback) |
-| `refactor/frontend-mbti-characters` | `origin/develop` | 소비 MBTI 캐릭터 8종을 은은한 입체감의 같은 그림체로 다시 그리기 (유형·코드는 그대로) | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-mbti-characters) |
+| `refactor/frontend-mbti-characters` | `origin/develop` | 소비 MBTI 캐릭터 8종을 은은한 입체감의 같은 그림체로 다시 그리기 (유형·코드는 그대로), 후속으로 8유형 이름·요약과 금화 그림 교체 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Arefactor%2Ffrontend-mbti-characters) |
 | `fix/frontend-load-errors` | `origin/develop` | 챌린지·게시글·프로필·상품 화면에서 불러오기 실패 이유(없음, 서버 오류, 연결 끊김, 로그인 끝남)를 구분해 알리고 다시 시도 버튼 추가 | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Ffrontend-load-errors) |
 | `fix/challenges-calendar-text` | `origin/develop` | 성공 캘린더 안내 문구의 조사 수정("그 주이" → "그 주가") | [PR](https://github.com/kkotburi/moi/pulls?q=is%3Apr+head%3Afix%2Fchallenges-calendar-text) |
 
@@ -222,7 +222,7 @@ http://localhost:5173 접속. `/api` 요청은 Vite proxy가 Django(8000)로 넘
 
 - **소비 MBTI 간이 검사**: 축(`SurveyAxis`, 예: 계획 P ↔ 즉흥 I)마다 문항이 있고, 1~4로 답하면 축별로 점수가 높은 글자를 이어 붙여 유형 코드를 만듭니다. 축 개수·글자·문항 수는 데이터로 정하므로 코드를 고치지 않아도 됩니다. (`surveys/services.py`의 `score_answers`)
   - 지금은 **3축(계획 P↔즉흥 I, 가성비 V↔가심비 E, 경험 X↔소유 O) × 5문항 = 15문항, 8유형**입니다. (12/18에 혼자↔함께 축을 빼서 16유형 → 8유형, 12/19 회의에서 18문항 → 15문항. 기존 DB는 `migrate`가 `surveys/0002`·`0003`으로 바꿔 줍니다.)
-  - 유형마다 캐릭터 그림이 `frontend/public/characters/코드.svg`에 있습니다. 유형 설명(`description`)은 `강점: … / …`, `주의할 점: …`, `추천 챌린지: …` 세 줄 형식이어야 결과 화면에 칸으로 나뉘어 보입니다.
+  - 유형마다 캐릭터 그림이 `frontend/public/characters/코드.webp`에 있습니다. 유형 설명(`description`)은 `강점: … / …`, `주의할 점: …`, `추천 챌린지: …` 세 줄 형식이어야 결과 화면에 칸으로 나뉘어 보입니다.
   - 축마다 문항이 **5개(홀수)** 라 양쪽 점수가 같은 50%가 나오지 않습니다. 왼쪽·오른쪽 글자 문항은 축마다 2:3 또는 3:2로 엇갈려 두어 '다 그렇다'로 답하는 버릇이 한쪽으로 크게 쏠리지 않게 했고, 문항은 축을 돌아가며 섞어 배치했습니다.
   - 문항을 고치면 `python manage.py test surveys`가 축마다 5문항·2:3 배분인지, 동점이 없는지, 모든 유형이 나올 수 있는지 확인합니다.
 - **AI 소비 MBTI**: 기간 요약(카테고리별 금액·비율, 계획·충동 금액)만 AI에 보냅니다. 메모·아이디는 보내지 않습니다. AI가 등록된 유형 코드 중 하나를 골라야 저장됩니다.

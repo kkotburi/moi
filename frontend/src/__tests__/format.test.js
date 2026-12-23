@@ -68,7 +68,7 @@ describe('parseTypeDescription', () => {
   })
 
   it('그림이 있는 유형만 주소를 준다', () => {
-    expect(characterUrl('PVX')).toMatch(/characters\/PVX\.svg$/)
+    expect(characterUrl('PVX')).toMatch(/characters\/PVX\.webp$/)
     expect(characterUrl('PVXS')).toBe('')
   })
 })

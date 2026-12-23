@@ -132,7 +132,7 @@ watch(challengePage, loadChallenges)
         <p class="text-secondary small mb-2">@{{ profile.username }}</p>
         <p class="mb-2">{{ profile.bio }}</p>
         <span v-if="profile.spending_type" class="badge badge-primary-soft d-inline-flex align-items-center gap-1">
-          <TypeCharacter :code="profile.spending_type.code" :name="profile.spending_type.name" :size="22" />
+          <TypeCharacter :code="profile.spending_type.code" :name="profile.spending_type.name" :size="28" />
           {{ profile.spending_type.name }} · {{ profile.spending_type.code }}
         </span>
       </div>
