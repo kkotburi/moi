@@ -54,6 +54,12 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // 비밀번호를 바꾸면 서버가 예전 토큰을 지우고(다른 기기는 로그아웃) 새 토큰을 줌 → 이 탭은 이어서 씀
+  async function changePassword(form) {
+    const { data } = await api.changePassword(form)
+    setToken(data.key)
+  }
+
   async function withdraw(password) {
     await api.withdraw(password)
     setToken(null)
@@ -65,5 +71,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = data
   }
 
-  return { token, user, isLoggedIn, clear, loadMe, login, signup, logout, withdraw, updateProfile }
+  return { token, user, isLoggedIn, clear, loadMe, login, signup, logout, changePassword, withdraw, updateProfile }
 })

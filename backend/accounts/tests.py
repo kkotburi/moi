@@ -195,6 +195,25 @@ class AuthHardeningTests(APITestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password('new-pass-5678'))
 
+    def test_password_change_logs_out_other_devices(self):
+        def me(key):
+            return self.client.get('/api/v1/accounts/user/', HTTP_AUTHORIZATION=f'Token {key}').status_code
+
+        old = self.client.post('/api/v1/accounts/login/', {'username': 'locked', 'password': 'right-pass-123'}).data['key']
+        url = '/api/v1/accounts/password/change/'
+        body = {'old_password': 'wrong', 'new_password1': 'new-pass-5678', 'new_password2': 'new-pass-5678'}
+        self.assertEqual(self.client.post(url, body, HTTP_AUTHORIZATION=f'Token {old}').status_code, 400)
+        self.assertEqual(me(old), 200)  # 바꾸지 못했으면 로그인은 그대로
+        res = self.client.post(url, {**body, 'old_password': 'right-pass-123'}, HTTP_AUTHORIZATION=f'Token {old}')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual((me(old), me(res.data['key'])), (401, 200))  # 다른 기기는 로그아웃, 바꾼 기기는 이어서 씀
+
+    def test_password_change_attempts_limited(self):
+        self.client.force_authenticate(User.objects.get(username='locked'))
+        body = {'old_password': 'wrong', 'new_password1': 'new-pass-5678', 'new_password2': 'new-pass-5678'}
+        codes = [self.client.post('/api/v1/accounts/password/change/', body).status_code for _ in range(6)]
+        self.assertEqual(codes, [400] * 5 + [429])
+
     def test_password_check_before_withdraw(self):
         from django.core.cache import cache
         url = '/api/v1/accounts/password/check/'

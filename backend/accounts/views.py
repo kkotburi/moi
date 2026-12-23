@@ -5,14 +5,17 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from dj_rest_auth.views import LoginView
+from rest_framework.authtoken.models import Token
+from dj_rest_auth.views import LoginView, PasswordChangeView
 
 from allauth.account.adapter import get_adapter
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 
 from common.throttles import AvailabilityThrottle, LoginIPThrottle, LoginThrottle, PasswordCheckThrottle
 
 from .serializers import ProfileSerializer, UserBriefSerializer
+from .tokens import create_token
 
 User = get_user_model()
 
@@ -35,6 +38,21 @@ class PasswordCheckView(APIView):
 
     def post(self, request):
         return _wrong_password(request) or Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RenewingPasswordChangeView(PasswordChangeView):
+    """비밀번호 변경: 예전 토큰을 지워 다른 기기를 모두 로그아웃시키고, 바꾼 기기가 이어서 쓸 새 토큰(key)을 돌려줌.
+
+    현재 비밀번호를 계속 바꿔 넣지 못하게 비밀번호 확인·탈퇴와 시도 횟수를 함께 셉니다.
+    """
+    throttle_classes = [PasswordCheckThrottle]
+
+    def post(self, request, *args, **kwargs):
+        with transaction.atomic():  # 비밀번호만 바뀌고 예전 토큰이 남는 일이 없게
+            response = super().post(request, *args, **kwargs)
+            Token.objects.filter(user=request.user).delete()
+            response.data['key'] = create_token(Token, request.user, None).key
+        return response
 
 
 class WithdrawView(APIView):
