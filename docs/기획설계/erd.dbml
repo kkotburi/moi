@@ -1,0 +1,238 @@
+// 모이 ERD — dbdiagram.io 에 붙여넣기 (tools/build_docs.py 생성)
+
+Table User {
+  id bigint [pk]
+  username varchar [unique, note: 'UNIQUE']
+  email varchar
+  password varchar [note: 'hash']
+  nickname varchar [unique, note: 'UNIQUE']
+  profile_image varchar [note: 'NULL']
+  household_type varchar [note: 'choices 1인/2인/3인+']
+  region varchar [note: '시도']
+  monthly_budget int [note: 'default 0']
+  spending_type_id bigint [ref: > SpendingType.id, null]
+}
+
+Table SpendingType {
+  id bigint [pk]
+  code varchar [unique, note: 'UNIQUE 예: PVXS']
+  name varchar
+  description text
+  strength text
+  caution text
+}
+
+Table SurveyQuestion {
+  id bigint [pk]
+  axis varchar [note: 'PI/VE/XO/ST']
+  content varchar
+  positive_letter varchar [note: '5점일수록 가까운 쪽']
+  order smallint
+}
+
+Table SurveyResult {
+  id bigint [pk]
+  user_id bigint [ref: > User.id]
+  spending_type_id bigint [ref: > SpendingType.id]
+  axis_scores json [note: '{PI: 3, ...}']
+  created_at datetime [note: 'auto_now_add']
+}
+
+Table Category {
+  id bigint [pk]
+  code varchar [unique, note: 'UNIQUE']
+  name varchar [note: '식비·외식배달·카페간식 …']
+  kosis_item varchar [note: '벤치마크 매핑']
+  color varchar [note: '차트 색']
+}
+
+Table Expense {
+  id bigint [pk]
+  user_id bigint [ref: > User.id]
+  category_id bigint [ref: > Category.id]
+  product_id bigint [ref: > Product.id, null]
+  title varchar
+  amount int
+  spent_at date [note: 'INDEX(user, spent_at)']
+  payment_method varchar [note: 'choices']
+  is_planned boolean [note: '계획/충동']
+  satisfaction smallint [note: '1~5, NULL']
+  memo text [note: 'blank']
+  created_at datetime
+  updated_at datetime
+}
+
+Table Budget {
+  id bigint [pk]
+  user_id bigint [ref: > User.id]
+  category_id bigint [ref: > Category.id]
+  month date [note: '매월 1일']
+  amount int
+}
+
+Table Product {
+  id bigint [pk]
+  good_id varchar [unique, note: 'UNIQUE 참가격 ID']
+  name varchar
+  category_id bigint [ref: > Category.id]
+  sub_class varchar [note: '참가격 소분류']
+  maker varchar [note: 'blank']
+  total_quantity float [note: 'NULL']
+  unit varchar [note: 'g/ml/개']
+}
+
+Table Store {
+  id bigint [pk]
+  entp_id varchar [unique, note: 'UNIQUE']
+  name varchar
+  store_type varchar [note: '대형마트/SSM/편의점/전통시장/백화점']
+  sido varchar
+}
+
+Table PriceRecord {
+  id bigint [pk]
+  product_id bigint [ref: > Product.id]
+  store_id bigint [ref: > Store.id]
+  price int
+  is_sale boolean
+  inspected_at date [note: 'INDEX(product, inspected_at)']
+}
+
+Table GoodPriceShop {
+  id bigint [pk]
+  name varchar
+  sido varchar [note: 'INDEX']
+  sigungu varchar [note: 'INDEX']
+  business_type varchar [note: '한식·중식·미용 …']
+  address varchar
+  base_date date [note: '데이터 기준일']
+}
+
+Table ShopMenu {
+  id bigint [pk]
+  shop_id bigint [ref: > GoodPriceShop.id]
+  name varchar
+  price int
+}
+
+Table HouseholdBenchmark {
+  id bigint [pk]
+  year smallint
+  household_type varchar
+  category_id bigint [ref: > Category.id]
+  monthly_amount int [note: '원']
+  source varchar [note: 'KOSIS 표 ID']
+}
+
+Table Simulation {
+  id bigint [pk]
+  user_id bigint [ref: > User.id]
+  title varchar
+  before_total int
+  after_total int
+  saving int
+  created_at datetime
+}
+
+Table SimulationItem {
+  id bigint [pk]
+  simulation_id bigint [ref: > Simulation.id]
+  category_id bigint [ref: > Category.id]
+  habit varchar
+  before_price int [note: '단가·월 횟수']
+  before_count int [note: '단가·월 횟수']
+  after_price int
+  after_count int
+  ref_product_id bigint [ref: > Product.id, null]
+  ref_menu_id bigint [ref: > ShopMenu.id, null]
+}
+
+Table AIReport {
+  id bigint [pk]
+  user_id bigint [ref: > User.id]
+  report_type varchar [note: 'monthly/simulation/challenge']
+  target_key varchar [note: '예: 2026-12']
+  input_snapshot json [note: 'AI 입력 통계']
+  content json [note: 'AI 출력']
+  model_name varchar
+  created_at datetime
+}
+
+Table Challenge {
+  id bigint [pk]
+  creator_id bigint [ref: > User.id, null]
+  category_id bigint [ref: > Category.id]
+  title varchar
+  description text
+  goal_type varchar [note: '횟수제한/금액한도/대체소비']
+  goal_value int
+  duration_days smallint [note: '7/14/30']
+  expected_saving int [note: '가격 데이터 기반']
+  difficulty smallint [note: '1~3']
+  is_official boolean
+  created_at datetime
+}
+
+Table Participation {
+  id bigint [pk]
+  user_id bigint [ref: > User.id]
+  challenge_id bigint [ref: > Challenge.id]
+  start_date date
+  end_date date
+  status varchar [note: '진행/성공/실패/포기']
+  baseline_amount int [note: '최근 4주 평균']
+  actual_amount int [note: 'NULL']
+}
+
+Table ChallengeLog {
+  id bigint [pk]
+  participation_id bigint [ref: > Participation.id]
+  date date
+  achieved boolean
+  spent_amount int [note: 'default 0']
+  memo varchar [note: 'blank']
+}
+
+Table Post {
+  id bigint [pk]
+  user_id bigint [ref: > User.id]
+  challenge_id bigint [ref: > Challenge.id, null]
+  post_type varchar [note: '후기/팁/질문']
+  title varchar
+  content text
+  image varchar [note: 'NULL']
+  created_at datetime
+  updated_at datetime
+}
+
+Table Comment {
+  id bigint [pk]
+  post_id bigint [ref: > Post.id]
+  user_id bigint [ref: > User.id]
+  content varchar
+  created_at datetime
+}
+
+Table User_followings { // M:N (User.followings)
+  id bigint [pk]
+  from_user bigint [ref: > User.id]
+  to_user bigint [ref: > User.id]
+}
+
+Table Challenge_recommended_types { // M:N (Challenge.recommended_types)
+  id bigint [pk]
+  challenge_id bigint [ref: > Challenge.id]
+  spendingtype_id bigint [ref: > SpendingType.id]
+}
+
+Table Challenge_like_users { // M:N (Challenge.like_users)
+  id bigint [pk]
+  challenge_id bigint [ref: > Challenge.id]
+  user_id bigint [ref: > User.id]
+}
+
+Table Post_like_users { // M:N (Post.like_users)
+  id bigint [pk]
+  post_id bigint [ref: > Post.id]
+  user_id bigint [ref: > User.id]
+}
